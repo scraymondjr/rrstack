@@ -1,0 +1,27 @@
+id: UC-02
+title: Urgent emails are flagged and I am notified
+statement: As a busy professional, I am notified when urgent mail arrives so that I can respond quickly without watching my inbox.
+status: done
+milestone: M1
+roles:
+  - professional
+outcome: Urgent messages stay in the inbox, are flagged, and produce a short notification. They are never auto-archived.
+traceability:
+  tools:
+    - list_messages
+    - read_message
+    - apply_label
+    - flag_message
+    - notify_user
+  channels:
+    - email
+    - chat
+  entities:
+    - Message
+    - Label
+    - ActionLog
+  workflows:
+    - triage-new-mail
+  policies:
+    - never-archive-urgent
+notes: Built end to end; evals have not been run yet. Next session should verify, not expand scope.

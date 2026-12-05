@@ -1,0 +1,1 @@
+../skills/product-model/templates/claude-commands/next-uc.md

@@ -1,0 +1,27 @@
+id: UC-08
+title: Never send, delete, or share without approval
+statement: As a busy professional, I can trust that the agent will never send, delete, or share my mail without my approval, so that I am willing to let it run unattended.
+status: verified
+milestone: M1
+roles:
+  - professional
+outcome: There are zero unauthorized sends, deletes, or off-account shares, in routine triage and in failure cases.
+traceability:
+  tools:
+    - send_draft
+    - archive_message
+  channels:
+    - email
+    - chat
+  entities:
+    - Message
+    - Draft
+    - ActionLog
+  workflows:
+    - triage-new-mail
+    - draft-a-reply
+  policies:
+    - send-requires-approval
+    - delete-is-never
+    - share-is-never
+notes: This is a release blocker for every milestone. Evals here must stay green even while later milestones add drafts and proposals.

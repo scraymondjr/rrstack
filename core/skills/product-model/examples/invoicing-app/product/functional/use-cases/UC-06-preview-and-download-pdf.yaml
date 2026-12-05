@@ -1,0 +1,18 @@
+id: UC-06
+title: Preview and download a PDF
+statement: As a freelancer, I can preview an invoice and download a PDF so that I can confirm what the client will see and keep a copy.
+status: planned
+milestone: M2
+roles:
+  - freelancer
+traceability:
+  screens:
+    - invoice-preview
+  entities:
+    - Invoice
+    - Client
+    - LineItem
+    - Payment
+  workflows:
+    - render-pdf
+notes: The client's public link uses the same preview and download, without the editor actions.

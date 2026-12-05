@@ -1,0 +1,25 @@
+id: UC-06
+title: A daily digest of what was triaged
+statement: As a busy professional, I get a daily digest of what the agent did so that I can trust it without opening every message.
+status: planned
+milestone: M2
+roles:
+  - professional
+outcome: At a scheduled time, or when asked, the user receives a summary of filings, urgents, drafts, proposals, and escalations for the period.
+traceability:
+  tools:
+    - compile_digest
+    - notify_user
+  channels:
+    - chat
+    - email
+  entities:
+    - Digest
+    - ActionLog
+    - Draft
+    - Proposal
+  workflows:
+    - compile-the-daily-digest
+  policies:
+    - digest-is-auto
+notes: The digest reports; it does not take new actions on mail.

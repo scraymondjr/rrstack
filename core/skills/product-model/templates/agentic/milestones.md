@@ -1,0 +1,31 @@
+---
+milestones:
+  - id: M1
+    name: Safe, reversible outcomes
+    use_cases: []
+    exit_test: >
+      Every use case listed in this milestone is verified against its
+      evals, including the never-do-Z cases, and handoff F-01 can be
+      walked through end to end.
+backlog:
+  use_cases: []
+  ideas:
+    - An outcome that needs approval or a new tool, saved for a later milestone.
+---
+
+# Milestone notes
+
+A milestone is a named bundle of use cases plus an exit test. Copy
+`functional/use-cases/_template.yaml` to a `UC-NN-short-slug.yaml` file,
+fill it in, and list the ID here. New ideas go under `backlog`, not into
+the current milestone.
+
+Put only outcomes the agent can perform safely — and reversibly, if
+possible — into M1. Approval-gated outcomes (sending, paying, sharing)
+usually wait until the safe loop is verified.
+
+## M1: Safe, reversible outcomes
+
+Why this first: an agent that files and flags well, and never acts out of
+bounds, is already useful. An agent that drafts or sends before that loop
+is trusted is a liability.

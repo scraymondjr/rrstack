@@ -1,0 +1,156 @@
+#!/bin/sh
+# Exercise bin/sync against a temporary HOME. Leaves the repo tree clean.
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+cd "$ROOT"
+PY=${PYTHON:-python3}
+
+cleanup() {
+  rm -rf "$ROOT/personal/skills/smoke-skill"
+}
+trap cleanup EXIT
+
+fail() {
+  echo "smoke-sync: $*" >&2
+  exit 1
+}
+
+# Refusals.
+if "$PY" bin/new-skill work nope >/dev/null 2>&1; then
+  fail "work layer should be refused"
+fi
+if "$PY" bin/new-skill personal 'Bad Name' >/dev/null 2>&1; then
+  fail "invalid skill name should be refused"
+fi
+if HOME=/tmp "$PY" bin/sync --from /tmp/rrstack-missing-from --dry-run >/dev/null 2>&1; then
+  fail "missing --from directory should fail"
+fi
+
+home=$(mktemp -d)
+echo "smoke HOME=$home"
+
+# Dry-run writes nothing.
+HOME="$home" "$PY" bin/sync --dry-run >/tmp/rrstack-dry-run.txt
+if [ -n "$(find "$home" -mindepth 1 -print -quit)" ]; then
+  fail "dry-run created files"
+fi
+
+# Install, then a second run changes nothing.
+HOME="$home" "$PY" bin/sync >/tmp/rrstack-sync.txt
+second=$(HOME="$home" "$PY" bin/sync)
+if printf '%s\n' "$second" | grep -E '^(link|update|backup|mkdir) '; then
+  fail "second sync was not idempotent"
+fi
+printf '%s\n' "$second" | grep -q '^summary: 0 linked, 0 updated, ' || fail "missing unchanged summary"
+
+test -L "$home/.claude/skills/product-model"
+test -L "$home/.agents/skills/product-model"
+test -L "$home/.cursor/skills/product-model"
+test -L "$home/.claude/skills/personal-defaults"
+test -L "$home/.claude/skills/rrstack"
+test -L "$home/.claude/commands/next-uc.md"
+test -L "$home/.claude/commands/update-model.md"
+test -L "$home/.claude/agents/skill-author.md"
+test -L "$home/.claude/agents/product-model-keeper.md"
+test -f "$home/.claude/commands/next-uc.md"
+test ! -e "$home/.cursor/mcp.json"
+test ! -d "$home/.claude/mcp"
+
+# A foreign file and a foreign symlink stay put.
+echo hello > "$home/.claude/commands/local.md"
+ln -s /tmp "$home/.claude/skills/not-ours"
+
+# A dry-run must not move a real file out of the way.
+rm "$home/.claude/skills/personal-defaults"
+echo "also keep" > "$home/.claude/skills/personal-defaults"
+HOME="$home" "$PY" bin/sync --dry-run >/tmp/rrstack-dry-backup.txt 2>&1
+test -f "$home/.claude/skills/personal-defaults"
+grep -q "also keep" "$home/.claude/skills/personal-defaults"
+test ! -e "$home/.claude/skills/personal-defaults.rrstack-backup"
+
+# A real run backs the file up and warns, instead of clobbering it.
+rm "$home/.claude/skills/rrstack"
+echo "keep me" > "$home/.claude/skills/rrstack"
+backup_out=$(HOME="$home" "$PY" bin/sync 2>&1)
+printf '%s\n' "$backup_out" | grep -q 'warning: .* is not a symlink' || fail "missing backup warning"
+test -L "$home/.claude/skills/rrstack"
+test -f "$home/.claude/skills/rrstack.rrstack-backup"
+grep -q "keep me" "$home/.claude/skills/rrstack.rrstack-backup"
+test -L "$home/.claude/skills/personal-defaults"
+test -f "$home/.claude/skills/personal-defaults.rrstack-backup"
+
+# Dry-run uninstall removes nothing.
+before=$(find "$home" -type l | wc -l | tr -d ' ')
+HOME="$home" "$PY" bin/sync --uninstall --dry-run >/tmp/rrstack-dry-uninstall.txt
+after=$(find "$home" -type l | wc -l | tr -d ' ')
+test "$before" = "$after"
+
+HOME="$home" "$PY" bin/sync --uninstall >/tmp/rrstack-uninstall.txt
+test ! -L "$home/.claude/skills/product-model"
+test ! -L "$home/.claude/commands/next-uc.md"
+test ! -L "$home/.agents/skills/rrstack"
+test -f "$home/.claude/skills/rrstack.rrstack-backup"
+test -f "$home/.claude/commands/local.md"
+grep -q hello "$home/.claude/commands/local.md"
+test -L "$home/.claude/skills/not-ours"
+# Second uninstall is a no-op.
+again=$(HOME="$home" "$PY" bin/sync --uninstall)
+printf '%s\n' "$again" | grep -q '^summary: 0 removed' || fail "uninstall was not idempotent"
+if find "$home" -type l | grep -v '/not-ours$'; then
+  fail "uninstall left rrstack symlinks"
+fi
+
+# Layer selection by flag and by environment.
+home_core=$(mktemp -d)
+HOME="$home_core" "$PY" bin/sync --layers core >/dev/null
+test -L "$home_core/.claude/skills/product-model"
+test ! -e "$home_core/.claude/skills/personal-defaults"
+HOME="$home_core" "$PY" bin/sync --layers core --uninstall >/dev/null
+test ! -L "$home_core/.claude/skills/product-model"
+
+home_personal=$(mktemp -d)
+RRSTACK_LAYERS=personal HOME="$home_personal" "$PY" bin/sync >/dev/null
+test -L "$home_personal/.claude/skills/personal-defaults"
+test ! -e "$home_personal/.claude/skills/product-model"
+
+home_work=$(mktemp -d)
+HOME="$home_work" "$PY" bin/sync --layers work >/dev/null
+test ! -e "$home_work/.claude"
+
+# A later checkout's work layer overrides by name and uninstalls on its own.
+overlay=$(mktemp -d)
+mkdir -p "$overlay/core" "$overlay/personal" "$overlay/work/skills/overlay-marker" "$overlay/work/skills/rrstack"
+cat > "$overlay/work/skills/overlay-marker/SKILL.md" <<'EOF'
+---
+name: overlay-marker
+description: Temporary overlay skill used by bin/smoke-sync. Not part of the repo.
+---
+# Overlay
+EOF
+printf '%s\n' '---' 'name: rrstack' 'description: Overlay copy of the rrstack skill for the smoke test.' '---' '# Overlay rrstack' > "$overlay/work/skills/rrstack/SKILL.md"
+home_over=$(mktemp -d)
+HOME="$home_over" "$PY" bin/sync --from "$overlay" --layers core personal work >/dev/null
+test -L "$home_over/.claude/skills/overlay-marker"
+test -L "$home_over/.claude/skills/product-model"
+partial=$(mktemp -d)
+mkdir -p "$partial/work"
+home_partial=$(mktemp -d)
+partial_out=$(HOME="$home_partial" "$PY" bin/sync --from "$partial" --layers core --dry-run 2>&1)
+printf '%s\n' "$partial_out" | grep -q "skipping missing layer core" || fail "missing extra layer was not reported"
+rrstack_target=$(readlink "$home_over/.claude/skills/rrstack")
+case "$rrstack_target" in
+  "$overlay"/*) ;;
+  *) fail "later checkout did not override rrstack ($rrstack_target)" ;;
+esac
+HOME="$home_over" "$PY" bin/sync --from "$overlay" --layers work --uninstall >/dev/null
+test ! -e "$home_over/.claude/skills/overlay-marker"
+test ! -e "$home_over/.claude/skills/rrstack"
+test -L "$home_over/.claude/skills/product-model"
+
+# Scaffold is valid, then removed by the EXIT trap.
+"$PY" bin/new-skill personal smoke-skill >/dev/null
+test -f personal/skills/smoke-skill/SKILL.md
+"$PY" bin/validate >/dev/null
+
+echo "smoke-sync ok"

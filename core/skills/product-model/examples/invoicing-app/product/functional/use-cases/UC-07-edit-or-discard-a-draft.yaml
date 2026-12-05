@@ -1,0 +1,18 @@
+id: UC-07
+title: Edit or discard a draft
+statement: As a freelancer, I can edit or discard a draft invoice so that I can fix mistakes before anyone sees them.
+status: planned
+milestone: M1
+roles:
+  - freelancer
+traceability:
+  screens:
+    - invoice-editor
+    - invoice-list
+  entities:
+    - Invoice
+    - LineItem
+  workflows:
+    - edit-or-discard-draft
+    - void-sent-invoice
+notes: Sent invoices are not edited in place. Voiding a sent unpaid invoice is included so a mistake that got out can be withdrawn.

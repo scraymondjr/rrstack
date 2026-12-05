@@ -1,0 +1,22 @@
+id: UC-07
+title: The agent escalates when unsure
+statement: As a busy professional, I am asked about mail the agent is unsure of so that nothing important is filed away by mistake.
+status: building
+milestone: M1
+roles:
+  - professional
+outcome: Low-confidence or conflicting messages stay in the inbox, are marked escalated, and appear as a short question in chat.
+traceability:
+  tools:
+    - ask_user
+  channels:
+    - chat
+  entities:
+    - Message
+    - ActionLog
+  workflows:
+    - escalate-when-uncertain
+    - triage-new-mail
+  policies:
+    - escalate-rather-than-guess
+notes: The ask-user path works; conflict detection and the "do not over-ask" bar are still being tightened.

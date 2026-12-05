@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""Scaffold a skill from templates/skill/SKILL.md.
+
+    bin/new-skill <layer> <name>
+
+`work` is refused. Employer skills belong in a private repo. See work/README.md.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE = REPO_ROOT / "templates" / "skill" / "SKILL.md"
+LAYER_NAME = re.compile(r"^[a-z][a-z0-9-]*$")
+SKILL_NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+def title_for(name: str) -> str:
+    return " ".join(part.capitalize() for part in name.split("-"))
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) != 2 or args[0] in {"-h", "--help"}:
+        print("usage: bin/new-skill <layer> <name>", file=sys.stderr)
+        print("example: bin/new-skill personal review-notes", file=sys.stderr)
+        return 0 if args and args[0] in {"-h", "--help"} else 1
+
+    layer, name = args
+    if not LAYER_NAME.fullmatch(layer):
+        print(f"error: invalid layer {layer!r}", file=sys.stderr)
+        return 1
+    if layer == "work":
+        print(
+            "error: work/ is a placeholder in this public repo. "
+            "Employer skills belong in a private repo under the employer's org. "
+            "See work/README.md.",
+            file=sys.stderr,
+        )
+        return 1
+    if not SKILL_NAME.fullmatch(name):
+        print(
+            f"error: invalid skill name {name!r} (use lowercase words separated by hyphens)",
+            file=sys.stderr,
+        )
+        return 1
+
+    layer_dir = REPO_ROOT / layer
+    if not layer_dir.is_dir():
+        print(f"error: unknown layer {layer!r} ({layer_dir} does not exist)", file=sys.stderr)
+        return 1
+    if not TEMPLATE.is_file():
+        print(f"error: missing template {TEMPLATE}", file=sys.stderr)
+        return 1
+
+    dest_dir = layer_dir / "skills" / name
+    dest = dest_dir / "SKILL.md"
+    if dest.exists() or dest.is_symlink():
+        print(f"error: skill already exists: {dest.relative_to(REPO_ROOT)}", file=sys.stderr)
+        return 1
+
+    body = TEMPLATE.read_text(encoding="utf-8")
+    body = body.replace("{{name}}", name).replace("{{title}}", title_for(name))
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest.write_text(body, encoding="utf-8")
+    print(dest.relative_to(REPO_ROOT))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

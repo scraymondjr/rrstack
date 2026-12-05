@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+"""Link rrstack layers into local agent client directories.
+
+Idempotent. Symlinks are created or retargeted. A real file or directory
+at a destination is renamed aside and reported; it is never overwritten
+in place.
+
+    bin/sync
+    bin/sync --dry-run
+    bin/sync --layers core personal
+    bin/sync --from ~/src/employer-agents --layers core personal work
+    bin/sync --uninstall
+    RRSTACK_LAYERS="core" bin/sync
+
+Layers default to "core personal" (RRSTACK_LAYERS overrides the default).
+Extra checkouts listed in RRSTACK_FROM (path-separator separated) or passed
+with --from are layered after this repo. Later layers and later checkouts
+win when a destination name collides.
+
+MCP JSON under <layer>/mcp/ is never installed. Those files are examples.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from pathlib import Path
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_LAYERS = ("core", "personal")
+LAYER_NAME = __import__("re").compile(r"^[a-z][a-z0-9-]*$")
+
+# Client directories, relative to HOME. Skills land in every skill dir.
+# Commands and agents have a Claude Code home. Cursor rules are linked
+# only when a layer actually ships a rules/ directory.
+SKILL_DIRS = (".claude/skills", ".agents/skills", ".cursor/skills")
+COMMAND_DIRS = (".claude/commands",)
+AGENT_DIRS = (".claude/agents",)
+RULE_DIRS = (".cursor/rules",)
+SCAN_DIRS = SKILL_DIRS + COMMAND_DIRS + AGENT_DIRS + RULE_DIRS
+
+SKIP_NAMES = {".gitkeep", "README.md", "README", ".DS_Store"}
+
+
+class SyncError(Exception):
+    """A condition that should abort the run."""
+
+
+def parse_layers(values: list[str]) -> list[str]:
+    layers: list[str] = []
+    for value in values:
+        for part in value.replace(",", " ").split():
+            if not LAYER_NAME.fullmatch(part):
+                raise SyncError(
+                    f"invalid layer {part!r} (use a lowercase name such as core, personal, or work)"
+                )
+            if part not in layers:
+                layers.append(part)
+    if not layers:
+        raise SyncError("no layers selected")
+    return layers
+
+
+def parse_from(values: list[str]) -> list[Path]:
+    roots: list[Path] = []
+    for value in values:
+        # Flags are one path each. RRSTACK_FROM uses the platform path separator.
+        for part in value.split(os.pathsep):
+            if not part:
+                continue
+            path = Path(part).expanduser().resolve()
+            if not path.is_dir():
+                raise SyncError(f"layer root is not a directory: {path}")
+            if path not in roots:
+                roots.append(path)
+    return roots
+
+
+def same_link(dest: Path, source: Path) -> bool:
+    if not dest.is_symlink():
+        return False
+    raw = Path(os.readlink(dest))
+    if not raw.is_absolute():
+        raw = dest.parent / raw
+    return raw.resolve() == source.resolve()
+
+
+def backup_path(dest: Path) -> Path:
+    candidate = dest.with_name(dest.name + ".rrstack-backup")
+    n = 0
+    while candidate.exists() or candidate.is_symlink():
+        n += 1
+        candidate = dest.with_name(f"{dest.name}.rrstack-backup.{n}")
+    return candidate
+
+
+def iter_skills(directory: Path):
+    if not directory.is_dir():
+        return
+    for child in sorted(directory.iterdir(), key=lambda p: p.name):
+        if child.name.startswith(".") or child.name in SKIP_NAMES:
+            continue
+        if (child / "SKILL.md").is_file():
+            yield child
+
+
+def iter_named_files(directory: Path, suffixes: tuple[str, ...]):
+    if not directory.is_dir():
+        return
+    for child in sorted(directory.iterdir(), key=lambda p: p.name):
+        if child.name.startswith(".") or child.name in SKIP_NAMES:
+            continue
+        if child.suffix not in suffixes:
+            continue
+        if child.is_dir() and not child.is_symlink():
+            continue
+        yield child
+
+
+def collect(roots: list[Path], layers: list[str], primary: Path) -> tuple[dict[Path, Path], list[Path]]:
+    """Return destination -> source, and MCP example files that were not linked."""
+    plan: dict[Path, Path] = {}
+    examples: list[Path] = []
+    for root in roots:
+        for layer in layers:
+            base = root / layer
+            if not base.is_dir():
+                if root == primary:
+                    raise SyncError(f"layer directory does not exist: {base}")
+                print(f"warning: skipping missing layer {layer} in {root}", file=sys.stderr)
+                continue
+            for skill in iter_skills(base / "skills"):
+                source = skill.resolve()
+                for dest_root in SKILL_DIRS:
+                    plan[Path(dest_root) / skill.name] = source
+            for command in iter_named_files(base / "commands", (".md",)):
+                source = command.resolve()
+                for dest_root in COMMAND_DIRS:
+                    plan[Path(dest_root) / command.name] = source
+            for agent in iter_named_files(base / "agents", (".md",)):
+                source = agent.resolve()
+                for dest_root in AGENT_DIRS:
+                    plan[Path(dest_root) / agent.name] = source
+            for rule in iter_named_files(base / "rules", (".md", ".mdc")):
+                source = rule.resolve()
+                for dest_root in RULE_DIRS:
+                    plan[Path(dest_root) / rule.name] = source
+            mcp = base / "mcp"
+            if mcp.is_dir():
+                for child in sorted(mcp.iterdir(), key=lambda p: p.name):
+                    if child.suffix == ".json":
+                        examples.append(child)
+    return plan, examples
+
+
+def under_layer(target: Path, roots: list[Path], layers: list[str]) -> bool:
+    candidates = [Path(os.path.abspath(target))]
+    if target.exists() or target.is_symlink():
+        candidates.append(target.resolve())
+    for root in roots:
+        for layer in layers:
+            base = (root / layer).resolve()
+            for candidate in candidates:
+                try:
+                    candidate.resolve().relative_to(base)
+                    return True
+                except ValueError:
+                    try:
+                        candidate.relative_to(base)
+                        return True
+                    except ValueError:
+                        continue
+    return False
+
+
+def ensure_home(home: Path, repo: Path) -> Path:
+    home = home.expanduser().resolve()
+    if not home.is_dir():
+        raise SyncError(f"HOME is not a directory: {home}")
+    try:
+        home.relative_to(repo.resolve())
+    except ValueError:
+        return home
+    raise SyncError(f"HOME is inside the rrstack checkout ({home}); refusing to link there")
+
+
+def apply_plan(home: Path, plan: dict[Path, Path], dry_run: bool) -> int:
+    linked = updated = unchanged = backed_up = 0
+    warned_parents: set[Path] = set()
+    for rel in sorted(plan, key=lambda p: p.as_posix()):
+        source = plan[rel]
+        dest = home / rel
+        parent = dest.parent
+        if not parent.is_dir() and parent not in warned_parents:
+            warned_parents.add(parent)
+            print(f"mkdir {parent}")
+            if not dry_run:
+                parent.mkdir(parents=True, exist_ok=True)
+        elif not dry_run:
+            parent.mkdir(parents=True, exist_ok=True)
+
+        if dest.is_symlink():
+            if same_link(dest, source):
+                print(f"unchanged {dest}")
+                unchanged += 1
+                continue
+            previous = os.readlink(dest)
+            print(f"warning: replacing symlink {dest} (was {previous})", file=sys.stderr)
+            print(f"update {dest} -> {source}")
+            if not dry_run:
+                dest.unlink()
+                os.symlink(source, dest)
+            updated += 1
+            continue
+
+        if dest.exists():
+            backup = backup_path(dest)
+            print(
+                f"warning: {dest} is not a symlink; moving it to {backup}",
+                file=sys.stderr,
+            )
+            print(f"backup {dest} -> {backup}")
+            print(f"link {dest} -> {source}")
+            if not dry_run:
+                dest.rename(backup)
+                os.symlink(source, dest)
+            backed_up += 1
+            linked += 1
+            continue
+
+        print(f"link {dest} -> {source}")
+        if not dry_run:
+            os.symlink(source, dest)
+        linked += 1
+
+    if dry_run:
+        print(
+            f"summary: {linked} to link, {updated} to update, "
+            f"{unchanged} unchanged, {backed_up} to back up"
+        )
+    else:
+        print(
+            f"summary: {linked} linked, {updated} updated, "
+            f"{unchanged} unchanged, {backed_up} backed up"
+        )
+    return 0
+
+
+def uninstall(home: Path, roots: list[Path], layers: list[str], dry_run: bool) -> int:
+    removed = 0
+    seen: set[Path] = set()
+    for rel_root in SCAN_DIRS:
+        directory = home / rel_root
+        if not directory.is_dir():
+            continue
+        for child in sorted(directory.iterdir(), key=lambda p: p.name):
+            if child in seen or not child.is_symlink():
+                continue
+            seen.add(child)
+            raw = Path(os.readlink(child))
+            if not raw.is_absolute():
+                raw = child.parent / raw
+            if not under_layer(raw, roots, layers):
+                continue
+            print(f"unlink {child}")
+            if not dry_run:
+                child.unlink()
+            removed += 1
+    label = "to remove" if dry_run else "removed"
+    print(f"summary: {removed} {label}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="bin/sync",
+        description="Symlink rrstack layers into Claude Code, Codex, and Cursor config dirs.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the actions without creating, replacing, or removing anything.",
+    )
+    parser.add_argument(
+        "--uninstall",
+        action="store_true",
+        help="Remove symlinks that point into the selected layers. Real files are left alone.",
+    )
+    parser.add_argument(
+        "--layers",
+        nargs="+",
+        default=None,
+        help="Layers to install, in precedence order (later wins). Default: core personal, or RRSTACK_LAYERS.",
+    )
+    parser.add_argument(
+        "--from",
+        dest="from_paths",
+        action="append",
+        default=[],
+        metavar="DIR",
+        help="Extra checkout using the same layer layout. Repeatable. Also read from RRSTACK_FROM.",
+    )
+    parser.add_argument(
+        "--home",
+        default=None,
+        help="Home directory to link into. Defaults to $HOME. Intended for tests.",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.layers is None:
+        raw_layers = [os.environ.get("RRSTACK_LAYERS", " ".join(DEFAULT_LAYERS))]
+    else:
+        raw_layers = args.layers
+    layers = parse_layers(raw_layers)
+
+    extra_values = []
+    if os.environ.get("RRSTACK_FROM"):
+        extra_values.append(os.environ["RRSTACK_FROM"])
+    extra_values.extend(args.from_paths)
+    roots = [REPO_ROOT]
+    for extra in parse_from(extra_values):
+        if extra not in roots:
+            roots.append(extra)
+
+    home_value = args.home or os.environ.get("HOME")
+    if not home_value:
+        raise SyncError("HOME is not set; pass --home")
+    home = ensure_home(Path(home_value), REPO_ROOT)
+
+    mode = "uninstall, dry-run" if args.uninstall and args.dry_run else "uninstall" if args.uninstall else "dry-run" if args.dry_run else "install"
+    print(f"rrstack sync ({mode})")
+    print(f"  repo:   {REPO_ROOT}")
+    print(f"  home:   {home}")
+    print(f"  layers: {' '.join(layers)}")
+    print(f"  from:   {' '.join(str(root) for root in roots)}")
+
+    if args.uninstall:
+        return uninstall(home, roots, layers, args.dry_run)
+
+    plan, examples = collect(roots, layers, REPO_ROOT)
+    if examples:
+        print("note: MCP examples are not installed (they are references, not live config):")
+        for example in examples:
+            try:
+                shown = example.resolve().relative_to(REPO_ROOT)
+            except ValueError:
+                shown = example
+            print(f"  {shown}")
+    return apply_plan(home, plan, args.dry_run)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except SyncError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        sys.exit(1)

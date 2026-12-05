@@ -1,0 +1,27 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate layout, frontmatter, and secrets
+        run: python bin/validate
+      - name: Secret scanner self-test
+        run: python bin/validate --self-test
+      - name: Product model example checks
+        run: |
+          python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app
+          python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/inbox-triage-agent
+      - name: Sync dry-run, install, backup, and uninstall
+        run: bin/smoke-sync
