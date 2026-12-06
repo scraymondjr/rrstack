@@ -25,6 +25,7 @@ core/                         generic, and the Claude Code plugin root
   .claude-plugin/plugin.json
 personal/                     same shape, publishable personal material
 work/                         README only, on purpose
+references/                   one short note per external source, never a full copy
 bin/sync                      link layers into client directories
 bin/new-skill                 scaffold skills/<name>/SKILL.md
 bin/validate                  frontmatter, names, secrets, manifests
@@ -120,6 +121,7 @@ The layer must already exist (`core` or `personal` in this checkout). The name i
 
 - every `<layer>/skills/<name>/SKILL.md` has frontmatter with `name` and `description`
 - `name` matches the folder name
+- every `references/<slug>.md` has frontmatter with `title` and `url`
 - marketplace and plugin manifests agree on the `rrstack` plugin
 - MCP example JSON parses, and sensitive fields are references rather than literal secrets
 - tracked text does not contain obvious tokens (GitHub, AWS, Slack, OpenAI, Anthropic, private keys) or a credential assignment whose value is not a reference or a placeholder

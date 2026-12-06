@@ -6,7 +6,8 @@
 
 A skill under <layer>/skills/<name>/SKILL.md must start with YAML
 frontmatter that sets `name` and `description`, and `name` must equal
-the folder name. The secret scan is a regex pass for well-known token
+the folder name. Each source note in references/ must set `title` and
+`url`. The secret scan is a regex pass for well-known token
 shapes and for credential assignments whose value is not a reference
 (`op://`, `$VAR`, `${VAR}`) or an obvious placeholder.
 """
@@ -166,6 +167,34 @@ def check_skills() -> list[str]:
                 errors.append(f"{rel}: frontmatter is missing description")
     if not found:
         errors.append("no skills found under */skills/*/SKILL.md")
+    return errors
+
+
+REFERENCE_SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+def check_references() -> list[str]:
+    errors: list[str] = []
+    folder = REPO_ROOT / "references"
+    if not folder.is_dir():
+        return ["references/ is missing"]
+    for path in sorted(folder.glob("*.md")):
+        if path.name == "README.md":
+            continue
+        rel = path.relative_to(REPO_ROOT)
+        if not REFERENCE_SLUG.fullmatch(path.stem):
+            errors.append(f"{rel}: filename must be a kebab-case slug")
+        meta = parse_frontmatter(path.read_text(encoding="utf-8"))
+        if meta is None:
+            errors.append(f"{rel}: missing YAML frontmatter (file must start with ---)")
+            continue
+        if not meta.get("title", "").strip():
+            errors.append(f"{rel}: frontmatter is missing title")
+        url = meta.get("url", "").strip()
+        if not url:
+            errors.append(f"{rel}: frontmatter is missing url")
+        elif not url.startswith(("http://", "https://")):
+            errors.append(f"{rel}: url must start with http:// or https://")
     return errors
 
 
@@ -347,7 +376,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
-    errors = check_skills() + check_manifests() + scan_secrets()
+    errors = check_skills() + check_references() + check_manifests() + scan_secrets()
     if errors:
         for error in errors:
             print(f"error: {error}")
