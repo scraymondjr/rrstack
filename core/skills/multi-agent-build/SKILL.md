@@ -14,11 +14,11 @@ Three roles share one repo. The product model is what the product is. The queue 
 
 This skill is the handoff contract. It does not name a repo, a queue path, or which assistant, bot, or coding session fills a role. Those choices belong in the project repo's `AGENTS.md`. Copy [templates/AGENTS.md](templates/AGENTS.md) into that file and fill it in.
 
-The coordinator keeps the model with the [product-model](../product-model/SKILL.md) skill: technical files for data, interface, and workflow (and policy when an agent can act), functional files for use cases, specs, and flows, and milestones. Workers start with [/next-uc](../../commands/next-uc.md) and cannot call a task done without [/update-model](../../commands/update-model.md). If the client has no slash commands, read those two files and follow them.
+The coordinator keeps the model with the [product-model](../product-model/SKILL.md) skill: technical files for data, interface, and workflow (and policy when an agent can act), functional files for use cases, specs, and flows, and milestones. The coordinator also owns the discovery notes in `product/discovery/` and follows the [product-discovery](../product-discovery/SKILL.md) skill. Discovery does not edit code. It changes the model through the coordinator. Workers start with [/next-uc](../../commands/next-uc.md) and cannot call a task done without [/update-model](../../commands/update-model.md). If the client has no slash commands, read those two files and follow them.
 
 ## Roles
 
-**Coordinator.** The assistant that talks to the human owner. It owns the product model, decides what is next, and writes specs. It does not implement tasks.
+**Coordinator.** The assistant that talks to the human owner. It owns the product model and the discovery notes, decides what is next, and writes specs. It does not implement tasks.
 
 **Orchestrator.** An assistant bot or a lead Claude Code session. It splits a ready spec into small tasks in the queue, dispatches one task to one worker, reviews the result against the spec, and updates the model. On a small project the coordinator and the orchestrator are the same session. Say so in `AGENTS.md`. The queue and the review still happen, and the reviewer is not the worker who wrote the code.
 
@@ -85,6 +85,10 @@ Every task uses this heading, with the outcome in ten words or fewer:
 
 The blank task to copy is in [templates/QUEUE.md](templates/QUEUE.md). Finished tasks stay in the file. The history is how the next session sees what already landed.
 
+## Milestone exit
+
+A milestone is not done while the latest flow-walk audit in `product/discovery/audits/` has an open drift finding. Bugs in it become tasks for the orchestrator. Spec gaps and drift go to the coordinator, who changes the model before more work is handed out. Skip the check when the repo has no discovery notes yet.
+
 ## Definition of done
 
 A worker calls its task done by moving it to `review`. Both parts are required:
@@ -123,10 +127,11 @@ The orchestrator reviews the pull request against the task's acceptance bullets 
 
 ### Coordinator
 
-1. Read the product model with the owner and choose the next outcome.
+1. Read the product model and the discovery notes with the owner and choose the next outcome.
 2. Add or update the use case, spec, traceability, and milestone.
 3. Run `python scripts/status.py --check`.
 4. Hand the use case ID to the orchestrator as spec-ready, or write the open question and wait.
+5. Before calling a milestone done, follow [Milestone exit](#milestone-exit).
 
 ### Orchestrator
 
