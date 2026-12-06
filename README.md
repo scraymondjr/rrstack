@@ -38,6 +38,8 @@ Skills use the [Agent Skills](https://agentskills.io) layout: a directory named 
 
 `core/skills/product-model/` is the product-model skill, checked in intact, including `INSTALL.md`, `reference/`, `templates/`, `examples/`, and `scripts/status.py`.
 
+[`core/skills/multi-agent-build/`](core/skills/multi-agent-build/SKILL.md) is the multi-agent build workflow: a coordinator owns that product model and writes specs, an orchestrator queues and reviews tasks, and workers build one task each. The queue path, which session fills each role, and who merges stay in the project repo's `AGENTS.md`.
+
 ## Install and sync
 
 Clone the repo, then link the default layers (`core` and `personal`) into your home directory:
