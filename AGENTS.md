@@ -31,11 +31,16 @@ Frontmatter `name` must match the folder name. `description` says when to load t
 ```bash
 python bin/validate
 python bin/validate --self-test
+python bin/check-version-bump --self-test
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/inbox-triage-agent
 ```
 
 Run `bin/smoke-sync` if you changed `bin/sync`. It uses a temporary `HOME` and must leave this working tree clean.
+
+## Plugin versions
+
+Claude Code caches plugins by version, so any change under `core/` or `.claude-plugin/` must bump the plugin version, or `claude plugin update` will not pick it up. Bump all three together: `version` at the top of `.claude-plugin/marketplace.json`, the `rrstack` entry in it, and `core/.claude-plugin/plugin.json`. CI runs `python bin/check-version-bump origin/main` on pull requests and fails if the version is not greater than the base branch's or the three disagree.
 
 ## Sync behavior
 

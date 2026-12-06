@@ -12,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -19,6 +21,11 @@ jobs:
         run: python bin/validate
       - name: Secret scanner self-test
         run: python bin/validate --self-test
+      - name: Version bump self-test
+        run: python bin/check-version-bump --self-test
+      - name: Require plugin version bump
+        if: github.event_name == 'pull_request'
+        run: python bin/check-version-bump "origin/${{ github.base_ref }}"
       - name: Product model example checks
         run: |
           python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app
