@@ -4,8 +4,14 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 
 | Path | What it is |
 | --- | --- |
+| `skills/artifact-source-map/` | Field-to-span provenance for an extraction. Missing fields stay empty |
+| `skills/be-unreasonable/` | Proof, variations, and ambition to append to an agent brief |
+| `skills/brief/` | Short catch-up: decisions, results, what is waiting, and next steps |
+| `skills/idea-teardown/` | How a link works, who it is for, and what ideas it suggests |
 | `skills/product-model/` | Product-model skill, imported intact (templates, examples, `scripts/status.py`) |
 | `skills/rrstack/` | How to choose a layer and what is safe to commit |
+| `skills/solution-shootout/` | A few distinct options, two working prototypes, side by side |
+| `skills/stack-picker/` | Compare backend stacks from official docs and record the decision |
 | `commands/` | Claude Code slash commands. These are symlinks into the product-model skill templates |
 | `agents/` | Subagents for keeping a product model and for writing skills |
 | `mcp/` | Example MCP configs. Not installed by `bin/sync` and not loaded by the plugin |

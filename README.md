@@ -38,6 +38,17 @@ Skills use the [Agent Skills](https://agentskills.io) layout: a directory named 
 
 `core/skills/product-model/` is the product-model skill, checked in intact, including `INSTALL.md`, `reference/`, `templates/`, `examples/`, and `scripts/status.py`.
 
+Also in `core/skills/`:
+
+- [artifact-source-map](core/skills/artifact-source-map/SKILL.md). Where each extracted field came from.
+- [be-unreasonable](core/skills/be-unreasonable/SKILL.md). Proof, variations, and ambition for a brief.
+- [brief](core/skills/brief/SKILL.md). A short catch-up on the work in progress.
+- [idea-teardown](core/skills/idea-teardown/SKILL.md). How a link works, and the ideas it suggests.
+- [solution-shootout](core/skills/solution-shootout/SKILL.md). A few distinct options, side by side.
+- [stack-picker](core/skills/stack-picker/SKILL.md). A sourced stack decision, with a free-to-paid path and an exit plan.
+
+[core/README.md](core/README.md) is the full list for this layer.
+
 ## Install and sync
 
 Clone the repo, then link the default layers (`core` and `personal`) into your home directory:
