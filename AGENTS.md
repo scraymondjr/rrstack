@@ -35,8 +35,8 @@ python core/skills/product-model/scripts/status.py --check core/skills/product-m
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/inbox-triage-agent
 ```
 
-Run `bin/smoke-sync` if you changed `bin/sync`. It uses a temporary `HOME` and must leave this working tree clean.
+Run `bin/smoke-sync` if you changed `bin/sync` or `bin/package`. It uses a temporary `HOME` and must leave this working tree clean.
 
 ## Sync behavior
 
-`bin/sync` symlinks layers into `~/.claude/skills`, `~/.claude/commands`, `~/.claude/agents`, `~/.agents/skills`, and `~/.cursor/skills`. A `rules/` directory, if one exists, links to `~/.cursor/rules`. Real files are renamed to `*.rrstack-backup` and a warning is printed. Symlinks may be retargeted. `--dry-run` prints the plan and writes nothing. `--uninstall` removes only symlinks whose target sits inside a selected layer.
+`bin/sync` symlinks layers into `~/.claude/skills`, `~/.claude/commands`, `~/.claude/agents`, `~/.agents/skills`, and `~/.cursor/skills`. `--gemini` or `RRSTACK_GEMINI=1` also links skills into `~/.gemini/skills`, `~/.gemini/config/skills`, and `~/.gemini/antigravity-cli/skills`. A `rules/` directory, if one exists, links to `~/.cursor/rules`. Real files are renamed to `*.rrstack-backup` and a warning is printed. Symlinks may be retargeted. `--dry-run` prints the plan and writes nothing. `--uninstall` removes only symlinks whose target sits inside a selected layer. Gemini links are included only when Gemini linking is on. `bin/package` zips skills into `dist/skills/<name>.zip` for upload. `dist/` is gitignored.

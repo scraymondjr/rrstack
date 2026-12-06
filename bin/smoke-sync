@@ -5,9 +5,10 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 PY=${PYTHON:-python3}
+unset RRSTACK_GEMINI RRSTACK_PACKAGE_ZIP
 
 cleanup() {
-  rm -rf "$ROOT/personal/skills/smoke-skill"
+  rm -rf "$ROOT/personal/skills/smoke-skill" "$ROOT/dist"
 }
 trap cleanup EXIT
 
@@ -49,6 +50,7 @@ test -L "$home/.agents/skills/product-model"
 test -L "$home/.cursor/skills/product-model"
 test -L "$home/.claude/skills/personal-defaults"
 test -L "$home/.claude/skills/rrstack"
+test ! -e "$home/.gemini"
 test -L "$home/.claude/commands/next-uc.md"
 test -L "$home/.claude/commands/update-model.md"
 test -L "$home/.claude/agents/skill-author.md"
@@ -148,9 +150,123 @@ test ! -e "$home_over/.claude/skills/overlay-marker"
 test ! -e "$home_over/.claude/skills/rrstack"
 test -L "$home_over/.claude/skills/product-model"
 
+# Gemini targets stay off unless asked, then install and uninstall with the flag.
+home_gem=$(mktemp -d)
+HOME="$home_gem" "$PY" bin/sync --gemini --dry-run >/dev/null
+test ! -e "$home_gem/.gemini"
+HOME="$home_gem" "$PY" bin/sync --gemini >/dev/null
+test -L "$home_gem/.gemini/skills/catch-me-up"
+test -L "$home_gem/.gemini/config/skills/multi-agent-build"
+test -L "$home_gem/.gemini/antigravity-cli/skills/product-discovery"
+test -L "$home_gem/.gemini/skills/personal-defaults"
+test -L "$home_gem/.claude/skills/catch-me-up"
+test -L "$home_gem/.agents/skills/catch-me-up"
+ln -s /tmp "$home_gem/.gemini/skills/not-ours"
+second_gem=$(HOME="$home_gem" "$PY" bin/sync --gemini)
+if printf '%s\n' "$second_gem" | grep -E '^(link|update|backup|mkdir) '; then
+  fail "gemini sync was not idempotent"
+fi
+printf '%s\n' "$second_gem" | grep -q 'gemini: on' || fail "gemini flag was not reported"
+HOME="$home_gem" "$PY" bin/sync --uninstall >/dev/null
+test -L "$home_gem/.gemini/skills/catch-me-up"
+test -L "$home_gem/.gemini/config/skills/multi-agent-build"
+test -L "$home_gem/.gemini/antigravity-cli/skills/product-discovery"
+test ! -L "$home_gem/.claude/skills/catch-me-up"
+HOME="$home_gem" "$PY" bin/sync --gemini --uninstall >/dev/null
+test ! -e "$home_gem/.gemini/skills/catch-me-up"
+test ! -e "$home_gem/.gemini/config/skills/multi-agent-build"
+test ! -e "$home_gem/.gemini/antigravity-cli/skills/product-discovery"
+test -L "$home_gem/.gemini/skills/not-ours"
+home_env=$(mktemp -d)
+RRSTACK_GEMINI=1 HOME="$home_env" "$PY" bin/sync >/dev/null
+test -L "$home_env/.gemini/skills/rrstack"
+test -L "$home_env/.gemini/config/skills/rrstack"
+test -L "$home_env/.gemini/antigravity-cli/skills/rrstack"
+
 # Scaffold is valid, then removed by the EXIT trap.
 "$PY" bin/new-skill personal smoke-skill >/dev/null
 test -f personal/skills/smoke-skill/SKILL.md
 "$PY" bin/validate >/dev/null
+
+# Changed-only packaging picks up the untracked skill and leaves the others.
+pkg_out=$(bin/package --base HEAD)
+printf '%s\n' "$pkg_out" | grep -q 'dist/skills/smoke-skill.zip' || fail "changed skill was not packaged"
+# product-model is untouched by this smoke run. A developer tree may have
+# other skill edits, so only assert a skill that still matches HEAD.
+if git diff --quiet HEAD -- core/skills/product-model; then
+  if printf '%s\n' "$pkg_out" | grep -q 'dist/skills/product-model.zip'; then
+    fail "unchanged skill was packaged"
+  fi
+fi
+printf '%s\n' "$pkg_out" | grep -q 'Customize > Skills' || fail "missing re-upload checklist"
+printf '%s\n' "$pkg_out" | grep -q 'upload format is undocumented' || fail "missing Grok note"
+printf '%s\n' "$pkg_out" | grep -q 'Business, Enterprise, or Edu' || fail "missing ChatGPT note"
+
+mkdir -p personal/skills/smoke-skill/__pycache__
+echo junk > personal/skills/smoke-skill/__pycache__/x.pyc
+echo ds > personal/skills/smoke-skill/.DS_Store
+check_smoke_zip() {
+  "$PY" - <<'PY'
+import zipfile
+import sys
+names = zipfile.ZipFile("dist/skills/smoke-skill.zip").namelist()
+files = [name for name in names if not name.endswith("/")]
+if "smoke-skill/SKILL.md" not in files:
+    sys.exit("zip is missing smoke-skill/SKILL.md")
+if "SKILL.md" in files:
+    sys.exit("SKILL.md is at the archive root")
+if any(not name.startswith("smoke-skill/") for name in files):
+    sys.exit("zip entry is outside smoke-skill/")
+if any("__pycache__" in name or name.endswith(".pyc") or name.endswith(".DS_Store") for name in names):
+    sys.exit("zip contains an excluded file: " + " ".join(names))
+PY
+}
+bin/package --base HEAD >/dev/null
+check_smoke_zip
+RRSTACK_PACKAGE_ZIP=python bin/package --base HEAD >/dev/null
+check_smoke_zip
+
+cp personal/skills/smoke-skill/SKILL.md /tmp/rrstack-smoke-skill.md
+sed 's/^name: smoke-skill$/name: wrong-name/' personal/skills/smoke-skill/SKILL.md > /tmp/rrstack-smoke-bad.md
+mv /tmp/rrstack-smoke-bad.md personal/skills/smoke-skill/SKILL.md
+if bin/package --base HEAD >/tmp/rrstack-package-bad.txt 2>&1; then
+  fail "mismatched skill name should fail"
+fi
+grep -q "does not match folder" /tmp/rrstack-package-bad.txt || fail "missing name mismatch error"
+test ! -e dist/skills/smoke-skill.zip
+test ! -e dist/skills/wrong-name.zip
+cp /tmp/rrstack-smoke-skill.md personal/skills/smoke-skill/SKILL.md
+
+if bin/package --all --base HEAD >/dev/null 2>&1; then
+  fail "--all and --base together should fail"
+fi
+if bin/package --base refs/does-not-exist-rrstack >/dev/null 2>&1; then
+  fail "missing base ref should fail"
+fi
+
+bin/package --all >/tmp/rrstack-package-all.txt
+for name in catch-me-up multi-agent-build product-discovery product-model rrstack personal-defaults smoke-skill; do
+  test -f "dist/skills/$name.zip"
+done
+"$PY" - <<'PY'
+import sys
+import zipfile
+names = [name for name in zipfile.ZipFile("dist/skills/product-model.zip").namelist() if not name.endswith("/")]
+if "product-model/SKILL.md" not in names or "product-model/scripts/status.py" not in names:
+    sys.exit("product-model zip is missing expected files")
+if "SKILL.md" in names:
+    sys.exit("product-model zip has SKILL.md at the archive root")
+PY
+
+# Drop the smoke skill. On a clean checkout nothing else is packaged.
+rm -rf personal/skills/smoke-skill
+empty=$(bin/package --base HEAD)
+if printf '%s\n' "$empty" | grep -q 'smoke-skill.zip'; then
+  fail "removed smoke skill was packaged"
+fi
+if git diff --quiet HEAD && [ -z "$(git ls-files --others --exclude-standard)" ]; then
+  printf '%s\n' "$empty" | grep -q 'no skills to package' || fail "clean tree should package nothing"
+  test ! -e dist/skills
+fi
 
 echo "smoke-sync ok"
