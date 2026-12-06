@@ -25,7 +25,9 @@ jobs:
         run: python bin/check-version-bump --self-test
       - name: Require plugin version bump
         if: github.event_name == 'pull_request'
-        run: python bin/check-version-bump "origin/${{ github.base_ref }}"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python bin/check-version-bump "origin/$BASE_REF"
       - name: Product model example checks
         run: |
           python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app
