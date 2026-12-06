@@ -26,6 +26,7 @@ core/                         generic, and the Claude Code plugin root
   mcp/                        examples only, never live secrets
   .claude-plugin/plugin.json
 personal/                     same shape, publishable personal material
+  how-i-use-grok-bot.md       how I use Grok bots
 work/                         README only, on purpose
 references/                   one short note per external source, never a full copy
 bin/sync                      link layers into client directories
@@ -119,6 +120,7 @@ The layer must already exist (`core` or `personal` in this checkout). The name i
 ## Work and personal
 
 - `personal/` in this repo is for preferences you are willing to publish. Edit `personal/skills/personal-defaults/` or add a skill beside it.
+- [How I use Grok Bot](personal/how-i-use-grok-bot.md) is the personal setup note for Grok bots.
 - Private personal material does not go in this git history. Put it in a private repo and pass that repo to `bin/sync --from`.
 - Employer material does not go in `work/` here, or anywhere else in this repository. `work/README.md` is the whole layer. The private employer repo is what you layer on.
 

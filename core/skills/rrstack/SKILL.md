@@ -13,7 +13,7 @@ rrstack is a public library of agent skills and configs shared across Claude Cod
 ## Layers
 
 - `core/` is generic. Skills here should be useful in any repo and on any machine.
-- `personal/` is for the owner's preferences that are still safe to publish. Private notes do not belong in this public repository.
+- `personal/` is for the owner's preferences that are still safe to publish. Private notes do not belong in this public repository. Setup notes live here too, including [How I use Grok Bot](../../../personal/how-i-use-grok-bot.md).
 - `work/` in this repository is a placeholder. Employer content belongs in a private repository under the employer's org. Layer that repo in with `bin/sync --from`.
 
 ## Adding a skill
