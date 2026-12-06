@@ -23,7 +23,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LAYER_NAME = re.compile(r"^[a-z][a-z0-9-]*$")
-SKIP_DIRS = {".git", "__pycache__", ".venv", "venv", "node_modules"}
+SKIP_DIRS = {".git", "__pycache__", ".venv", "venv", "node_modules", "dist"}
 TEXT_SUFFIXES = {
     ".md",
     ".markdown",

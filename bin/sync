@@ -8,14 +8,22 @@ in place.
     bin/sync
     bin/sync --dry-run
     bin/sync --layers core personal
+    bin/sync --gemini
+    RRSTACK_GEMINI=1 bin/sync
     bin/sync --from ~/src/employer-agents --layers core personal work
     bin/sync --uninstall
+    bin/sync --gemini --uninstall
     RRSTACK_LAYERS="core" bin/sync
 
 Layers default to "core personal" (RRSTACK_LAYERS overrides the default).
 Extra checkouts listed in RRSTACK_FROM (path-separator separated) or passed
 with --from are layered after this repo. Later layers and later checkouts
 win when a destination name collides.
+
+Gemini directories are off unless --gemini is passed or RRSTACK_GEMINI is
+1, true, yes, or on. Those paths are the ones in the current Gemini CLI
+and Antigravity docs: ~/.gemini/skills, ~/.gemini/config/skills, and
+~/.gemini/antigravity-cli/skills.
 
 MCP JSON under <layer>/mcp/ is never installed. Those files are examples.
 """
@@ -36,10 +44,33 @@ LAYER_NAME = __import__("re").compile(r"^[a-z][a-z0-9-]*$")
 # Commands and agents have a Claude Code home. Cursor rules are linked
 # only when a layer actually ships a rules/ directory.
 SKILL_DIRS = (".claude/skills", ".agents/skills", ".cursor/skills")
+# Opt-in. Gemini CLI reads ~/.gemini/skills (and prefers ~/.agents/skills
+# when the same name is in both). Antigravity's app, IDE, and CLI read
+# ~/.gemini/config/skills. The Antigravity CLI also reads
+# ~/.gemini/antigravity-cli/skills.
+GEMINI_SKILL_DIRS = (
+    ".gemini/skills",
+    ".gemini/config/skills",
+    ".gemini/antigravity-cli/skills",
+)
 COMMAND_DIRS = (".claude/commands",)
 AGENT_DIRS = (".claude/agents",)
 RULE_DIRS = (".cursor/rules",)
-SCAN_DIRS = SKILL_DIRS + COMMAND_DIRS + AGENT_DIRS + RULE_DIRS
+
+
+def env_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def active_skill_dirs(gemini: bool) -> tuple[str, ...]:
+    if gemini:
+        return SKILL_DIRS + GEMINI_SKILL_DIRS
+    return SKILL_DIRS
+
+
+def active_scan_dirs(gemini: bool) -> tuple[str, ...]:
+    return active_skill_dirs(gemini) + COMMAND_DIRS + AGENT_DIRS + RULE_DIRS
+
 
 SKIP_NAMES = {".gitkeep", "README.md", "README", ".DS_Store"}
 
@@ -119,7 +150,12 @@ def iter_named_files(directory: Path, suffixes: tuple[str, ...]):
         yield child
 
 
-def collect(roots: list[Path], layers: list[str], primary: Path) -> tuple[dict[Path, Path], list[Path]]:
+def collect(
+    roots: list[Path],
+    layers: list[str],
+    primary: Path,
+    skill_dirs: tuple[str, ...],
+) -> tuple[dict[Path, Path], list[Path]]:
     """Return destination -> source, and MCP example files that were not linked."""
     plan: dict[Path, Path] = {}
     examples: list[Path] = []
@@ -133,7 +169,7 @@ def collect(roots: list[Path], layers: list[str], primary: Path) -> tuple[dict[P
                 continue
             for skill in iter_skills(base / "skills"):
                 source = skill.resolve()
-                for dest_root in SKILL_DIRS:
+                for dest_root in skill_dirs:
                     plan[Path(dest_root) / skill.name] = source
             for command in iter_named_files(base / "commands", (".md",)):
                 source = command.resolve()
@@ -248,10 +284,16 @@ def apply_plan(home: Path, plan: dict[Path, Path], dry_run: bool) -> int:
     return 0
 
 
-def uninstall(home: Path, roots: list[Path], layers: list[str], dry_run: bool) -> int:
+def uninstall(
+    home: Path,
+    roots: list[Path],
+    layers: list[str],
+    dry_run: bool,
+    scan_dirs: tuple[str, ...],
+) -> int:
     removed = 0
     seen: set[Path] = set()
-    for rel_root in SCAN_DIRS:
+    for rel_root in scan_dirs:
         directory = home / rel_root
         if not directory.is_dir():
             continue
@@ -276,7 +318,7 @@ def uninstall(home: Path, roots: list[Path], layers: list[str], dry_run: bool) -
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="bin/sync",
-        description="Symlink rrstack layers into Claude Code, Codex, and Cursor config dirs.",
+        description="Symlink rrstack layers into Claude Code, Codex, Cursor, and optional Gemini dirs.",
     )
     parser.add_argument(
         "--dry-run",
@@ -286,7 +328,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--uninstall",
         action="store_true",
-        help="Remove symlinks that point into the selected layers. Real files are left alone.",
+        help=(
+            "Remove symlinks that point into the selected layers. Real files are left alone. "
+            "Gemini links are removed only when --gemini or RRSTACK_GEMINI=1 is set."
+        ),
     )
     parser.add_argument(
         "--layers",
@@ -301,6 +346,14 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         metavar="DIR",
         help="Extra checkout using the same layer layout. Repeatable. Also read from RRSTACK_FROM.",
+    )
+    parser.add_argument(
+        "--gemini",
+        action="store_true",
+        help=(
+            "Also link skills into Gemini CLI and Antigravity directories. "
+            "Off unless this flag is set or RRSTACK_GEMINI=1."
+        ),
     )
     parser.add_argument(
         "--home",
@@ -331,6 +384,7 @@ def main(argv: list[str] | None = None) -> int:
     if not home_value:
         raise SyncError("HOME is not set; pass --home")
     home = ensure_home(Path(home_value), REPO_ROOT)
+    gemini = args.gemini or env_flag("RRSTACK_GEMINI")
 
     mode = "uninstall, dry-run" if args.uninstall and args.dry_run else "uninstall" if args.uninstall else "dry-run" if args.dry_run else "install"
     print(f"rrstack sync ({mode})")
@@ -338,11 +392,12 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  home:   {home}")
     print(f"  layers: {' '.join(layers)}")
     print(f"  from:   {' '.join(str(root) for root in roots)}")
+    print(f"  gemini: {'on' if gemini else 'off'}")
 
     if args.uninstall:
-        return uninstall(home, roots, layers, args.dry_run)
+        return uninstall(home, roots, layers, args.dry_run, active_scan_dirs(gemini))
 
-    plan, examples = collect(roots, layers, REPO_ROOT)
+    plan, examples = collect(roots, layers, REPO_ROOT, active_skill_dirs(gemini))
     if examples:
         print("note: MCP examples are not installed (they are references, not live config):")
         for example in examples:

@@ -6,12 +6,15 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -25,3 +28,16 @@ jobs:
           python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/inbox-triage-agent
       - name: Sync dry-run, install, backup, and uninstall
         run: bin/smoke-sync
+      - name: Package skills changed against the pull request base
+        if: github.event_name == 'pull_request'
+        run: bin/package --base "${{ github.event.pull_request.base.sha }}"
+      - name: Package every skill
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: bin/package --all
+      - name: Upload skill zips
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        uses: actions/upload-artifact@v7
+        with:
+          name: skills
+          path: dist/skills/
+          if-no-files-found: ignore

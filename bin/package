@@ -1,0 +1,370 @@
+#!/bin/sh
+# Zip skills for chat apps that cannot sync from a folder.
+#
+#   bin/package                 # skills changed vs origin/main
+#   bin/package --base <ref>    # skills changed vs another ref
+#   bin/package --all           # every skill under core/skills and personal/skills
+#
+# Writes dist/skills/<name>.zip. dist/ is gitignored.
+#
+# Claude's packaging guide says the zip's top entry is the skill folder,
+# not SKILL.md loose at the archive root:
+#
+#   <name>.zip
+#     <name>/SKILL.md
+#     <name>/...
+#
+# https://support.claude.com/en/articles/12512198-how-to-create-custom-skills
+# Gemini's upload page asks for SKILL.md in the zip's main folder instead.
+# These archives follow Claude. The checklist says what to do for Gemini.
+#
+# The folder name must equal the frontmatter name. The script exits if it
+# does not. Set RRSTACK_PACKAGE_ZIP=python to force the zipfile fallback
+# (also used when the zip command is missing). RRSTACK_PACKAGE_ZIP=zip
+# requires the zip command.
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+PY=${PYTHON:-python3}
+
+usage() {
+  cat <<'EOF'
+usage: bin/package [--all | --base <ref>]
+
+  default     zip skills changed vs origin/main (committed, staged,
+              unstaged, and untracked)
+  --base REF  zip skills changed vs REF
+  --all       zip every skill under core/skills and personal/skills
+
+Writes dist/skills/<name>.zip. The archive's top entry is <name>/SKILL.md.
+EOF
+}
+
+fail() {
+  echo "error: $*" >&2
+  exit 1
+}
+
+# list, write, and check share one walker so the zip command and the
+# python fallback put the same files in the archive.
+zip_py() {
+  "$PY" - "$@" <<'PY'
+import os
+import sys
+import zipfile
+from pathlib import Path
+
+mode = sys.argv[1]
+
+def fail(message: str) -> None:
+    sys.stderr.write(f"error: {message}\n")
+    sys.exit(1)
+
+def iter_files(root: Path):
+    if not root.is_dir():
+        fail(f"skill directory does not exist: {root}")
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        kept = []
+        for dirname in sorted(dirnames):
+            child = Path(dirpath) / dirname
+            if dirname == "__pycache__" or ".rrstack-backup" in dirname:
+                continue
+            if child.is_symlink():
+                fail(f"refusing to zip directory symlink {child}")
+            kept.append(dirname)
+        dirnames[:] = kept
+        for filename in sorted(filenames):
+            path = Path(dirpath) / filename
+            if filename == ".DS_Store" or filename.endswith(".pyc") or ".rrstack-backup" in filename:
+                continue
+            if path.is_symlink() and not path.exists():
+                fail(f"dangling symlink {path}")
+            if "\n" in path.as_posix():
+                fail(f"refusing to zip a path that contains a newline: {path}")
+            yield path
+
+if mode == "list":
+    root = Path(sys.argv[2])
+    parent = root.parent
+    found = False
+    for path in iter_files(root):
+        found = True
+        sys.stdout.write(path.relative_to(parent).as_posix() + "\n")
+    if not found:
+        fail(f"{root.name}: nothing to zip")
+elif mode == "write":
+    root = Path(sys.argv[2])
+    dest = Path(sys.argv[3])
+    parent = root.parent
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(dest, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        count = 0
+        for path in iter_files(root):
+            archive.write(path, path.relative_to(parent).as_posix())
+            count += 1
+    if count == 0:
+        fail(f"{root.name}: nothing to zip")
+elif mode == "check":
+    dest = Path(sys.argv[2])
+    folder = sys.argv[3]
+    if not dest.is_file():
+        fail(f"missing zip {dest}")
+    with zipfile.ZipFile(dest) as archive:
+        names = [name for name in archive.namelist() if not name.endswith("/")]
+    wanted = f"{folder}/SKILL.md"
+    if wanted not in names:
+        fail(f"{dest.name} is missing {wanted}")
+    if "SKILL.md" in names:
+        fail(f"{dest.name} has SKILL.md at the archive root; the top entry must be {folder}/")
+    for name in names:
+        if not name.startswith(folder + "/"):
+            fail(f"{dest.name} entry {name} is outside {folder}/")
+        base = name.rsplit("/", 1)[-1]
+        parts = name.split("/")
+        if base == ".DS_Store" or base.endswith(".pyc") or "__pycache__" in parts or ".rrstack-backup" in base:
+            fail(f"{dest.name} contains excluded file {name}")
+else:
+    fail(f"unknown zip mode {mode}")
+PY
+}
+
+read_skill_name() {
+  "$PY" - "$1" "$2" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+shown = sys.argv[2]
+text = path.read_text(encoding="utf-8")
+if text.startswith("\ufeff"):
+    text = text[1:]
+lines = text.splitlines()
+if not lines or lines[0].strip() != "---":
+    sys.stderr.write(f"error: {shown}: missing YAML frontmatter (file must start with ---)\n")
+    sys.exit(1)
+name = ""
+for line in lines[1:]:
+    if line.strip() == "---":
+        break
+    if not line.strip() or line[0] in " \t" or line.lstrip().startswith("#"):
+        continue
+    if not line.startswith("name:"):
+        continue
+    value = line.split(":", 1)[1].strip()
+    if value in {">", ">-", ">+", "|", "|-", "|+"}:
+        sys.stderr.write(f"error: {shown}: frontmatter name must be a single line\n")
+        sys.exit(1)
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        value = value[1:-1]
+    name = value.strip()
+    break
+if not name:
+    sys.stderr.write(f"error: {shown}: frontmatter is missing name\n")
+    sys.exit(1)
+print(name)
+PY
+}
+
+all=0
+base_set=0
+base=origin/main
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --all)
+      all=1
+      shift
+      ;;
+    --base)
+      if [ $# -lt 2 ]; then
+        fail "--base needs a ref"
+      fi
+      case $2 in
+        -*) fail "--base needs a ref" ;;
+      esac
+      base=$2
+      base_set=1
+      shift 2
+      ;;
+    *)
+      fail "unknown argument: $1"
+      ;;
+  esac
+done
+
+if [ "$all" -eq 1 ] && [ "$base_set" -eq 1 ]; then
+  fail "pass --all or --base, not both"
+fi
+
+impl=${RRSTACK_PACKAGE_ZIP:-auto}
+case $impl in
+  auto)
+    if command -v zip >/dev/null 2>&1; then
+      impl=zip
+    else
+      impl=python
+    fi
+    ;;
+  zip)
+    command -v zip >/dev/null 2>&1 || fail "zip is not installed (or set RRSTACK_PACKAGE_ZIP=python)"
+    ;;
+  python)
+    ;;
+  *)
+    fail "RRSTACK_PACKAGE_ZIP must be auto, zip, or python"
+    ;;
+esac
+
+if [ "$all" -eq 1 ]; then
+  mode="all"
+else
+  mode="changed vs $base"
+fi
+
+echo "rrstack package ($mode)"
+
+skills_file=$(mktemp)
+trap 'rm -f "$skills_file"' EXIT
+
+add_skill() {
+  rel=$1
+  if [ ! -d "$ROOT/$rel" ] || [ ! -f "$ROOT/$rel/SKILL.md" ]; then
+    echo "note: $rel changed vs $base but has no SKILL.md; skipping" >&2
+    return 0
+  fi
+  if grep -Fxq "$rel" "$skills_file" 2>/dev/null; then
+    return 0
+  fi
+  printf '%s\n' "$rel" >> "$skills_file"
+}
+
+if [ "$all" -eq 1 ]; then
+  for layer in core personal; do
+    skills_dir=$ROOT/$layer/skills
+    if [ ! -d "$skills_dir" ]; then
+      continue
+    fi
+    for skill in "$skills_dir"/*; do
+      if [ ! -d "$skill" ] || [ ! -f "$skill/SKILL.md" ]; then
+        continue
+      fi
+      name=$(basename "$skill")
+      case $name in
+        .*) continue ;;
+      esac
+      printf '%s\n' "$layer/skills/$name" >> "$skills_file"
+    done
+  done
+else
+  git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail "not a git checkout: $ROOT"
+  if ! git -C "$ROOT" rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
+    fail "base ref '$base' not found. Fetch it, or pass --base <ref>."
+  fi
+  diff_file=$(mktemp)
+  trap 'rm -f "$skills_file" "$diff_file"' EXIT
+  git -C "$ROOT" diff --name-only --diff-filter=ACMRT "$base"...HEAD > "$diff_file"
+  git -C "$ROOT" diff --name-only --diff-filter=ACMRT HEAD >> "$diff_file"
+  git -C "$ROOT" ls-files --others --exclude-standard >> "$diff_file"
+  while IFS= read -r file; do
+    if [ -z "$file" ]; then
+      continue
+    fi
+    case $file in
+      core/skills/*) layer=core ;;
+      personal/skills/*) layer=personal ;;
+      *) continue ;;
+    esac
+    rest=${file#${layer}/skills/}
+    name=${rest%%/*}
+    if [ -z "$name" ]; then
+      continue
+    fi
+    add_skill "$layer/skills/$name"
+  done < "$diff_file"
+fi
+
+if [ -s "$skills_file" ]; then
+  sort -o "$skills_file" "$skills_file"
+fi
+
+# This run's output is exactly the zips it writes. Drop a previous dist/skills
+# so a changed-only run cannot leave an earlier --all archive behind.
+rm -rf "$ROOT/dist/skills"
+
+if [ ! -s "$skills_file" ]; then
+  echo "no skills to package"
+  exit 0
+fi
+
+while IFS= read -r rel; do
+  folder=${rel##*/}
+  if ! got=$(read_skill_name "$ROOT/$rel/SKILL.md" "$rel/SKILL.md"); then
+    exit 1
+  fi
+  if [ "$got" != "$folder" ]; then
+    fail "$rel/SKILL.md: frontmatter name '$got' does not match folder '$folder'"
+  fi
+done < "$skills_file"
+
+dups=$(awk -F/ '{print $NF}' "$skills_file" | sort | uniq -d)
+if [ -n "$dups" ]; then
+  echo "error: two skills would write the same zip:" >&2
+  for name in $dups; do
+    while IFS= read -r rel; do
+      case $rel in
+        */"$name") echo "  $rel" >&2 ;;
+      esac
+    done < "$skills_file"
+  done
+  exit 1
+fi
+
+mkdir -p "$ROOT/dist/skills"
+
+write_zip() {
+  rel=$1
+  folder=${rel##*/}
+  skill_dir=$ROOT/$rel
+  parent=$(dirname "$skill_dir")
+  outfile=$ROOT/dist/skills/$folder.zip
+  rm -f "$outfile"
+  if [ "$impl" = "zip" ]; then
+    list=$(mktemp)
+    if ! zip_py list "$skill_dir" > "$list"; then
+      rm -f "$list"
+      exit 1
+    fi
+    if ! (cd "$parent" && zip -X -q "$outfile" -@ < "$list"); then
+      rm -f "$list" "$outfile"
+      fail "zip failed for $rel"
+    fi
+    rm -f "$list"
+  else
+    zip_py write "$skill_dir" "$outfile"
+  fi
+  zip_py check "$outfile" "$folder"
+  echo "dist/skills/$folder.zip"
+}
+
+count=0
+while IFS= read -r rel; do
+  write_zip "$rel"
+  count=$((count + 1))
+done < "$skills_file"
+
+echo "packaged $count"
+echo "Re-upload checklist"
+echo "  Claude: claude.ai > Customize > Skills > + > Create skill > Upload a skill."
+echo "    A skill uploaded there reaches your other devices and syncs down into Claude Code."
+echo "    https://support.claude.com/en/articles/12512180-use-skills-in-claude"
+echo "  Gemini web and Mac app: gemini.google.com > Customize > Skills > Create > Upload."
+echo "    https://support.google.com/gemini/answer/17094296"
+echo "    That page asks for SKILL.md in the zip's main folder. These zips follow Claude:"
+echo "    the top entry is <name>/ and SKILL.md is inside it. If Gemini rejects a zip, upload the inner folder."
+echo "  Grok app: the upload format is undocumented. Try the same zip."
+echo "  ChatGPT workspace skills are omitted. They need a Business, Enterprise, or Edu workspace."
+echo "    https://learn.chatgpt.com/docs/build-skills"

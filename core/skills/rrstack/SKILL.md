@@ -1,9 +1,9 @@
 ---
 name: rrstack
 description: >
-  Use when installing or syncing rrstack, adding a skill, choosing the
-  core, personal, or work layer, or deciding whether something is safe
-  to commit to this public repository.
+  Use when installing or syncing rrstack, packaging skills for upload,
+  adding a skill, choosing the core, personal, or work layer, or deciding
+  whether something is safe to commit to this public repository.
 ---
 
 # rrstack
@@ -19,6 +19,12 @@ rrstack is a public library of agent skills and configs shared across Claude Cod
 ## Adding a skill
 
 Scaffold with `bin/new-skill <layer> <name>`. The folder name and the frontmatter `name` must match. The `description` says when an agent should load the skill.
+
+## Sync and upload
+
+`bin/sync` links skills into Claude Code (`~/.claude/skills`), Codex and the ChatGPT desktop app (`~/.agents/skills`), and Cursor (`~/.cursor/skills`). Gemini links stay off unless you pass `--gemini` or set `RRSTACK_GEMINI=1`. That adds `~/.gemini/skills`, `~/.gemini/config/skills`, and `~/.gemini/antigravity-cli/skills`.
+
+`bin/package` writes `dist/skills/<name>.zip` for apps that cannot read those folders. The zip's top entry is `<name>/SKILL.md`, which is the layout Claude's upload guide asks for. Upload it at claude.ai > Customize > Skills. A skill uploaded there reaches your other devices and syncs down into Claude Code. The script prints the Gemini, Grok, and ChatGPT notes after it zips.
 
 ## Public repository
 

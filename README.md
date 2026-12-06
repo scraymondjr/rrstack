@@ -29,9 +29,10 @@ personal/                     same shape, publishable personal material
 work/                         README only, on purpose
 references/                   one short note per external source, never a full copy
 bin/sync                      link layers into client directories
+bin/package                   zip skills into dist/skills/<name>.zip
 bin/new-skill                 scaffold skills/<name>/SKILL.md
 bin/validate                  frontmatter, names, secrets, manifests
-bin/smoke-sync                exercise sync against a temporary HOME
+bin/smoke-sync                exercise sync and package against a temporary HOME
 ```
 
 Skills use the [Agent Skills](https://agentskills.io) layout: a directory named after the skill, with `SKILL.md` whose YAML frontmatter sets `name` and `description`. `name` matches the directory name.
@@ -58,7 +59,10 @@ bin/sync
 bin/sync --dry-run                 # print actions only
 bin/sync --layers core             # one layer
 RRSTACK_LAYERS="core personal" bin/sync
+bin/sync --gemini                  # also link Gemini CLI and Antigravity
+RRSTACK_GEMINI=1 bin/sync
 bin/sync --uninstall               # remove symlinks that point into the selected layers
+bin/sync --gemini --uninstall      # include the Gemini links
 bin/sync --uninstall --dry-run
 # Links created from an extra checkout are removed only if you pass that checkout again:
 bin/sync --from ~/src/employer-agents --layers work --uninstall
@@ -66,12 +70,16 @@ bin/sync --from ~/src/employer-agents --layers work --uninstall
 
 Destinations, relative to `$HOME`:
 
-| Source in a layer | Claude Code | Codex | Cursor |
+| Source in a layer | Claude Code | Codex and ChatGPT desktop | Cursor |
 | --- | --- | --- | --- |
 | `skills/<name>/` | `~/.claude/skills/<name>` | `~/.agents/skills/<name>` | `~/.cursor/skills/<name>` |
 | `commands/*.md` | `~/.claude/commands/` | | |
 | `agents/*.md` | `~/.claude/agents/` | | |
 | `rules/*.{md,mdc}` | | | `~/.cursor/rules/` |
+
+Codex and the ChatGPT desktop app read user skills from `~/.agents/skills`. `bin/sync` already links that directory.
+
+Gemini stays off unless you pass `--gemini` or set `RRSTACK_GEMINI=1`. That also links each skill into `~/.gemini/skills` (Gemini CLI), `~/.gemini/config/skills` (Antigravity app, IDE, and CLI), and `~/.gemini/antigravity-cli/skills` (Antigravity CLI). Gemini CLI prefers `~/.agents/skills` when the same skill name is in both. A later `bin/sync` without `--gemini` leaves the Gemini links in place. Remove them with `bin/sync --gemini --uninstall`.
 
 Cursor rules are linked only when a layer contains a `rules/` directory. This repo does not ship rules. Skills stay skills; they are not rewritten into rule files.
 
@@ -103,6 +111,20 @@ bin/sync --from ~/src/employer-agents --layers core personal work
 ```
 
 See [work/README.md](work/README.md) for what that private repo should look like, and [personal/README.md](personal/README.md) for the same pattern with private personal notes.
+
+## Package for upload
+
+`bin/package` writes `dist/skills/<name>.zip` for chat apps that cannot sync from a folder. `dist/` is gitignored.
+
+```bash
+bin/package               # skills changed vs origin/main
+bin/package --base <ref>
+bin/package --all         # core/skills and personal/skills
+```
+
+The zip's top entry is `<name>/`, with `SKILL.md` inside that folder. The folder name must match the frontmatter `name`. [Claude's packaging guide](https://support.claude.com/en/articles/12512198-how-to-create-custom-skills) asks for that layout. [Gemini's upload page](https://support.google.com/gemini/answer/17094296) asks for `SKILL.md` in the zip's main folder; the script's checklist says what to do if an upload is rejected. ChatGPT workspace skills are left out.
+
+On a pull request, GitHub Actions packages the skills changed against the base and uploads `dist/skills`. A push to `main` packages every skill.
 
 ## Add a skill
 

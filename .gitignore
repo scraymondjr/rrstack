@@ -21,3 +21,5 @@ id_ecdsa
 *.rrstack-backup
 *.rrstack-backup.*
 .tmp/
+
+dist/
