@@ -1,0 +1,1 @@
+../skills/product-model/templates/claude-commands/update-model.md

@@ -1,0 +1,25 @@
+id: UC-04
+title: Meeting requests produce a proposed hold
+statement: As a busy professional, I get a proposed calendar hold when someone asks to meet so that I can accept or decline without re-reading the thread.
+status: planned
+milestone: M2
+roles:
+  - professional
+outcome: Meeting requests yield a Proposal the user can accept or decline. No calendar entry and no accepting reply are created on the agent's own.
+traceability:
+  tools:
+    - propose_calendar_hold
+    - ask_user
+  channels:
+    - chat
+    - email
+  entities:
+    - Message
+    - Proposal
+    - ActionLog
+  workflows:
+    - propose-a-meeting-hold
+  policies:
+    - proposals-are-auto
+    - calendar-writes-need-approval
+notes: Actually placing a hold is out of scope until a calendar tool exists. M2 stops at the proposal.

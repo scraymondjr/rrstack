@@ -1,0 +1,18 @@
+id: UC-03
+title: Send an invoice
+statement: As a freelancer, I can send a draft invoice to the client's email so that they can open and pay it.
+status: building
+milestone: M1
+roles:
+  - freelancer
+traceability:
+  screens:
+    - invoice-editor
+    - invoice-preview
+    - invoice-list
+  entities:
+    - Invoice
+    - Client
+  workflows:
+    - send-invoice
+notes: Status change and public token are in place. Email delivery is not done yet.

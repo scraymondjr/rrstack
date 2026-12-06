@@ -1,0 +1,17 @@
+id: UC-01
+title: Add a client
+statement: As a freelancer, I can add a client with a name and email so that I can bill them later.
+status: verified
+milestone: M1
+roles:
+  - freelancer
+traceability:
+  screens:
+    - client-list
+    - client-form
+    - invoice-editor
+  entities:
+    - Client
+  workflows:
+    - create-client
+notes: Editing an existing client's name and email is included. Deleting a client who already has invoices is out of scope for M1.

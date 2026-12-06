@@ -1,0 +1,390 @@
+#!/usr/bin/env python3
+"""Check rrstack skills, plugin manifests, and obvious secrets.
+
+    python bin/validate
+    python bin/validate --self-test
+
+A skill under <layer>/skills/<name>/SKILL.md must start with YAML
+frontmatter that sets `name` and `description`, and `name` must equal
+the folder name. Each source note in references/ must set `title` and
+`url`. The secret scan is a regex pass for well-known token
+shapes and for credential assignments whose value is not a reference
+(`op://`, `$VAR`, `${VAR}`) or an obvious placeholder.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+LAYER_NAME = re.compile(r"^[a-z][a-z0-9-]*$")
+SKIP_DIRS = {".git", "__pycache__", ".venv", "venv", "node_modules"}
+TEXT_SUFFIXES = {
+    ".md",
+    ".markdown",
+    ".txt",
+    ".json",
+    ".yml",
+    ".yaml",
+    ".py",
+    ".sh",
+    ".toml",
+    ".cfg",
+    ".ini",
+    ".example",
+    ".mdc",
+}
+
+# High-confidence token shapes. Patterns are written so the source of this
+# file does not itself match them.
+TOKEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    ("aws-access-key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("aws-temp-key", re.compile(r"\bASIA[0-9A-Z]{16}\b")),
+    ("github-pat", re.compile(r"\bghp_[A-Za-z0-9]{36}\b")),
+    ("github-fine-grained", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}\b")),
+    ("github-oauth", re.compile(r"\bgho_[A-Za-z0-9]{36}\b")),
+    ("github-server-token", re.compile(r"\b(?:ghu|ghs)_[A-Za-z0-9]{36}\b")),
+    ("gitlab-pat", re.compile(r"\bglpat-[A-Za-z0-9\-_]{20,}\b")),
+    ("slack-token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b")),
+    ("slack-webhook", re.compile(r"https://hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]+")),
+    ("openai-key", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9]{20,}\b")),
+    ("anthropic-key", re.compile(r"\bsk-ant-[A-Za-z0-9\-_]{20,}\b")),
+    ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z\-_]{35}\b")),
+    ("npm-token", re.compile(r"\bnpm_[A-Za-z0-9]{36}\b")),
+    ("private-key", re.compile(r"-----BEGIN (?:RSA |OPENSSH |EC |DSA |PGP )?PRIVATE KEY-----")),
+]
+
+ASSIGN_RE = re.compile(
+    r"(?i)\b(?:api[_-]?key|api[_-]?secret|secret[_-]?key|access[_-]?token|auth[_-]?token|password|passwd)\b"
+    r"\s*[:=]\s*['\"]?([^\s'\",}{]{8,})"
+)
+SENSITIVE_JSON_KEY = re.compile(r"(?i)(token|secret|password|passwd|api[_-]?key|credential)")
+PLACEHOLDER_RE = re.compile(
+    r"(?i)^("
+    r"op://|"
+    r"\$\{|"
+    r"\$[A-Za-z_]|"
+    r"<|"
+    r"your[-_]|example|changeme|placeholder|xxx+|redacted|dummy|fake|sample|none|null|todo|env:"
+    r")"
+)
+
+
+def is_reference(value: str) -> bool:
+    stripped = value.strip().strip("'\"")
+    if not stripped:
+        return True
+    return PLACEHOLDER_RE.match(stripped) is not None
+
+
+def parse_frontmatter(text: str) -> dict[str, str] | None:
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    end = None
+    for index in range(1, len(lines)):
+        if lines[index].strip() == "---":
+            end = index
+            break
+    if end is None:
+        return None
+    data: dict[str, str] = {}
+    index = 1
+    while index < end:
+        line = lines[index]
+        if not line.strip() or line.lstrip().startswith("#") or line[0] in " \t":
+            index += 1
+            continue
+        if ":" not in line:
+            index += 1
+            continue
+        key, _, raw = line.partition(":")
+        key = key.strip()
+        value = raw.strip()
+        if value in {">", ">-", ">+", "|", "|-", "|+"}:
+            index += 1
+            chunks: list[str] = []
+            while index < end and (not lines[index].strip() or lines[index][0] in " \t"):
+                piece = lines[index].strip()
+                if piece:
+                    chunks.append(piece)
+                index += 1
+            data[key] = " ".join(chunks).strip()
+            continue
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+            value = value[1:-1]
+        data[key] = value
+        index += 1
+    return data
+
+
+def layer_dirs() -> list[Path]:
+    layers = []
+    for child in sorted(REPO_ROOT.iterdir(), key=lambda p: p.name):
+        if not child.is_dir() or child.name.startswith("."):
+            continue
+        if not LAYER_NAME.fullmatch(child.name):
+            continue
+        if (child / "skills").is_dir():
+            layers.append(child)
+    return layers
+
+
+def check_skills() -> list[str]:
+    errors: list[str] = []
+    found = False
+    for layer in layer_dirs():
+        skills = layer / "skills"
+        for skill_dir in sorted(skills.iterdir(), key=lambda p: p.name):
+            if not skill_dir.is_dir() or skill_dir.name.startswith("."):
+                continue
+            skill_file = skill_dir / "SKILL.md"
+            if not skill_file.is_file():
+                continue
+            found = True
+            rel = skill_file.relative_to(REPO_ROOT)
+            text = skill_file.read_text(encoding="utf-8")
+            meta = parse_frontmatter(text)
+            if meta is None:
+                errors.append(f"{rel}: missing YAML frontmatter (file must start with ---)")
+                continue
+            name = meta.get("name", "").strip()
+            description = meta.get("description", "").strip()
+            if not name:
+                errors.append(f"{rel}: frontmatter is missing name")
+            elif name != skill_dir.name:
+                errors.append(
+                    f"{rel}: frontmatter name {name!r} does not match folder {skill_dir.name!r}"
+                )
+            if not description:
+                errors.append(f"{rel}: frontmatter is missing description")
+    if not found:
+        errors.append("no skills found under */skills/*/SKILL.md")
+    return errors
+
+
+REFERENCE_SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+def check_references() -> list[str]:
+    errors: list[str] = []
+    folder = REPO_ROOT / "references"
+    if not folder.is_dir():
+        return ["references/ is missing"]
+    for path in sorted(folder.glob("*.md")):
+        if path.name == "README.md":
+            continue
+        rel = path.relative_to(REPO_ROOT)
+        if not REFERENCE_SLUG.fullmatch(path.stem):
+            errors.append(f"{rel}: filename must be a kebab-case slug")
+        meta = parse_frontmatter(path.read_text(encoding="utf-8"))
+        if meta is None:
+            errors.append(f"{rel}: missing YAML frontmatter (file must start with ---)")
+            continue
+        if not meta.get("title", "").strip():
+            errors.append(f"{rel}: frontmatter is missing title")
+        url = meta.get("url", "").strip()
+        if not url:
+            errors.append(f"{rel}: frontmatter is missing url")
+        elif not url.startswith(("http://", "https://")):
+            errors.append(f"{rel}: url must start with http:// or https://")
+    return errors
+
+
+def require(condition: bool, message: str, errors: list[str]) -> None:
+    if not condition:
+        errors.append(message)
+
+
+def check_manifests() -> list[str]:
+    errors: list[str] = []
+    marketplace_path = REPO_ROOT / ".claude-plugin" / "marketplace.json"
+    plugin_path = REPO_ROOT / "core" / ".claude-plugin" / "plugin.json"
+    try:
+        marketplace = json.loads(marketplace_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f".claude-plugin/marketplace.json: {exc}"]
+    try:
+        plugin = json.loads(plugin_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"core/.claude-plugin/plugin.json: {exc}"]
+
+    require(isinstance(marketplace, dict), "marketplace.json: must be an object", errors)
+    if not isinstance(marketplace, dict):
+        return errors
+    require(bool(marketplace.get("name")), "marketplace.json: missing name", errors)
+    owner = marketplace.get("owner")
+    require(
+        isinstance(owner, dict) and bool(str(owner.get("name", "")).strip()),
+        "marketplace.json: owner.name is required",
+        errors,
+    )
+    require(bool(str(marketplace.get("description", "")).strip()), "marketplace.json: missing description", errors)
+    plugins = marketplace.get("plugins")
+    require(isinstance(plugins, list) and len(plugins) > 0, "marketplace.json: plugins must be a non-empty array", errors)
+    rrstack = None
+    if isinstance(plugins, list):
+        for entry in plugins:
+            if isinstance(entry, dict) and entry.get("name") == "rrstack":
+                rrstack = entry
+                break
+    require(rrstack is not None, "marketplace.json: missing plugin named rrstack", errors)
+    if isinstance(rrstack, dict):
+        require(rrstack.get("source") == "./core", "marketplace.json: rrstack source must be ./core", errors)
+        require(bool(str(rrstack.get("description", "")).strip()), "marketplace.json: rrstack is missing description", errors)
+
+    require(isinstance(plugin, dict), "plugin.json: must be an object", errors)
+    if isinstance(plugin, dict):
+        require(plugin.get("name") == "rrstack", "plugin.json: name must be rrstack", errors)
+        require(bool(str(plugin.get("description", "")).strip()), "plugin.json: missing description", errors)
+        author = plugin.get("author")
+        require(
+            isinstance(author, dict) and bool(str(author.get("name", "")).strip()),
+            "plugin.json: author.name is required",
+            errors,
+        )
+        if isinstance(rrstack, dict) and plugin.get("version") and rrstack.get("version"):
+            require(
+                plugin.get("version") == rrstack.get("version"),
+                "plugin.json version and marketplace entry version differ",
+                errors,
+            )
+    errors.extend(check_mcp_examples())
+    return errors
+
+
+def check_mcp_value(value: object, where: str, errors: list[str]) -> None:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if isinstance(key, str) and SENSITIVE_JSON_KEY.search(key) and isinstance(item, str):
+                if not is_reference(item):
+                    errors.append(
+                        f"{where}: {key} must be an env reference (${{VAR}}), an op:// reference, or a placeholder"
+                    )
+            check_mcp_value(item, where, errors)
+    elif isinstance(value, list):
+        for item in value:
+            check_mcp_value(item, where, errors)
+
+
+def check_mcp_examples() -> list[str]:
+    errors: list[str] = []
+    for path in sorted(REPO_ROOT.glob("*/mcp/*.json")):
+        rel = path.relative_to(REPO_ROOT)
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"{rel}: invalid JSON ({exc})")
+            continue
+        check_mcp_value(data, str(rel), errors)
+    return errors
+
+
+def looks_text(path: Path) -> bool:
+    suffix = path.suffix.lower()
+    # Extensionless files are the scripts in bin/. Scan them too.
+    if suffix and suffix not in TEXT_SUFFIXES and path.name not in {"LICENSE", ".gitignore", "Dockerfile"}:
+        return False
+    try:
+        chunk = path.read_bytes()[:8192]
+    except OSError:
+        return False
+    return b"\0" not in chunk
+
+
+def iter_text_files() -> list[Path]:
+    files: list[Path] = []
+    for path in REPO_ROOT.rglob("*"):
+        if not path.is_file() or path.is_symlink():
+            continue
+        if any(part in SKIP_DIRS for part in path.relative_to(REPO_ROOT).parts):
+            continue
+        if path.stat().st_size > 2_000_000:
+            continue
+        if looks_text(path):
+            files.append(path)
+    return files
+
+
+def scan_text(text: str) -> list[tuple[str, int, str]]:
+    """Return (rule, line_number, redacted_line) hits."""
+    hits: list[tuple[str, int, str]] = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        for name, pattern in TOKEN_PATTERNS:
+            match = pattern.search(line)
+            if match:
+                redacted = line[: match.start()] + "[redacted]" + line[match.end() :]
+                hits.append((name, number, redacted.strip()))
+        for match in ASSIGN_RE.finditer(line):
+            value = match.group(1)
+            if is_reference(value):
+                continue
+            redacted = line[: match.start(1)] + "[redacted]" + line[match.end(1) :]
+            hits.append(("credential-assignment", number, redacted.strip()))
+    return hits
+
+
+def scan_secrets() -> list[str]:
+    errors: list[str] = []
+    for path in iter_text_files():
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        rel = path.relative_to(REPO_ROOT)
+        for rule, number, redacted in scan_text(text):
+            errors.append(f"{rel}:{number}: possible secret ({rule}): {redacted}")
+    return errors
+
+
+def self_test() -> int:
+    failures: list[str] = []
+    token = "ghp_" + ("a" * 36)
+    hits = scan_text(f"token = {token}\n")
+    if not any(rule == "github-pat" for rule, _, _ in hits):
+        failures.append("did not flag a github personal access token")
+    if scan_text('GITHUB_PERSONAL_ACCESS_TOKEN=op://Personal/GitHub/token\n'):
+        failures.append("flagged an op:// reference")
+    if scan_text('api_key: "${EXAMPLE_API_KEY}"\n'):
+        failures.append("flagged an environment reference")
+    if scan_text("password = changeme-password\n"):
+        failures.append("flagged a placeholder password")
+    literal_key = "api_" + "key = " + ("n" * 12)
+    if not scan_text(literal_key + "\n"):
+        failures.append("did not flag a literal api_key assignment")
+    meta = parse_frontmatter("---\nname: demo\ndescription: >\n  Use when needed.\n---\n\n# Demo\n")
+    if not meta or meta.get("name") != "demo" or "Use when needed." not in meta.get("description", ""):
+        failures.append(f"frontmatter parser failed: {meta!r}")
+    if failures:
+        for failure in failures:
+            print(f"self-test failed: {failure}", file=sys.stderr)
+        return 1
+    print("self-test ok")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="bin/validate", description="Validate rrstack skills, manifests, and secrets.")
+    parser.add_argument("--self-test", action="store_true", help="Check the scanner and frontmatter parser, then exit.")
+    args = parser.parse_args(argv)
+    if args.self_test:
+        return self_test()
+    errors = check_skills() + check_references() + check_manifests() + scan_secrets()
+    if errors:
+        for error in errors:
+            print(f"error: {error}")
+        print(f"{len(errors)} error(s)")
+        return 1
+    print("ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "filesystem": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "${MCP_FILESYSTEM_ROOT}"],
+      "env": {
+        "MCP_FILESYSTEM_ROOT": "${MCP_FILESYSTEM_ROOT}"
+      }
+    }
+  }
+}

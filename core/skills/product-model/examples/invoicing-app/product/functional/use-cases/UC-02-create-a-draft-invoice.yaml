@@ -1,0 +1,19 @@
+id: UC-02
+title: Create a draft invoice
+statement: As a freelancer, I can create a draft invoice with line items for a client so that I can review it before sending.
+status: done
+milestone: M1
+roles:
+  - freelancer
+traceability:
+  screens:
+    - invoice-editor
+    - invoice-list
+    - dashboard
+  entities:
+    - Invoice
+    - LineItem
+    - Client
+  workflows:
+    - create-draft-invoice
+notes: Built end to end; acceptance criteria have not been run yet. Next session should verify, not expand scope.

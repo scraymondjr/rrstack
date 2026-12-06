@@ -1,0 +1,17 @@
+id: UC-05
+title: See outstanding invoices
+statement: As a freelancer, I can see which invoices are still outstanding and which are overdue so that I know who to follow up with.
+status: planned
+milestone: M2
+roles:
+  - freelancer
+traceability:
+  screens:
+    - invoice-list
+    - dashboard
+  entities:
+    - Invoice
+    - Client
+    - Payment
+  workflows: []
+notes: Outstanding means sent and not fully paid. Overdue means outstanding and past due_on.

@@ -1,0 +1,25 @@
+id: UC-05
+title: I can correct a mis-triage and it sticks
+statement: As a busy professional, I can correct a filing decision so that the mistake is undone and similar mail is handled my way next time.
+status: planned
+milestone: M2
+roles:
+  - professional
+outcome: A correction reverses the reversible action and records a Preference that future triage follows.
+traceability:
+  tools:
+    - undo_action
+    - record_preference
+    - ask_user
+  channels:
+    - chat
+    - email
+  entities:
+    - Preference
+    - ActionLog
+    - Message
+  workflows:
+    - learn-from-a-correction
+  policies:
+    - learn-only-from-corrections-or-explicit-rules
+notes: An explicit preference always wins over a learned one for the same key.

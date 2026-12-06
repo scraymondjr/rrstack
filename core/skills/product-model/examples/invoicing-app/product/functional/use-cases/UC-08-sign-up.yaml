@@ -1,0 +1,17 @@
+id: UC-08
+title: Sign up
+statement: As a freelancer, I can create an account so that my clients and invoices are private to me.
+status: verified
+milestone: M1
+roles:
+  - freelancer
+traceability:
+  screens:
+    - sign-up
+    - sign-in
+    - dashboard
+  entities:
+    - User
+  workflows:
+    - sign-up
+notes: Sign in is included. Password reset is a backlog idea, not part of this use case.

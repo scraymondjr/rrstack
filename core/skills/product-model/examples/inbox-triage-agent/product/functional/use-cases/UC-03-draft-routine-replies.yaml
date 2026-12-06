@@ -1,0 +1,26 @@
+id: UC-03
+title: Routine emails get a draft reply
+statement: As a busy professional, I get a draft reply waiting on routine mail so that I can approve or edit instead of starting from a blank message.
+status: planned
+milestone: M2
+roles:
+  - professional
+outcome: A draft reply is attached to routine mail that needs a short response, and nothing is sent until I approve that draft.
+traceability:
+  tools:
+    - create_draft
+    - ask_user
+    - send_draft
+  channels:
+    - chat
+    - email
+  entities:
+    - Message
+    - Draft
+    - ActionLog
+  workflows:
+    - draft-a-reply
+  policies:
+    - drafts-are-auto
+    - send-requires-approval
+notes: Sending is part of the policy for this outcome but not autonomous.

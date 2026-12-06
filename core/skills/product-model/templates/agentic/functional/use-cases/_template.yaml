@@ -1,0 +1,24 @@
+# Copy this file to UC-NN-short-slug.yaml and fill it in.
+# For agents, the statement is an outcome the user gets, not a click they perform.
+# Status: planned | building | done | verified
+
+id: UC-00
+title: Short name of the outcome
+statement: As a [role], I get [outcome X] so that [Y].
+status: planned
+milestone: M1
+roles:
+  - role
+outcome: One sentence naming the resulting state of the world, with no UI assumed.
+traceability:
+  tools:
+    - tool_name
+  channels:
+    - chat
+  entities:
+    - Entity
+  workflows:
+    - workflow-name
+  policies:
+    - policy-name
+notes: Optional. Keep short.

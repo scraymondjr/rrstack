@@ -1,0 +1,27 @@
+id: UC-01
+title: Newsletters and promotions are filed away
+statement: As a busy professional, I get newsletters and promotions filed away so that my inbox stays focused on mail that needs me.
+status: verified
+milestone: M1
+roles:
+  - professional
+outcome: High-confidence newsletters and promotional mail are labeled and archived without the user touching them.
+traceability:
+  tools:
+    - list_messages
+    - read_message
+    - apply_label
+    - archive_message
+  channels:
+    - email
+  entities:
+    - Message
+    - Label
+    - Preference
+    - ActionLog
+  workflows:
+    - triage-new-mail
+  policies:
+    - auto-file-promotions
+    - no-false-archives-of-personal-mail
+notes: Preferences, when present, outrank a fresh classification. Personal mail that merely mentions a sale must not be filed.

@@ -1,0 +1,14 @@
+# core
+
+Generic skills, commands, agents, and MCP examples. Anything in this layer should be useful on a personal machine and a work machine, with no employer-specific material and no secrets.
+
+| Path | What it is |
+| --- | --- |
+| `skills/product-model/` | Product-model skill, imported intact (templates, examples, `scripts/status.py`) |
+| `skills/rrstack/` | How to choose a layer and what is safe to commit |
+| `commands/` | Claude Code slash commands. These are symlinks into the product-model skill templates |
+| `agents/` | Subagents for keeping a product model and for writing skills |
+| `mcp/` | Example MCP configs. Not installed by `bin/sync` and not loaded by the plugin |
+| `.claude-plugin/plugin.json` | Claude Code plugin manifest. The plugin root is this directory |
+
+The Claude Code marketplace entry points here (`"source": "./core"`), so installing the `rrstack` plugin loads `skills/`, `commands/`, and `agents/` only. Personal and work layers stay on the machine and are applied with `bin/sync`.

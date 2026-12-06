@@ -1,0 +1,14 @@
+{
+  "name": "rrstack",
+  "displayName": "rrstack",
+  "version": "0.1.0",
+  "description": "Generic skills, commands, and agents from the rrstack core layer.",
+  "author": {
+    "name": "Stephen Raymond Jr",
+    "url": "https://github.com/scraymondjr"
+  },
+  "homepage": "https://github.com/scraymondjr/rrstack",
+  "repository": "https://github.com/scraymondjr/rrstack",
+  "license": "MIT",
+  "keywords": ["skills", "agents", "product-model", "rrstack"]
+}

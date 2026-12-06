@@ -1,0 +1,120 @@
+# File format reference
+
+Keep every `product/` file at the "what exists" level. Table names, frameworks, component names, queue libraries, and prompt text do not belong here.
+
+## Use cases — `product/functional/use-cases/UC-n-slug.yaml`
+
+One file per use case. The filename must start with the stable ID. Files starting with `_` are templates and are ignored by `scripts/status.py`.
+
+```yaml
+id: UC-01
+title: Short name
+statement: As a [role], I can [do X] so that [Y].
+status: planned          # planned | building | done | verified
+milestone: M1            # omit, or use backlog, if unassigned
+roles:
+  - role
+traceability:
+  screens:               # classic / mixed
+    - screen-id
+  tools:                 # agentic / mixed
+    - tool_name
+  channels:
+    - email
+  entities:
+    - Entity
+  workflows:
+    - workflow-id
+  policies:              # when policy applies
+    - policy-name
+verified_by:             # optional; used when verifying by human sign-off
+notes: Optional. Keep short.
+```
+
+For agentic use cases, prefer an outcome statement: "As a [role], I get [outcome X] so that [Y]," and add an `outcome:` line if it helps. Status values:
+
+| Status     | Meaning                                              |
+| ---------- | ---------------------------------------------------- |
+| `planned`  | Agreed, not started                                  |
+| `building` | Work in progress                                     |
+| `done`     | Implemented, not yet verified against the spec/evals |
+| `verified` | Spec criteria passed tests/evals, or a human signed off in this file |
+
+Default verification rule (tunable; record changes in `AGENTS.md`): tests or evals mapped to the spec, **or** `verified_by` / a dated sign-off note.
+
+`traceability` must name at least one of: screens, tools, channels, entities, workflows, policies. IDs should match a heading or `**Id:**` slug in `product/technical/`. If `policies` is used, `technical/policy.md` must exist. Individual policy slugs are checked only when `policy.md` declares `**Id:**` values.
+
+## Specs — `product/functional/specs/UC-n.md`
+
+One Markdown file per use case, same ID. Given / When / Then, written so they can be turned into tests. For agentic products, treat scenarios as evals and include at least one **never do Z** case when the use case has side effects.
+
+```markdown
+# UC-01: Short name
+
+## AC-01: Happy path
+
+Given a starting situation
+When the actor does something
+Then an observable result
+And any additional result
+
+## AC-02: A failure or edge case
+
+Given ...
+When ...
+Then ...
+And no unwanted side effect happens
+```
+
+Name eval-style scenarios `EV-01` if you prefer that prefix. Keep IDs stable when you add cases.
+
+A suggested test mapping: `tests/UC-01-ac-01.test.ts` (or your repo's test layout) corresponding to `AC-01`. `verified` then means those tests or evals passed.
+
+## Flows — `product/functional/flows.md`
+
+Numbered end-to-end journeys. Cite use case IDs and screen, tool, or channel names. For agents, write handoffs: where the agent acts alone, where it must stop, and how a person takes it from there.
+
+## Technical files — `product/technical/`
+
+Markdown, with a stable `**Id:**` slug on each screen, tool, channel, and workflow so traceability can point at them. Entities are named by their heading (`### Client`).
+
+- `data.md` — entities, fields, relationships, ownership / visibility (or memory and state).
+- `interface.md` — screens, endpoints, integrations; or tools and channels.
+- `workflow.md` — triggers, steps, side effects, jobs, allowed routines.
+- `policy.md` — optional for classic apps; required for agentic or mixed apps.
+
+If you add something a use case needs, add it here first, then reference it from the use case.
+
+## Milestones — `product/milestones.md`
+
+YAML frontmatter the status script parses, plus short prose notes underneath.
+
+```yaml
+---
+milestones:
+  - id: M1
+    name: First useful outcome
+    use_cases:
+      - UC-01
+      - UC-02
+    exit_test: >
+      UC-01 and UC-02 are verified, and flow F-01 passes end to end.
+backlog:
+  use_cases: []
+  ideas:
+    - An idea that is not a use case yet.
+---
+```
+
+The current milestone is the first whose listed use cases are not all `verified` (empty milestones count as not ready). New ideas go under `backlog`, not into the current milestone. Quote backlog idea strings if they contain a colon, so the script parses them as text.
+
+## Status script
+
+```bash
+python scripts/status.py                  # board: next UC, milestones, warnings
+python scripts/status.py --next           # one line: next unverified UC
+python scripts/status.py --check          # CI; exit 1 on warnings
+python scripts/status.py path/to/product
+```
+
+`--check` fails on missing IDs or specs, invalid statuses, empty traceability, broken technical references, milestone or backlog entries with no use-case file, and milestone-field mismatches. No third-party packages. Python 3.10+.

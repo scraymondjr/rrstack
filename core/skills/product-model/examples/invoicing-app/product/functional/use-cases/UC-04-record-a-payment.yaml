@@ -1,0 +1,19 @@
+id: UC-04
+title: Record a payment
+statement: As a freelancer, I can record a payment against a sent invoice so that I know what is still outstanding.
+status: planned
+milestone: M2
+roles:
+  - freelancer
+traceability:
+  screens:
+    - invoice-editor
+    - invoice-preview
+    - invoice-list
+    - dashboard
+  entities:
+    - Payment
+    - Invoice
+  workflows:
+    - record-payment
+notes: Partial payments are in scope; a paid invoice is one whose payments cover the total.

@@ -1,0 +1,26 @@
+# Copy this file to UC-NN-short-slug.yaml and fill it in.
+# Status: planned | building | done | verified
+# Leave milestone empty (or set null) if the use case is on the backlog.
+
+id: UC-00
+title: Short name
+statement: As a [role], I can [do X] so that [Y].
+status: planned
+milestone: M1
+roles:
+  - role
+traceability:
+  screens:
+    - screen-name
+  entities:
+    - Entity
+  workflows:
+    - workflow-name
+  # For agentic use cases, prefer tools / channels / policies over screens:
+  # tools:
+  #   - tool_name
+  # channels:
+  #   - chat
+  # policies:
+  #   - policy-name
+notes: Optional. Keep short. Do not put implementation detail here.
