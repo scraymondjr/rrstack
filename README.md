@@ -1,5 +1,7 @@
 # rrstack
 
+[![ci](https://github.com/scraymondjr/rrstack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/scraymondjr/rrstack/actions/workflows/ci.yml?query=branch%3Amain)
+
 Stephen Raymond Jr's public library of agent skills and configs. It is shared across Claude Code, Codex, Cursor, and other clients, and across personal and work machines. Most of it is for coding. Some of it is not.
 
 The repository is **public**. Do not commit secrets, tokens, credentials, private notes, or employer content. MCP examples use environment variables or `op://` 1Password references only.
@@ -29,6 +31,7 @@ references/                   one short note per external source, never a full c
 bin/sync                      link layers into client directories
 bin/new-skill                 scaffold skills/<name>/SKILL.md
 bin/validate                  frontmatter, names, secrets, manifests
+bin/smoke-sync                exercise sync against a temporary HOME
 ```
 
 Skills use the [Agent Skills](https://agentskills.io) layout: a directory named after the skill, with `SKILL.md` whose YAML frontmatter sets `name` and `description`. `name` matches the directory name.

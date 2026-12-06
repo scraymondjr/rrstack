@@ -52,7 +52,7 @@ python scripts/status.py --check
 
 `--next` prints the next unverified use case in the current milestone, preferring `done` (needs verification), then `building`, then `planned`. `--check` exits non-zero on warnings (missing specs or traceability, broken technical references, a milestone naming an unknown use case). Use `--check` before you call the work done, and in CI when you can.
 
-The script is in this skill at `scripts/status.py` (Python 3, stdlib only). Copy it into the repo as `scripts/status.py`.
+The script is in this skill at `scripts/status.py` (Python 3.10+, stdlib only). Copy it into the repo as `scripts/status.py`.
 
 ## Procedures
 
