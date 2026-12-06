@@ -17,3 +17,5 @@ bin/new-skill personal your-skill-name
 ```
 
 `commands/`, `agents/`, and `mcp/` are here so the layer has the same shape as `core/`. MCP files in this directory are still examples: references only, and `bin/sync` will not install them into a live client config.
+
+[How I use Grok Bot](how-i-use-grok-bot.md) is the owner's note on running Grok bots with this stack. It is a note, not a skill, so `bin/sync` does not install it.

@@ -1,7 +1,7 @@
 {
   "name": "rrstack",
   "description": "Stephen Raymond Jr's public agent skills and configs for Claude Code, Codex, Cursor, and other clients.",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "owner": {
     "name": "Stephen Raymond Jr",
     "url": "https://github.com/scraymondjr"
@@ -11,7 +11,7 @@
       "name": "rrstack",
       "source": "./core",
       "description": "Generic rrstack skills, commands, and agents from the core layer. Personal and work layers are installed on the machine with bin/sync.",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "author": {
         "name": "Stephen Raymond Jr",
         "url": "https://github.com/scraymondjr"
