@@ -5,6 +5,7 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | Path | What it is |
 | --- | --- |
 | `skills/product-model/` | Product-model skill, imported intact (templates, examples, `scripts/status.py`) |
+| `skills/multi-agent-build/` | Coordinator, orchestrator, and worker handoffs. Queue, proof, and `AGENTS.md` templates live in the skill folder |
 | `skills/rrstack/` | How to choose a layer and what is safe to commit |
 | `commands/` | Claude Code slash commands. These are symlinks into the product-model skill templates |
 | `agents/` | Subagents for keeping a product model and for writing skills |
