@@ -9,8 +9,6 @@
 
 ## GitHub App for Grok bots
 
-Set up December 6, 2026.
-
 **Why.** I was tired of making a personal access token for every repo, and I didn't want bots signed in as me.
 
 **What.** One private GitHub App on my account, named `scjr-grok-bot`, shared by all my Grok bots. It is installed only on selected repos, and I grant a repo by adding it to the install. An app can't create repos on a personal account, so I still create repos myself.
