@@ -17,6 +17,8 @@ If the repo has no `product/` directory yet, bootstrap first (procedure A). Othe
 
 Read `reference/format.md` when writing or editing files, `reference/agentic.md` when the product is an agent or a mixed app (screens plus tools), and `reference/tuning.md` when the model is going stale or use cases feel the wrong size. Templates live in `templates/`. Worked examples live in `examples/`.
 
+The companion skill is [product-discovery](../product-discovery/SKILL.md). It checks whether this is the right thing to build, and whether what is being built still matches, before the first spec, during the build, and after launch. Its notes live in `product/discovery/`.
+
 ## The model
 
 **Technical** (Markdown in `product/technical/`):
@@ -34,7 +36,7 @@ Read `reference/format.md` when writing or editing files, `reference/agentic.md`
 
 **The connection:** every use case has a **traceability** block naming the screens or tools, channels, entities, workflows, and policies it touches, plus a **status**: `planned` (agreed, not started), `building` (in progress), `done` (implemented, not yet verified), `verified` (see definition below).
 
-**Milestones** (`product/milestones.md`): a named bundle of use case IDs plus an **exit test**. The current milestone is the first one whose exit test is not ready (not every listed use case is `verified`). New ideas go on the **backlog**, not into the current milestone.
+**Milestones** (`product/milestones.md`): a named bundle of use case IDs plus an **exit test**. The current milestone is the first one whose exit test is not ready (not every listed use case is `verified`). When `product/discovery/` exists, the exit test also requires that the latest flow-walk audit has no open drift. New ideas go on the **backlog**, not into the current milestone.
 
 ## What "verified" means
 
@@ -98,7 +100,8 @@ The script is in this skill at `scripts/status.py` (Python 3.10+, stdlib only). 
 
 1. Run `python scripts/status.py`. The current milestone's exit test is ready only when every listed use case is `verified` and `--check` is clean.
 2. Walk the flows named in the exit test. If a flow fails, the milestone is not ready even if statuses say `verified` — fix the gap or revert the status.
-3. If it is ready, stop and release, or ask the human whether to open the next milestone. Do not pull backlog items in to "use the time."
+3. When `product/discovery/` exists, read the latest flow-walk audit in `product/discovery/audits/`. Open drift means the milestone is not ready.
+4. If it is ready, stop and release, or ask the human whether to open the next milestone. Do not pull backlog items in to "use the time."
 
 ## Rules that always apply
 

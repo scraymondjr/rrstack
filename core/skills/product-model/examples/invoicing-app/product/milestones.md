@@ -11,7 +11,8 @@ milestones:
     exit_test: >
       UC-08, UC-01, UC-02, UC-03, and UC-07 are verified, and flow F-01
       (Send the first invoice) passes end to end, including the ability
-      to edit or discard a draft before send (F-02).
+      to edit or discard a draft before send (F-02). The latest
+      flow-walk audit has no open drift.
   - id: M2
     name: Get paid and stay current
     use_cases:
@@ -20,7 +21,8 @@ milestones:
       - UC-06
     exit_test: >
       UC-04, UC-05, and UC-06 are verified, and flow F-03 (Get paid and
-      see what is left) passes end to end.
+      see what is left) passes end to end. The latest flow-walk audit
+      has no open drift.
 backlog:
   use_cases: []
   ideas:
