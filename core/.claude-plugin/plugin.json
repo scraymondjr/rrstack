@@ -1,7 +1,7 @@
 {
   "name": "rrstack",
   "displayName": "rrstack",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Generic skills, commands, and agents from the rrstack core layer.",
   "author": {
     "name": "Stephen Raymond Jr",
