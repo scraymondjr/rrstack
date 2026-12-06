@@ -1,54 +1,141 @@
 ---
 name: ux-review
-description: Review a UI change for user-experience quality — clarity, noise, hierarchy, consistency, and fit with the project's own UX rules. Use when reviewing a PR, branch, or work item that changes UI; when asked for a "UX review", "design review", or "is this UI sloppy"; or as a review gate for front-end changes. Judges the rendered result (screenshots, a running preview), not just the code. Reads the project's USER_EXPERIENCE.md if present.
+description: Review a UI change the way an experienced UX researcher and designer would — first understand who the users are, what problem and goals they have, and what interaction would serve them best, then judge the rendered change against that, with UI heuristics as a final sanity check. Use when reviewing a PR, branch, or work item that changes UI; when asked for a "UX review", "design review", or "is this UI sloppy"; or as a review gate for front-end changes. Judges the rendered result (screenshots, a running preview), not just the code. Reads the project's USER_EXPERIENCE.md if present.
 ---
 
 # UX review
 
 Judge what the user will **see and do**, not the code. A change can be correct and still make the product worse; this review catches that.
 
-## 1. Inputs
-Gather before judging; say which were missing.
-- **Rendered evidence**: screenshots of every changed view (before and after if possible), or a running preview you can open. Code-only review is a fallback; mark the verdict "low confidence" if you never saw it rendered.
-- **The change**: diff or summary — what views, components, and styles changed.
-- **The intent**: the item/PR goal — what problem the UI change is meant to solve.
-- **Project rubric**: the first that exists of `USER_EXPERIENCE.md`, `docs/USER_EXPERIENCE.md`, `.ux/USER_EXPERIENCE.md`. Its rules **override** the general rubric where they conflict. If none exists, say so and suggest creating one from this review's findings.
+Usability is always relative to **specified users, goals, and context of use** (ISO 9241-11). A screen is not "good" in the abstract; it is good *for someone doing something*. So the review runs in order:
 
-## 2. General rubric
-Score each area **pass / concern / fail**. Only areas the change touches.
+1. **Understand** the users and their problem.
+2. **Define** the goals and tasks the change must serve, and what success looks like.
+3. **Expect**: decide what interaction would serve them best, *before* looking closely at the change.
+4. **Walk through** the rendered change, task by task, against that expectation.
+5. **Sanity-check** with heuristics.
+6. **Rate** severity, decide the verdict, and say what only real users can settle.
+
+Phases 1–3 are short — a few lines each, not a research project. A reviewer cannot do discovery research. It can collect the evidence that exists, and label everything else as an assumption.
+
+Method details, heuristic definitions, and sources live in `references/`:
+- [`references/methods.md`](references/methods.md) — job stories, walkthrough questions, severity, critique rules, limits of expert review.
+- [`references/heuristics.md`](references/heuristics.md) — the sanity-check areas, with definitions, thresholds, and where each comes from.
+- [`references/power-user-apps.md`](references/power-user-apps.md) — dense tools, dashboards, boards, logs, developer tools.
+- [`references/rubric-template.md`](references/rubric-template.md) — a starting `USER_EXPERIENCE.md` with a "Users & problems" section.
+- [`references/sources.md`](references/sources.md) — the source log behind every rule here.
+
+## 0. Inputs
+Gather before judging; say which were missing.
+- **Rendered evidence**: screenshots of every changed view (before and after if possible), or a running preview you can open and use. Code-only review is a fallback; mark the verdict "low confidence" if you never saw it rendered.
+- **The change**: diff or summary — what views, components, and styles changed.
+- **The intent**: the item/PR goal — what problem the change is meant to solve, for whom.
+- **Project rubric**: the first that exists of `USER_EXPERIENCE.md`, `docs/USER_EXPERIENCE.md`, `.ux/USER_EXPERIENCE.md`. Its rules **override** the general rubric where they conflict. Its "Users & problems" section (if any) is the main input to Phase 1.
+- **Evidence about users** (if any): research notes, support tickets, issue threads, analytics, the human's own complaints. These outrank your guesses.
+
+If there is no project rubric, say so, and propose one from [`references/rubric-template.md`](references/rubric-template.md) filled with what this review learned.
+
+## 1. Understand the users and the problem
+Write down, briefly:
+- **Who**: the user types this change affects, and how often and how expertly they use it (first-time learner, daily expert, returning occasional user).
+- **Situation**: where and when they meet this view, and what they were doing just before.
+- **Pain points**: what is hard, slow, confusing, or risky for them today — the problem the change should fix.
+
+Tag every statement as **evidence** (cite it: rubric line, ticket, research note, a human quote) or **assumption**. Do not present assumptions as facts. Opinions that do not come from users are assumptions to be proven (GOV.UK Service Manual). If the only source is your own inference, say so and lower confidence.
+
+If the change has no stated problem and none can be inferred, that is itself a finding: ask what problem it solves.
+
+## 2. Define goals, tasks, and success
+- Write 1–3 **job stories**: *When \<situation\>, I want to \<motivation\>, so I can \<outcome\>.* Describe the need, not the UI ("know which items need me", not "see a red badge").
+- List the **key tasks** the change touches, as concrete steps a user would take.
+- Name which quality matters most here: **learnability** (rare or first-time use), **efficiency** (frequent expert use), **error prevention** (costly or irreversible actions), or **glanceability** (status at a glance). This choice changes what "good" means — dense and keyboard-driven can be right for an expert tool and wrong for a once-a-year form.
+- State **success**: what a user should be able to do, notice, or avoid after this change.
+
+## 3. Expect: decide what would serve them best
+Before judging the change in detail, sketch in 2–5 bullets what a strong design for these jobs would do:
+- what the user must see first, and what can wait (progressive disclosure);
+- which familiar pattern fits (users expect the product to work like the products they already use);
+- what the primary action is, and how the user knows it worked;
+- what goes wrong most often, and how the design prevents or recovers from it.
+
+This is a yardstick, not a redesign. Writing it first keeps the review anchored to the user's goals instead of to whatever the change happens to show. If the change takes a different approach that serves the jobs as well, that is fine — note it and move on.
+
+## 4. Walk through the change
+For each key task, step through the rendered change (open the preview and click if you can). At each step ask the four walkthrough questions (details in [`references/methods.md`](references/methods.md)):
+1. Will the user try to do the right thing here — do they know this step is needed?
+2. Will they **notice** the control or information that lets them?
+3. Will they **understand** it is the right one — does its label and look match what they want?
+4. After acting, will they **see** that it worked and that they are closer to the goal?
+
+Any "no" is a finding. Also compare against Phase 3: what does the change do that the yardstick says it should not, and what does it leave out? Check before/after: did any existing task get harder, slower, or noisier?
+
+Look at the states the user will actually meet: empty, loading, error, long content, narrow width, dark mode if supported.
+
+## 5. Sanity-check with heuristics
+Score each area **pass / concern / fail**, only for areas the change touches. Definitions, thresholds, and sources are in [`references/heuristics.md`](references/heuristics.md).
 
 | # | Area | Pass looks like |
 |---|---|---|
-| 1 | **Purpose** | Each changed view's main job is obvious within 5 seconds; the most important information or action is the most prominent. |
-| 2 | **Noise** | Nothing on screen that the user doesn't need for the current task. Secondary detail is collapsed, on hover, or one click away. No raw dumps (logs, JSON, IDs) as default content. |
-| 3 | **Hierarchy** | One clear primary action per view; size, weight and color rank importance; related things grouped, unrelated things separated by space, not borders everywhere. |
-| 4 | **Consistency** | Same thing looks and behaves the same everywhere (buttons, badges, status colors, spacing, wording, close/escape behavior). New patterns only when the old one can't work. |
-| 5 | **Density & layout** | Comfortable reading size; aligned to a spacing scale; no cramped rows or wasted half-screens; no horizontal scroll; works at narrow widths. |
-| 6 | **Language** | Labels are short, plain, and specific to the user's goal ("Accept & merge", not "Submit"). No internal jargon or unexplained abbreviations; IDs always shown with a human label. |
-| 7 | **States** | Empty, loading, error, and long-content states are designed, not accidental. Errors say what happened and what to do. |
-| 8 | **Feedback & control** | Every action gives visible feedback; destructive actions confirm or are undoable; the user can always get back (Esc, close, Back). |
-| 9 | **Accessibility** | Text contrast ≥ 4.5:1, focus visible, keyboard reachable, not color-only meaning, hit targets ≥ 32px. Dark mode (if supported) is legible. |
-| 10 | **Cost of the change** | The change doesn't add a control, badge, or panel where an existing one could be reused or where removal would solve it better. Net UI surface should shrink or stay flat unless the feature needs it. |
+| 1 | **Purpose** | Each changed view's main job is obvious within seconds; the most important information or action is the most prominent. |
+| 2 | **Noise** | Nothing on screen the user doesn't need for the current task; secondary detail is one step away. Not "less is more": everything the task needs is still there. |
+| 3 | **Hierarchy** | One clear primary action per view; size, weight and color rank importance; related things grouped, unrelated things separated by space. |
+| 4 | **Consistency** | Same thing looks and behaves the same everywhere in the product, and follows common conventions from other products. New patterns only when the old one can't work. |
+| 5 | **Density & layout** | Density fits the user and task (see Phase 2); readable size; aligned to a spacing scale; no horizontal scroll; works at narrow widths. |
+| 6 | **Language** | Words the user uses, not internal jargon; labels specific to the goal ("Accept & merge", not "Submit"); IDs always shown with a human label. |
+| 7 | **States** | Empty, loading, error, and long-content states are designed. Errors say what happened and what to do. |
+| 8 | **Feedback & status** | Every action gives visible feedback quickly; the system shows what it is doing; long waits show progress and can be cancelled. |
+| 9 | **Control & error prevention** | Risky actions are prevented, confirmed, or undoable; the user can always get back (Esc, close, Back). |
+| 10 | **Recognition & efficiency** | Options and needed information are visible, not remembered from elsewhere; frequent actions have shortcuts for experts without hiding the main path. |
+| 11 | **Accessibility** | Text contrast ≥ 4.5:1 (3:1 for large text and UI parts), visible focus, keyboard reachable, meaning not by color alone, targets ≥ 24×24 CSS px (aim for 44 on touch and primary actions). |
+| 12 | **Honest design** | No manipulative patterns: no preselected opt-ins, trick wording, hidden costs, confirmshaming, or obstruction. |
+| 13 | **Cost of the change** | No new control, badge, or panel where an existing one could be reused or where removal would solve it better. Net UI surface shrinks or stays flat unless the jobs need more. |
 
-## 3. Findings
+A heuristic violation is a **candidate** problem, not a proven one. Keep it only if you can say how it hurts a user in the Phase 1–2 situation. Some violations are deliberate, sensible trade-offs; say so instead of flagging them.
+
+## 6. Findings, severity, and verdict
+
+### Findings
 Each finding:
-- **Severity**: `blocker` (users will be confused, misled, or blocked; or breaks a project rule marked must) · `major` (noticeably noisier, inconsistent, or harder) · `minor` (polish).
-- **Where**: view + element, citing the screenshot.
-- **Rubric**: general area # or project rule.
+- **Severity** (see below).
+- **Where**: view + element, citing the screenshot or preview step.
+- **Who/task**: which user and job story or task it hurts.
+- **Rule**: walkthrough question, heuristic area #, or project rule.
 - **Fix**: concrete and small. Prefer removing or merging over adding.
 
-Don't report taste without a rubric reason. Don't redesign beyond the change's scope; note bigger issues once under "Beyond scope".
+Also note 1–3 **strengths** worth keeping, so a later change does not remove them.
 
-## 4. Verdict (output)
+Don't report taste. Every finding needs a user impact *and* a reason (job, walkthrough failure, heuristic, project rule, or evidence). "I'd do it differently" is not a finding. Don't redesign beyond the change's scope; note bigger issues once under "Beyond scope".
+
+### Severity
+Rate by **frequency** (how many users, how often) × **impact** (how hard to get past) × **persistence** (does it keep hurting after the user learns it):
+- `blocker`: users will be blocked, misled into a wrong or harmful result, or lose work; or a project rule marked *must* is broken; or a key task fails a walkthrough step.
+- `major`: a key task gets noticeably slower, harder, or more error-prone, or a frequent annoyance that persists.
+- `minor`: polish — rare, easy to get past, or cosmetic.
+
+A single reviewer's severity ratings are unreliable (Nielsen). When unsure between two levels, say so in the finding.
+
+### What only users can settle
+Expert review finds many problems but misses others, and some of what it flags will not bother real users. List under **Validate with users** any finding or assumption that depends on how real people behave (domain knowledge, mental models, new interaction patterns, whether the problem is real at all). Suggest the smallest check: watch 3–5 representative users try the key task.
+
+### Verdict (output)
 ```
 UX verdict: approve | approve with nits | changes requested   (confidence: high | low)
 Seen: <screens/preview reviewed>   Project rubric: <path or none>
 Summary: <one sentence>
-Findings: <table: severity · where · rule · fix>
+Users & jobs: <who, and the 1–3 job stories this was judged against; mark assumptions>
+Findings: <table: severity · where · who/task · rule · fix>
+Strengths: <1–3 bullets>
+Validate with users: <optional, ≤3 bullets>
 Beyond scope: <optional, ≤3 bullets>
-Rubric gaps: <rules you wished the project rubric had — candidates to add>
+Rubric gaps: <rules or user facts you wished the project rubric had — candidates to add>
 ```
 `changes requested` if any blocker, or ≥3 majors. Otherwise approve (with nits if minors).
 
-## 5. Growing the rubric
-The rubric is meant to be tuned. When the human overrules or corrects a UX judgment, or a "Rubric gaps" item keeps recurring, propose a one-line rule for the project's USER_EXPERIENCE.md (with the example that prompted it). General, cross-project lessons go back into this skill.
+Confidence is `low` if you never saw the change rendered, or if the users and jobs in Phase 1–2 are mostly assumptions.
+
+## 7. Growing the rubric
+The project rubric is meant to be tuned. It should hold two kinds of knowledge:
+- **Users & problems**: who uses the product, their situations, their main jobs, and known pain points, each with its source. Fill this from research, tickets, and the human's corrections. It is the main input to Phase 1, and it saves every later review from guessing.
+- **Rules**: one-line UX rules, each with the example that prompted it, under Must / Should / Could.
+
+When the human overrules or corrects a UX judgment, or a "Rubric gaps" item keeps recurring, propose a one-line addition to the project's USER_EXPERIENCE.md — a user fact under "Users & problems" or a rule under the right section. Mark user facts that are still assumptions, and replace them when evidence arrives. General, cross-project lessons go back into this skill. See [`references/rubric-template.md`](references/rubric-template.md).
