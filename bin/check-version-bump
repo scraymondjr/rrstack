@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""Require a plugin version bump when plugin content changes.
+
+    python3 bin/check-version-bump origin/main
+    python3 bin/check-version-bump --self-test
+
+Compares the working tree (HEAD in CI) with the merge base of BASE_REF. If any file under a plugin
+source directory (from marketplace.json `source`) or under .claude-plugin/
+changed, the plugin version must be greater than the base version, and every
+declared version (marketplace top level, marketplace plugin entry, plugin.json)
+must agree. Claude Code caches plugins by version, so unbumped changes never
+reach installed copies.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+MARKETPLACE = ".claude-plugin/marketplace.json"
+PLUGIN_NAME = "rrstack"
+SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+
+
+def git(*args: str) -> str:
+    return subprocess.run(["git", *args], cwd=REPO_ROOT, check=True, capture_output=True, text=True).stdout
+
+
+def parse_semver(value: object) -> tuple[int, int, int] | None:
+    match = SEMVER.match(value) if isinstance(value, str) else None
+    return tuple(int(part) for part in match.groups()) if match else None  # type: ignore[return-value]
+
+
+def source_dirs(marketplace: dict) -> list[str]:
+    """Plugin source dirs as repo-relative prefixes, e.g. 'core/'."""
+    dirs = []
+    for entry in marketplace.get("plugins", []):
+        source = entry.get("source") if isinstance(entry, dict) else None
+        if isinstance(source, str) and entry.get("name") == PLUGIN_NAME:
+            dirs.append(source.removeprefix("./").strip("/") + "/")
+    return dirs
+
+
+def declared_versions(marketplace: dict, plugin_json: dict | None) -> dict[str, object]:
+    found: dict[str, object] = {"marketplace.json (top level)": marketplace.get("version")}
+    for entry in marketplace.get("plugins", []):
+        if isinstance(entry, dict) and entry.get("name") == PLUGIN_NAME:
+            found["marketplace.json (plugins[rrstack])"] = entry.get("version")
+    if plugin_json is not None:
+        found["core/.claude-plugin/plugin.json"] = plugin_json.get("version")
+    return {where: version for where, version in found.items() if version is not None}
+
+
+def plugin_changed(changed: list[str], prefixes: list[str]) -> list[str]:
+    watched = tuple(prefixes) + (".claude-plugin/",)
+    return [path for path in changed if path.startswith(watched)]
+
+
+def evaluate(base_version: str | None, versions: dict[str, object], changed: list[str], prefixes: list[str]) -> list[str]:
+    errors: list[str] = []
+    for where, version in versions.items():
+        if parse_semver(version) is None:
+            errors.append(f"{where}: version {version!r} is not X.Y.Z")
+    if len({str(v) for v in versions.values()}) > 1:
+        listing = ", ".join(f"{where}={version}" for where, version in versions.items())
+        errors.append(f"declared versions disagree ({listing}); make them identical")
+    touched = plugin_changed(changed, prefixes)
+    current = parse_semver(next(iter(versions.values()), None))
+    base = parse_semver(base_version)
+    if touched and current and base and current <= base:
+        shown = ", ".join(touched[:5]) + (f" (+{len(touched) - 5} more)" if len(touched) > 5 else "")
+        target = f"{base[0]}.{base[1]}.{base[2] + 1}"
+        errors.append(
+            f"plugin files changed ({shown}) but version is {'.'.join(map(str, current))}, "
+            f"not greater than base {base_version}. Fix: bump version to {target} in "
+            ".claude-plugin/marketplace.json (top level and plugins entry) and core/.claude-plugin/plugin.json"
+        )
+    return errors
+
+
+def run(base_ref: str) -> int:
+    base_commit = git("merge-base", base_ref, "HEAD").strip()
+    changed = git("diff", "--name-only", base_commit).splitlines()  # vs working tree (HEAD in CI)
+    try:
+        base_market = json.loads(git("show", f"{base_commit}:{MARKETPLACE}"))
+    except subprocess.CalledProcessError:
+        print(f"skip: {MARKETPLACE} does not exist on {base_ref}")
+        return 0
+    market = json.loads((REPO_ROOT / MARKETPLACE).read_text(encoding="utf-8"))
+    plugin_path = REPO_ROOT / "core" / ".claude-plugin" / "plugin.json"
+    plugin_json = json.loads(plugin_path.read_text(encoding="utf-8")) if plugin_path.exists() else None
+    base_entry = next((e for e in base_market.get("plugins", []) if e.get("name") == PLUGIN_NAME), {})
+    prefixes = source_dirs(market) or ["core/"]
+    errors = evaluate(base_entry.get("version"), declared_versions(market, plugin_json), changed, prefixes)
+    if errors:
+        for error in errors:
+            print(f"error: {error}")
+        return 1
+    touched = plugin_changed(changed, prefixes)
+    print(f"ok: {'plugin changed, version bumped' if touched else 'no plugin files changed'}")
+    return 0
+
+
+def self_test() -> int:
+    failures: list[str] = []
+    ok_versions = {"a": "0.1.1", "b": "0.1.1"}
+    cases = [
+        ("bumped", evaluate("0.1.0", ok_versions, ["core/skills/x/SKILL.md"], ["core/"]), False),
+        ("unbumped", evaluate("0.1.0", {"a": "0.1.0"}, ["core/skills/x/SKILL.md"], ["core/"]), True),
+        ("downgrade", evaluate("0.2.0", {"a": "0.1.9"}, [".claude-plugin/marketplace.json"], ["core/"]), True),
+        ("numeric compare", evaluate("0.9.0", {"a": "0.10.0"}, ["core/a"], ["core/"]), False),
+        ("unrelated change", evaluate("0.1.0", {"a": "0.1.0"}, ["README.md", "bin/validate"], ["core/"]), False),
+        ("mismatch", evaluate("0.1.0", {"a": "0.1.1", "b": "0.1.0"}, [], ["core/"]), True),
+        ("not semver", evaluate("0.1.0", {"a": "v1"}, [], ["core/"]), True),
+    ]
+    for name, errors, should_fail in cases:
+        if bool(errors) != should_fail:
+            failures.append(f"{name}: errors={errors!r}")
+    if failures:
+        for failure in failures:
+            print(f"self-test failed: {failure}", file=sys.stderr)
+        return 1
+    print("self-test ok")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="bin/check-version-bump", description=__doc__.splitlines()[0])
+    parser.add_argument("base_ref", nargs="?", help="Base ref to compare against, e.g. origin/main.")
+    parser.add_argument("--self-test", action="store_true", help="Check the comparison logic, then exit.")
+    args = parser.parse_args(argv)
+    if args.self_test:
+        return self_test()
+    if not args.base_ref:
+        parser.error("base_ref is required")
+    return run(args.base_ref)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
