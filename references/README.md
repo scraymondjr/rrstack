@@ -42,6 +42,7 @@ One line on what we do with this in rrstack.
 | File | Title | Tags |
 | --- | --- | --- |
 | [build-llm-wiki-first-principles.md](build-llm-wiki-first-principles.md) | Build an LLM Wiki From First Principles | llm-wiki, knowledge-base, context-engineering |
+| [visual-explainer.md](visual-explainer.md) | visual-explainer | diagrams, html, agent-skill |
 
 ## Skill-local copies
 
