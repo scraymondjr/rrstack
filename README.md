@@ -33,6 +33,7 @@ bin/sync                      link layers into client directories
 bin/new-skill                 scaffold skills/<name>/SKILL.md
 bin/validate                  frontmatter, names, secrets, manifests
 bin/smoke-sync                exercise sync against a temporary HOME
+REVIEW.md                     pull request review rubric
 ```
 
 Skills use the [Agent Skills](https://agentskills.io) layout: a directory named after the skill, with `SKILL.md` whose YAML frontmatter sets `name` and `description`. `name` matches the directory name.
@@ -144,6 +145,20 @@ bin/smoke-sync
 ```
 
 GitHub Actions runs those checks on push and pull request. `scripts/status.py` is Python 3.10+ and uses the standard library only. `--check` exits non-zero when a product model has warnings. Both checked-in examples are clean.
+
+## Pull request review
+
+[REVIEW.md](REVIEW.md) is the rubric. When `scraymondjr` or `scjr-grok-bot[bot]` comments `@claude` on a pull request, `.github/workflows/claude-review.yml` runs Claude Code against that rubric. Other commenters do not start the job. Claude posts one comment that ends in a `review-verdict` block. It does not push or merge. Fork pull requests are not reviewed.
+
+The Grok coordinator (the `scjr-grok-bot` GitHub App) writes the `@claude` brief when a pull request opens or updates, reads the verdict, and merges from outside this repository. It auto-merges only when the verdict is `approve`, the risk is not `high`, CI is green, the author is `scraymondjr` or `scjr-grok-bot[bot]`, and the pull request has no `no-automerge` label. High risk goes to the owner. Anything else goes back to the author agent. The app merges. A `GITHUB_TOKEN` merge would not start downstream workflows.
+
+One-time setup:
+
+1. Run `claude setup-token` and add the token as the Actions secret `CLAUDE_CODE_OAUTH_TOKEN`.
+2. Allow the `scjr-grok-bot` app to merge on this repository (Contents and Pull requests write).
+3. Create a `no-automerge` label. Add it to a pull request to opt out of auto-merge.
+
+Until the secret exists, a trusted `@claude` comment fails the review job. The `ci` workflow does not need the secret.
 
 ## License
 
