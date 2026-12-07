@@ -8,6 +8,7 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/product-discovery/` | Companion to product-model. Checks that the app is the right thing to build, and that the build still matches. Templates for `product/discovery/` live in the skill folder |
 | `skills/multi-agent-build/` | Coordinator, orchestrator, and worker handoffs. The coordinator owns the discovery notes. Queue, proof, and `AGENTS.md` templates live in the skill folder |
 | `skills/rrstack/` | How to choose a layer and what is safe to commit |
+| `skills/diagram-design/` | Editorial HTML/SVG diagrams, copied from Cathryn Lavery's diagram-design under the MIT license |
 | `commands/` | Claude Code slash commands. These are symlinks into the product-model skill templates |
 | `agents/` | Subagents for keeping a product model and for writing skills |
 | `mcp/` | Example MCP configs. Not installed by `bin/sync` and not loaded by the plugin |

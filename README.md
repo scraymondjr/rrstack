@@ -43,6 +43,8 @@ Skills use the [Agent Skills](https://agentskills.io) layout: a directory named 
 
 [`core/skills/multi-agent-build/`](core/skills/multi-agent-build/SKILL.md) is the multi-agent build workflow: a coordinator owns that product model and the discovery notes, and writes specs, an orchestrator queues and reviews tasks, and workers build one task each. The queue path, which session fills each role, and who merges stay in the project repo's `AGENTS.md`.
 
+[`core/skills/diagram-design/`](core/skills/diagram-design/SKILL.md) draws editorial HTML and SVG diagrams. It is Cathryn Lavery's [diagram-design](https://github.com/cathrynlavery/diagram-design) skill, copied under the MIT license.
+
 ## Install and sync
 
 Clone the repo, then link the default layers (`core` and `personal`) into your home directory:
