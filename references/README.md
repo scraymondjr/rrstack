@@ -43,6 +43,7 @@ One line on what we do with this in rrstack.
 | --- | --- | --- |
 | [build-llm-wiki-first-principles.md](build-llm-wiki-first-principles.md) | Build an LLM Wiki From First Principles | llm-wiki, knowledge-base, context-engineering |
 | [motion-ui-november-recap-delightful-ux.md](motion-ui-november-recap-delightful-ux.md) | November recap 🍂 Used @motiondotdev | delightful-ux, motion, interaction-design, ui-reference |
+| [ghost-brand-guidance-for-agents.md](ghost-brand-guidance-for-agents.md) | ghost: brand intelligence for your agents | brand-consistency, design-system, ui-reference |
 
 ## Skill-local copies
 
