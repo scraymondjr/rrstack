@@ -41,6 +41,7 @@ One line on what we do with this in rrstack.
 
 | File | Title | Tags |
 | --- | --- | --- |
+| [atel.md](atel.md) | Atel | agent-history, telemetry, claude-code |
 | [build-llm-wiki-first-principles.md](build-llm-wiki-first-principles.md) | Build an LLM Wiki From First Principles | llm-wiki, knowledge-base, context-engineering |
 
 ## Skill-local copies

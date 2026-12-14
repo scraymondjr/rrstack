@@ -46,6 +46,8 @@ Skills use the [Agent Skills](https://agentskills.io) layout: a directory named 
 
 [`core/skills/visual-first/`](core/skills/visual-first/SKILL.md) tells an agent to present information visually first: pick the densest medium (a diagram, chart, table, or image) and keep words in a supporting role, including in a terminal or CLI.
 
+[`core/skills/agent-history/`](core/skills/agent-history/SKILL.md) ingests Claude Code and Codex session logs into SQLite, redacts secrets before storing them, and queries repeated commands, token cost, and runaway sessions. It is inspired by [Atel](https://github.com/grahamhelton/atel) and does not include Atel's code.
+
 ## Install and sync
 
 Clone the repo, then link the default layers (`core` and `personal`) into your home directory:
@@ -120,6 +122,61 @@ That creates `personal/skills/review-notes/SKILL.md` from [templates/skill/SKILL
 
 The layer must already exist (`core` or `personal` in this checkout). The name is lowercase words separated by hyphens, and it becomes both the folder name and the frontmatter `name`.
 
+## Agent session history
+
+[`core/skills/agent-history/`](core/skills/agent-history/SKILL.md) records what coding agents did. The idea comes from Graham Helton's [Atel](https://github.com/grahamhelton/atel) (MIT): pair each tool call with its result, query that log, and freeze a review scope so the reviewer is not counted. Atel does not read Claude Code transcripts and does not redact. This tool does both, and it does not vendor Atel.
+
+Install the skill with `bin/sync` or the Claude Code plugin, then run it. From this checkout the CLI is `bin/agent-history`. After sync it is also `bin/agent-history` inside the installed skill directory.
+
+The default database is one global file, `$XDG_DATA_HOME/rrstack/agent-history.sqlite` (or `~/.local/share/rrstack/agent-history.sqlite`), with a project column. Claude Code already keeps every project under the home directory, and the review questions span projects. `bin/agent-history init` opts the current git checkout into `<repo>/.agent-history/events.sqlite` and gitignores that directory. Pass `--db` to choose a file. Do not commit the database.
+
+```bash
+bin/agent-history ingest
+bin/agent-history repeats --json
+bin/agent-history cost --json
+bin/agent-history runaway --json
+bin/agent-history scope create weekly-review
+bin/agent-history prune --older-than 90d --dry-run
+```
+
+`ingest` reads `~/.claude/projects/<encoded-cwd>/*.jsonl`, including `subagents/**/*.jsonl`, and Codex rollouts under `~/.codex/sessions`. It is incremental. `--omit-outputs` skips tool output. Secrets are redacted before insert. `sql` runs one read-only `SELECT`. The skill states that captured text is untrusted.
+
+The synthetic review fixtures are `core/skills/agent-history/fixtures/review`. This is the repeated-command, cost, and runaway output from those fixtures, with the shorter sequence prefixes omitted:
+
+```text
+$ bin/agent-history --db /tmp/agent-history-demo.sqlite ingest \
+    --only claude --claude-root core/skills/agent-history/fixtures/review
+$ bin/agent-history --db /tmp/agent-history-demo.sqlite repeats
+Repeated commands
+sessions  count  errors  tool  command
+       4      4       0  Bash  git status
+       3      3       0  Bash  git diff --stat
+       3      3       0  Bash  python3 -c <script>
+       1      6       6  Bash  npm test
+
+Repeated sequences
+sessions  count  sequence
+       3      3  Bash(git status) -> Bash(git diff --stat) -> Bash(python3 -c <script>)
+
+$ bin/agent-history --db /tmp/agent-history-demo.sqlite cost
+Cost by day
+day         sessions   tokens     usd
+2026-12-10         4    36800  0.0336
+2026-12-11         1  2380000  4.6250
+
+Cost by project
+project           sessions   tokens     usd
+/tmp/widget-shop         4  2407600  4.6502
+/tmp/other-app           1     9200  0.0084
+total usd 4.6586  tokens 2416800
+
+$ bin/agent-history --db /tmp/agent-history-demo.sqlite runaway
+session cccccccc-cccc-4ccc-8ccc-ccccccccccc5  /tmp/widget-shop  reasons tokens,loop  tokens 2380000  threshold 50000  Bash(npm test) x6
+day 2026-12-11  sessions 1  tokens 2380000  threshold 184000
+```
+
+Prices are USD per million tokens for current Claude models, in `core/skills/agent-history/agent_history/prices.json`. An unknown model is reported as unpriced rather than guessed.
+
 ## Work and personal
 
 - `personal/` in this repo is for preferences you are willing to publish. Edit `personal/skills/personal-defaults/` or add a skill beside it.
@@ -141,6 +198,7 @@ The layer must already exist (`core` or `personal` in this checkout). The name i
 ```bash
 python bin/validate
 python bin/validate --self-test
+python -m unittest discover -s core/skills/agent-history/tests
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/inbox-triage-agent
 bin/smoke-sync
