@@ -28,6 +28,8 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: python bin/check-version-bump "origin/$BASE_REF"
+      - name: Agent history tests
+        run: python -m unittest discover -s core/skills/agent-history/tests -v
       - name: Product model example checks
         run: |
           python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app
