@@ -46,6 +46,8 @@ Skills use the [Agent Skills](https://agentskills.io) layout: a directory named 
 
 [`core/skills/visual-first/`](core/skills/visual-first/SKILL.md) tells an agent to present information visually first: pick the densest medium (a diagram, chart, table, or image) and keep words in a supporting role, including in a terminal or CLI.
 
+[`core/skills/mcp-server-design/`](core/skills/mcp-server-design/SKILL.md) is the procedure for building or auditing an MCP server's tools: measure the live tool list, check that a model picks the right tool, and apply the design checklist before changing the server.
+
 ## Install and sync
 
 Clone the repo, then link the default layers (`core` and `personal`) into your home directory:
