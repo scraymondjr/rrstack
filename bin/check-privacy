@@ -1,0 +1,677 @@
+#!/usr/bin/env python3
+"""Block secrets, personal data, and private paths before they land in git.
+
+    python bin/check-privacy
+    python bin/check-privacy --staged
+    python bin/check-privacy --diff origin/main
+    python bin/check-privacy --self-test
+
+The default scan walks tracked files and untracked files that git is not
+ignoring. `--staged` scans the staged diff. `--diff REF` scans added and
+modified lines against REF. Findings print as `path:line: rule: hint` and
+the process exits non-zero.
+
+A custom denylist is optional. Terms come from `.privacy-denylist.local`
+(gitignored) and from `RRSTACK_PRIVACY_DENYLIST` (newline- or
+comma-separated). A denylist hit never prints the matched term.
+
+Allow a single line with `privacy-allow: <reason>` on that line or the
+line above. `.privacy-allowlist` holds the few public exceptions the
+current tree needs.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DENYLIST_FILE = ".privacy-denylist.local"
+ALLOWLIST_FILE = ".privacy-allowlist"
+DENYLIST_ENV = "RRSTACK_PRIVACY_DENYLIST"
+SKIP_DIRS = {".git", "__pycache__", ".venv", "venv", "node_modules"}
+MAX_BYTES = 2_000_000
+
+# Built from parts so this file does not match its own path rules.
+_USERS = "Users"
+_HOME = "home"
+_CURSOR_STORES = "/" + "cursor" + "/" + "stores" + "/"
+_WORKSPACE = "/" + "workspace" + "/"
+
+PLACEHOLDER_HOME_USERS = {
+    "user",
+    "username",
+    "you",
+    "yourname",
+    "your-user",
+    "your_user",
+    "example",
+    "name",
+    "<user>",
+    "<name>",
+    "<username>",
+    "$user",
+    "${user}",
+}
+
+ALLOWED_EMAIL_DOMAINS = {
+    "example.com",
+    "example.org",
+    "example.net",
+    "example.edu",
+    "users.noreply.github.com",
+}
+
+# High-confidence token shapes. Patterns are written so this file does not
+# match them.
+TOKEN_PATTERNS: list[tuple[str, re.Pattern[str], str]] = [
+    ("private-key", re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"), "remove the private key; keep it outside git"),
+    ("aws-access-key", re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "replace the AWS key with ${VAR} or an op:// reference"),
+    ("aws-temp-key", re.compile(r"\bASIA[0-9A-Z]{16}\b"), "replace the AWS key with ${VAR} or an op:// reference"),
+    ("github-pat", re.compile(r"\bghp_[A-Za-z0-9]{36}\b"), "replace the GitHub token with ${VAR} or an op:// reference"),
+    ("github-oauth", re.compile(r"\bgho_[A-Za-z0-9]{36}\b"), "replace the GitHub token with ${VAR} or an op:// reference"),
+    ("github-server-token", re.compile(r"\b(?:ghu|ghs)_[A-Za-z0-9]{36}\b"), "replace the GitHub token with ${VAR} or an op:// reference"),
+    ("github-fine-grained", re.compile(r"\bgithub_pat_[A-Za-z0-9_]{22,}\b"), "replace the GitHub token with ${VAR} or an op:// reference"),
+    ("openai-key", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9]{20,}\b"), "replace the API key with ${VAR} or an op:// reference"),
+    ("anthropic-key", re.compile(r"\bsk-ant-[A-Za-z0-9\-_]{20,}\b"), "replace the API key with ${VAR} or an op:// reference"),
+    ("slack-token", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"), "replace the Slack token with ${VAR} or an op:// reference"),
+    ("stripe-live-key", re.compile(r"\b(?:sk|rk)_live_[0-9a-zA-Z]{16,}\b"), "replace the Stripe key with ${VAR} or an op:// reference"),
+    ("google-api-key", re.compile(r"\bAIza[0-9A-Za-z\-_]{35}\b"), "replace the Google API key with ${VAR} or an op:// reference"),
+    ("jwt", re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b"), "remove the JWT; use a placeholder or a secret reference"),
+]
+
+URL_CREDENTIAL_RE = re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://[^\s/:]+:[^\s/@]+@")
+ASSIGN_RE = re.compile(
+    r"(?i)\b(?:api[_-]?key|api[_-]?secret|secret[_-]?key|access[_-]?token|auth[_-]?token|"
+    r"token|secret|password|passwd)\b"
+    r"\s*[:=]\s*['\"]?([^\s'\",}{]{8,})"
+)
+PLACEHOLDER_RE = re.compile(
+    r"(?i)^("
+    r"op://|"
+    r"\$\{|"
+    r"\$[A-Za-z_(]|"
+    r"<|"
+    r"your[-_]|example|changeme|placeholder|xxx+|redacted|dummy|fake|sample|none|null|todo|env:"
+    r")"
+)
+EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+PHONE_RE = re.compile(
+    r"(?<!\d)(?:\+\d{1,3}[-.\s]?)?(?:\(?\d{3}\)?[-.\s])\d{3}[-.\s]\d{4}(?!\d)"
+)
+SSN_RE = re.compile(r"\b\d{3}-\d{2}-\d{4}\b")
+CARD_RE = re.compile(r"(?<!\d)(?:\d[ -]*?){13,19}(?!\d)")
+HOME_PATH_RE = re.compile(
+    r"(?:/" + _USERS + r"/|/" + _HOME + r"/|(?i:[A-Za-z]:\\Users\\))([^/\\\s\"']+)"
+)
+CURSOR_STORES_RE = re.compile(re.escape(_CURSOR_STORES))
+WORKSPACE_RE = re.compile(re.escape(_WORKSPACE))
+INTERNAL_HOST_RE = re.compile(
+    r"(?i)(?<![A-Za-z0-9._-])(?:[a-z0-9-]+\.)+(?:corp|internal|local)(?![A-Za-z0-9._-])"
+)
+IPV4_RE = re.compile(
+    r"\b(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\b"
+)
+ALLOW_COMMENT_RE = re.compile(r"privacy-allow:\s*\S")
+DOC_IPV4_NETS = (
+    (0xC0000200, 0xFFFFFF00),  # TEST-NET-1
+    (0xC6336400, 0xFFFFFF00),  # TEST-NET-2
+    (0xCB007100, 0xFFFFFF00),  # TEST-NET-3
+)
+
+
+class Finding:
+    def __init__(self, path: str, line: int, rule: str, hint: str) -> None:
+        self.path = path
+        self.line = line
+        self.rule = rule
+        self.hint = hint
+
+    def format(self) -> str:
+        return f"{self.path}:{self.line}: {self.rule}: {self.hint}"
+
+
+class Allowlist:
+    def __init__(self) -> None:
+        self.home_users: set[str] = set()
+        self.emails: set[str] = set()
+        self.hosts: set[str] = set()
+
+    def allows_home_user(self, name: str) -> bool:
+        lowered = name.lower()
+        if lowered in PLACEHOLDER_HOME_USERS or name.lower() in self.home_users:
+            return True
+        if lowered.startswith("{") and lowered.endswith("}"):
+            return True
+        stripped = lowered.strip("<>")
+        return stripped in PLACEHOLDER_HOME_USERS or f"<{stripped}>" in PLACEHOLDER_HOME_USERS
+
+    def allows_email(self, address: str) -> bool:
+        lowered = address.lower()
+        if lowered in self.emails:
+            return True
+        domain = lowered.rsplit("@", 1)[-1]
+        return domain in ALLOWED_EMAIL_DOMAINS or any(
+            domain.endswith("." + allowed) for allowed in ALLOWED_EMAIL_DOMAINS
+        )
+
+    def allows_host(self, host: str) -> bool:
+        return host.lower() in self.hosts
+
+
+def is_reference(value: str) -> bool:
+    stripped = value.strip().strip("'\"")
+    if not stripped:
+        return True
+    return PLACEHOLDER_RE.match(stripped) is not None
+
+
+def luhn_valid(digits: str) -> bool:
+    if not digits.isdigit() or not (13 <= len(digits) <= 19):
+        return False
+    total = 0
+    parity = len(digits) % 2
+    for index, char in enumerate(digits):
+        value = int(char)
+        if index % 2 == parity:
+            value *= 2
+            if value > 9:
+                value -= 9
+        total += value
+    return total % 10 == 0
+
+
+def ipv4_to_int(address: str) -> int | None:
+    parts = address.split(".")
+    if len(parts) != 4:
+        return None
+    try:
+        nums = [int(part) for part in parts]
+    except ValueError:
+        return None
+    if any(num < 0 or num > 255 for num in nums):
+        return None
+    return (nums[0] << 24) | (nums[1] << 16) | (nums[2] << 8) | nums[3]
+
+
+def is_private_ipv4(address: str) -> bool:
+    value = ipv4_to_int(address)
+    if value is None:
+        return False
+    if address == "0.0.0.0":
+        return False
+    if (value & 0xFF000000) == 0x7F000000:  # 127.0.0.0/8
+        return False
+    for network, mask in DOC_IPV4_NETS:
+        if (value & mask) == network:
+            return False
+    if (value & 0xFF000000) == 0x0A000000:  # RFC1918 10/8
+        return True
+    if (value & 0xFFF00000) == 0xAC100000:  # RFC1918 172.16/12
+        return True
+    if (value & 0xFFFF0000) == 0xC0A80000:  # RFC1918 192.168/16
+        return True
+    if (value & 0xFFFF0000) == 0xA9FE0000:  # link-local 169.254/16
+        return True
+    return False
+
+
+def looks_like_card(raw: str) -> bool:
+    digits = re.sub(r"[ -]", "", raw)
+    if not luhn_valid(digits):
+        return False
+    grouped = bool(re.search(r"[ -]", raw.strip()))
+    return grouped or digits[0] in {"3", "4", "5", "6"}
+
+
+def parse_denylist_text(text: str) -> list[str]:
+    terms: list[str] = []
+    seen: set[str] = set()
+    for raw_line in text.replace(",", "\n").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key = line.lower()
+        if key in seen or len(line) < 3:
+            continue
+        seen.add(key)
+        terms.append(line)
+    return terms
+
+
+def load_denylist(root: Path) -> list[str]:
+    chunks: list[str] = []
+    path = root / DENYLIST_FILE
+    if path.is_file():
+        chunks.append(path.read_text(encoding="utf-8"))
+    env = os.environ.get(DENYLIST_ENV, "")
+    if env.strip():
+        chunks.append(env)
+    terms: list[str] = []
+    seen: set[str] = set()
+    for chunk in chunks:
+        for term in parse_denylist_text(chunk):
+            key = term.lower()
+            if key not in seen:
+                seen.add(key)
+                terms.append(term)
+    return terms
+
+
+def load_allowlist(root: Path) -> Allowlist:
+    allow = Allowlist()
+    path = root / ALLOWLIST_FILE
+    if not path.is_file():
+        return allow
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if ":" not in line:
+            continue
+        kind, _, value = line.partition(":")
+        kind = kind.strip().lower()
+        value = value.strip()
+        if not value:
+            continue
+        if kind == "home-user":
+            allow.home_users.add(value.lower())
+        elif kind == "email":
+            allow.emails.add(value.lower())
+        elif kind == "host":
+            allow.hosts.add(value.lower())
+    return allow
+
+
+def line_allowed(line: str, previous: str | None) -> bool:
+    if ALLOW_COMMENT_RE.search(line):
+        return True
+    return previous is not None and ALLOW_COMMENT_RE.search(previous) is not None
+
+
+def scan_line(
+    line: str,
+    denylist: list[str],
+    allow: Allowlist,
+    previous: str | None = None,
+) -> list[tuple[str, str]]:
+    """Return (rule, hint) hits for one line. Denylist rules never include the term."""
+    if line_allowed(line, previous):
+        return []
+    hits: list[tuple[str, str]] = []
+    for name, pattern, hint in TOKEN_PATTERNS:
+        if pattern.search(line):
+            hits.append((name, hint))
+    if URL_CREDENTIAL_RE.search(line):
+        hits.append(("url-credentials", "remove the username and password from the URL"))
+    for match in ASSIGN_RE.finditer(line):
+        if not is_reference(match.group(1)):
+            hits.append(("credential-assignment", "use ${VAR}, $VAR, or an op:// reference"))
+            break
+    for match in EMAIL_RE.finditer(line):
+        if not allow.allows_email(match.group(0)):
+            hits.append(("email", "use an example.com address or remove the personal email"))
+            break
+    if PHONE_RE.search(line):
+        hits.append(("phone", "remove the phone number"))
+    if SSN_RE.search(line):
+        hits.append(("ssn", "remove the government ID number"))
+    for match in CARD_RE.finditer(line):
+        if looks_like_card(match.group(0)):
+            hits.append(("credit-card", "remove the payment card number"))
+            break
+    for match in HOME_PATH_RE.finditer(line):
+        user = match.group(1)
+        if not allow.allows_home_user(user):
+            hits.append(("home-path", "use ~/, $HOME, or a placeholder such as /home/user/"))
+            break
+    if CURSOR_STORES_RE.search(line):
+        hits.append(("machine-path", "remove the agent store path"))
+    if WORKSPACE_RE.search(line):
+        hits.append(("machine-path", "remove the machine workspace path"))
+    for match in INTERNAL_HOST_RE.finditer(line):
+        if not allow.allows_host(match.group(0)):
+            hits.append(("internal-host", "remove the internal hostname"))
+            break
+    for match in IPV4_RE.finditer(line):
+        if is_private_ipv4(match.group(0)):
+            hits.append(("private-ip", "use a documentation address or remove the private IP"))
+            break
+    lowered = line.lower()
+    for index, term in enumerate(denylist, start=1):
+        if term.lower() in lowered:
+            hits.append(
+                (
+                    f"private-denylist (entry #{index})",
+                    "remove the private term; denylist entries stay out of git and logs",
+                )
+            )
+    return hits
+
+
+def scan_text(
+    text: str,
+    path: str,
+    denylist: list[str],
+    allow: Allowlist,
+    line_numbers: list[int] | None = None,
+) -> list[Finding]:
+    findings: list[Finding] = []
+    lines = text.splitlines()
+    previous = None
+    for offset, line in enumerate(lines):
+        number = line_numbers[offset] if line_numbers is not None else offset + 1
+        for rule, hint in scan_line(line, denylist, allow, previous):
+            findings.append(Finding(path, number, rule, hint))
+        previous = line
+    return findings
+
+
+def git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", *args],
+        cwd=root,
+        check=check,
+        capture_output=True,
+        text=True,
+    )
+
+
+def looks_text(path: Path) -> bool:
+    try:
+        chunk = path.read_bytes()[:8192]
+    except OSError:
+        return False
+    return b"\0" not in chunk
+
+
+def iter_scan_files(root: Path) -> list[Path]:
+    listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    files: list[Path] = []
+    for rel in listed.stdout.split("\0"):
+        if not rel:
+            continue
+        path = root / rel
+        if not path.is_file() or path.is_symlink():
+            continue
+        if any(part in SKIP_DIRS for part in Path(rel).parts):
+            continue
+        if path.name == DENYLIST_FILE:
+            continue
+        try:
+            if path.stat().st_size > MAX_BYTES:
+                continue
+        except OSError:
+            continue
+        if looks_text(path):
+            files.append(path)
+    return files
+
+
+def scan_worktree(root: Path, denylist: list[str], allow: Allowlist) -> list[Finding]:
+    findings: list[Finding] = []
+    for path in iter_scan_files(root):
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        rel = path.relative_to(root).as_posix()
+        findings.extend(scan_text(text, rel, denylist, allow))
+    return findings
+
+
+def parse_diff(diff: str) -> list[tuple[str, int, str]]:
+    """Return (path, new_line_number, added_line) from a unified diff."""
+    rows: list[tuple[str, int, str]] = []
+    path = ""
+    new_line = 0
+    for raw in diff.splitlines():
+        if raw.startswith("+++ "):
+            target = raw[4:]
+            if target == "/dev/null":
+                path = ""
+            elif target.startswith("b/"):
+                path = target[2:]
+            else:
+                path = target
+            continue
+        if raw.startswith("@@"):
+            match = re.search(r"\+(\d+)", raw)
+            new_line = int(match.group(1)) if match else 0
+            continue
+        if not path:
+            continue
+        if raw.startswith("+") and not raw.startswith("+++"):
+            rows.append((path, new_line, raw[1:]))
+            new_line += 1
+        elif raw.startswith("-") and not raw.startswith("---"):
+            continue
+        elif raw.startswith("\\"):
+            continue
+        elif raw.startswith(" "):
+            new_line += 1
+    return rows
+
+
+def scan_diff_text(diff: str, denylist: list[str], allow: Allowlist) -> list[Finding]:
+    findings: list[Finding] = []
+    previous_by_path: dict[str, str] = {}
+    last_line_by_path: dict[str, int] = {}
+    for path, number, line in parse_diff(diff):
+        previous = previous_by_path.get(path) if last_line_by_path.get(path) == number - 1 else None
+        for rule, hint in scan_line(line, denylist, allow, previous):
+            findings.append(Finding(path, number, rule, hint))
+        previous_by_path[path] = line
+        last_line_by_path[path] = number
+    return findings
+
+
+def scan_staged(root: Path, denylist: list[str], allow: Allowlist) -> list[Finding]:
+    diff = git(root, "diff", "--cached", "--unified=0", "--no-color", "--no-ext-diff").stdout
+    return scan_diff_text(diff, denylist, allow)
+
+
+def scan_against_ref(root: Path, ref: str, denylist: list[str], allow: Allowlist) -> list[Finding]:
+    probe = git(root, "rev-parse", "--verify", ref, check=False)
+    if probe.returncode != 0:
+        raise SystemExit(f"error: unknown ref {ref}")
+    diff = git(root, "diff", "--unified=0", "--no-color", "--no-ext-diff", ref).stdout
+    return scan_diff_text(diff, denylist, allow)
+
+
+def print_findings(findings: list[Finding]) -> int:
+    if not findings:
+        print("ok")
+        return 0
+    for finding in findings:
+        print(finding.format())
+    print(f"{len(findings)} finding(s)")
+    return 1
+
+
+def _joined(*parts: str) -> str:
+    return "".join(parts)
+
+
+def self_test() -> int:
+    failures: list[str] = []
+    allow = Allowlist()
+    empty: list[str] = []
+
+    def hits(text: str, denylist: list[str] | None = None) -> list[tuple[str, str]]:
+        return scan_line(text, denylist if denylist is not None else empty, allow)
+
+    def expect_rule(text: str, rule: str, denylist: list[str] | None = None) -> None:
+        found = [name for name, _ in hits(text, denylist)]
+        if not any(name == rule or name.startswith(rule) for name in found):
+            failures.append(f"did not flag {rule}: {found!r}")
+
+    def expect_clean(text: str, label: str, denylist: list[str] | None = None) -> None:
+        found = hits(text, denylist)
+        if found:
+            failures.append(f"flagged clean {label}: {found!r}")
+
+    expect_rule("-----BEGIN " + "RSA PRIVATE KEY-----", "private-key")
+    expect_rule(_joined("AKIA", "A" * 16), "aws-access-key")
+    expect_rule(_joined("ghp_", "a" * 36), "github-pat")
+    expect_rule(_joined("gho_", "b" * 36), "github-oauth")
+    expect_rule(_joined("ghs_", "c" * 36), "github-server-token")
+    expect_rule(_joined("github_pat_", "d" * 22), "github-fine-grained")
+    expect_rule(_joined("sk-", "e" * 24), "openai-key")
+    expect_rule(_joined("sk-ant-", "f" * 24), "anthropic-key")
+    expect_rule(_joined("xoxb-", "1" * 12), "slack-token")
+    expect_rule(_joined("sk_live_", "g" * 24), "stripe-live-key")
+    expect_rule(_joined("rk_live_", "h" * 24), "stripe-live-key")
+    expect_rule(_joined("AIza", "i" * 35), "google-api-key")
+    jwt = _joined("eyJ", "a" * 12, ".", "b" * 12, ".", "c" * 12)
+    expect_rule(jwt, "jwt")
+    expect_rule(_joined("https://user:", "s3cretpass", "@example.com/path"), "url-credentials")
+    expect_rule(_joined("api_key = ", "n" * 12), "credential-assignment")
+    expect_rule(_joined("password: ", "hunter2xx"), "credential-assignment")
+    expect_rule(_joined("alice@", "mailbox.test"), "email")
+    expect_rule(_joined("415", "-", "555", "-", "0100"), "phone")
+    expect_rule(_joined("078", "-", "05", "-", "1120"), "ssn")
+    expect_rule(_joined("4111", "1111", "1111", "1111"), "credit-card")
+    expect_rule(_joined("/", "Users", "/alice/secret"), "home-path")
+    expect_rule(_joined("/", "home", "/alice/.ssh/id_rsa"), "home-path")
+    expect_rule(_joined("C:", "\\Users\\", "alice\\Documents"), "home-path")
+    expect_rule(_joined("/", "cursor", "/", "stores", "/self/notes"), "machine-path")
+    expect_rule(_joined("/", "workspace", "/secret-project"), "machine-path")
+    expect_rule(_joined("wiki.", "corp"), "internal-host")
+    expect_rule(_joined("git.", "internal"), "internal-host")
+    expect_rule(_joined("printer.", "local"), "internal-host")
+    expect_rule(_joined("10.", "0.0.8"), "private-ip")
+    expect_rule(_joined("192.168.", "1.20"), "private-ip")
+    expect_rule(_joined("172.16.", "4.4"), "private-ip")
+
+    expect_clean('GITHUB_PERSONAL_ACCESS_TOKEN=op://Personal/GitHub/token', "op reference")
+    expect_clean('api_key: "${EXAMPLE_API_KEY}"', "env reference")
+    expect_clean("password = changeme-password", "placeholder password")
+    expect_clean("token = $GITHUB_TOKEN", "shell variable")
+    expect_clean("write to news@example.com", "example email")
+    expect_clean("bot@users.noreply.github.com", "noreply email")
+    expect_clean("clone into /home/user/src/rrstack", "placeholder home")
+    expect_clean("docs path /Users/<name>/project", "angle placeholder")
+    expect_clean("GET /users/{owner}/installation", "github api users path")
+    expect_clean("denylist file .privacy-denylist.local", "denylist filename")
+    expect_clean("loopback http://127.0.0.1:3000", "loopback")
+    expect_clean("doc net 192.0.2.10", "documentation ip")
+    expect_clean("see the token count estimator", "prose token")
+    expect_clean("status id 2133620477575020601", "non-card digits")
+    expect_clean("privacy-allow: fixture\n" + _joined("alice@", "mailbox.test"), "allow marker on same scan line")
+    allowed = scan_text(
+        "privacy-allow: published fixture\n" + _joined("alice@", "mailbox.test") + "\n",
+        "fixture.md",
+        empty,
+        allow,
+    )
+    if allowed:
+        failures.append(f"privacy-allow comment did not suppress the next line: {allowed!r}")
+
+    term = _joined("zz", "hidden", "org")
+    deny_hits = hits(_joined("notes about ", term, " stay private"), [term])
+    if not any(rule.startswith("private-denylist") for rule, _ in deny_hits):
+        failures.append("did not flag a denylist term")
+    rendered = Finding("notes.md", 4, deny_hits[0][0], deny_hits[0][1]).format() if deny_hits else ""
+    if term.lower() in rendered.lower():
+        failures.append("denylist output leaked the matched term")
+    if "entry #1" not in rendered:
+        failures.append(f"denylist output missing entry index: {rendered!r}")
+    expect_clean("notes about a public skill", "unrelated denylist", [term])
+
+    parsed = parse_denylist_text("# comment\nAlphaTerm, beta-term\n\nxy\n")
+    if parsed != ["AlphaTerm", "beta-term"]:
+        failures.append(f"denylist parser failed: {parsed!r}")
+
+    source = Path(__file__).read_text(encoding="utf-8")
+    source_hits = scan_text(source, "bin/check-privacy", empty, allow)
+    if source_hits:
+        failures.append("scanner source matched its own rules: " + "; ".join(item.format() for item in source_hits))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        git(root, "init")
+        git(root, "config", "user.email", "dev@example.com")
+        git(root, "config", "user.name", "Example Dev")
+        (root / "README.md").write_text("clean notes for example.com\n", encoding="utf-8")
+        git(root, "add", "README.md")
+        git(root, "commit", "-m", "init")
+        leak = _joined("ghp_", "z" * 36)
+        (root / "leak.md").write_text(f"token {leak}\n", encoding="utf-8")
+        git(root, "add", "leak.md")
+        staged = scan_staged(root, empty, allow)
+        if not any(item.rule == "github-pat" for item in staged):
+            failures.append("staged scan missed a github token")
+        clean_staged_root_hits = scan_against_ref(root, "HEAD", empty, allow)
+        if not any(item.rule == "github-pat" for item in clean_staged_root_hits):
+            failures.append("diff scan missed an unstaged/added github token")
+        git(root, "commit", "-m", "leak")
+        (root / "README.md").write_text("still clean\n", encoding="utf-8")
+        git(root, "add", "README.md")
+        if scan_staged(root, empty, allow):
+            failures.append("staged scan flagged a clean change")
+        deny_file = root / DENYLIST_FILE
+        deny_file.write_text(term + "\n", encoding="utf-8")
+        loaded = load_denylist(root)
+        if term not in loaded:
+            failures.append("did not load the local denylist file")
+        (root / ".gitignore").write_text(DENYLIST_FILE + "\n", encoding="utf-8")
+        worktree = scan_worktree(root, empty, allow)
+        if any(DENYLIST_FILE in item.path for item in worktree):
+            failures.append("scanned the gitignored denylist file")
+
+    previous_env = os.environ.get(DENYLIST_ENV)
+    os.environ[DENYLIST_ENV] = term
+    try:
+        env_terms = load_denylist(Path(tempfile.gettempdir()))
+        if term not in env_terms:
+            failures.append("did not load RRSTACK_PRIVACY_DENYLIST")
+    finally:
+        if previous_env is None:
+            os.environ.pop(DENYLIST_ENV, None)
+        else:
+            os.environ[DENYLIST_ENV] = previous_env
+
+    if failures:
+        for failure in failures:
+            print(f"self-test failed: {failure}", file=sys.stderr)
+        return 1
+    print("self-test ok")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="bin/check-privacy",
+        description="Scan for secrets, personal data, and private paths.",
+    )
+    parser.add_argument("--staged", action="store_true", help="Scan only staged git changes.")
+    parser.add_argument("--diff", metavar="REF", help="Scan added and modified lines against REF.")
+    parser.add_argument("--self-test", action="store_true", help="Check the scanner rules, then exit.")
+    args = parser.parse_args(argv)
+    selected = sum(bool(flag) for flag in (args.staged, args.diff, args.self_test))
+    if selected > 1:
+        parser.error("use only one of --staged, --diff, and --self-test")
+    if args.self_test:
+        return self_test()
+
+    root = REPO_ROOT
+    denylist = load_denylist(root)
+    allow = load_allowlist(root)
+    if args.staged:
+        findings = scan_staged(root, denylist, allow)
+    elif args.diff:
+        findings = scan_against_ref(root, args.diff, denylist, allow)
+    else:
+        findings = scan_worktree(root, denylist, allow)
+    return print_findings(findings)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
