@@ -59,7 +59,7 @@ cd rrstack
 bin/sync
 ```
 
-`bin/sync` is idempotent. Running it again leaves correct symlinks alone. It will not overwrite a real file or directory: it renames that path to `name.rrstack-backup` (or `name.rrstack-backup.N`), prints a warning, and then creates the symlink.
+`bin/sync` is idempotent. Running it again leaves correct symlinks alone. It will not overwrite a real file or directory: it moves that path to `~/.rrstack-backup/<same relative path>` (adding `.N` if a backup already exists there), prints a warning, and then creates the symlink.
 
 ```bash
 bin/sync --dry-run                 # print actions only

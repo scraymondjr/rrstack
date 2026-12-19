@@ -24,22 +24,6 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LAYER_NAME = re.compile(r"^[a-z][a-z0-9-]*$")
-SKIP_DIRS = {".git", "__pycache__", ".venv", "venv", "node_modules"}
-TEXT_SUFFIXES = {
-    ".md",
-    ".markdown",
-    ".txt",
-    ".json",
-    ".yml",
-    ".yaml",
-    ".py",
-    ".sh",
-    ".toml",
-    ".cfg",
-    ".ini",
-    ".example",
-    ".mdc",
-}
 
 # High-confidence token shapes. Patterns are written so the source of this
 # file does not itself match them.
@@ -61,8 +45,10 @@ TOKEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 ASSIGN_RE = re.compile(
-    r"(?i)\b(?:api[_-]?key|api[_-]?secret|secret[_-]?key|access[_-]?token|auth[_-]?token|password|passwd)\b"
-    r"\s*[:=]\s*['\"]?([^\s'\",}{]{8,})"
+    # The key may end a longer name (DB_PASSWORD, OPENAI_API_KEY) and may be
+    # quoted, as in JSON ("apiKey": "...").
+    r"(?i)(?<![A-Za-z0-9])(?:api[_-]?key|api[_-]?secret|secret[_-]?key|access[_-]?token|auth[_-]?token|password|passwd)\b"
+    r"['\"]?\s*[:=]\s*['\"]?([^\s'\",}{]{8,})"
 )
 SENSITIVE_JSON_KEY = re.compile(r"(?i)(token|secret|password|passwd|api[_-]?key|credential)")
 PLACEHOLDER_RE = re.compile(
@@ -289,10 +275,6 @@ def check_mcp_examples() -> list[str]:
 
 
 def looks_text(path: Path) -> bool:
-    suffix = path.suffix.lower()
-    # Extensionless files are the scripts in bin/. Scan them too.
-    if suffix and suffix not in TEXT_SUFFIXES and path.name not in {"LICENSE", ".gitignore", "Dockerfile"}:
-        return False
     try:
         chunk = path.read_bytes()[:8192]
     except OSError:
@@ -301,11 +283,17 @@ def looks_text(path: Path) -> bool:
 
 
 def iter_text_files() -> list[Path]:
+    """Tracked files plus untracked files git does not ignore, of any suffix."""
+    listing = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+    ).stdout.decode("utf-8")
     files: list[Path] = []
-    for path in REPO_ROOT.rglob("*"):
+    for name in sorted(set(filter(None, listing.split("\0")))):
+        path = REPO_ROOT / name
         if not path.is_file() or path.is_symlink():
-            continue
-        if any(part in SKIP_DIRS for part in path.relative_to(REPO_ROOT).parts):
             continue
         if path.stat().st_size > 2_000_000:
             continue
@@ -360,6 +348,16 @@ def self_test() -> int:
     literal_key = "api_" + "key = " + ("n" * 12)
     if not scan_text(literal_key + "\n"):
         failures.append("did not flag a literal api_key assignment")
+    for line in (
+        "DB_PASS" + "WORD=" + ("h" * 12),
+        "OPENAI_API" + "_KEY=" + ("n" * 14),
+        "GITHUB_ACCESS" + "_TOKEN=" + ("t" * 12),
+        '"api' + 'Key": "' + ("k" * 12) + '"',
+    ):
+        if not scan_text(line + "\n"):
+            failures.append(f"did not flag a literal assignment: {line.split('=')[0].split(':')[0]}")
+    if scan_text('"api' + 'Key": "${EXAMPLE_API_KEY}"\n'):
+        failures.append("flagged a quoted JSON environment reference")
     meta = parse_frontmatter("---\nname: demo\ndescription: >\n  Use when needed.\n---\n\n# Demo\n")
     if not meta or meta.get("name") != "demo" or "Use when needed." not in meta.get("description", ""):
         failures.append(f"frontmatter parser failed: {meta!r}")

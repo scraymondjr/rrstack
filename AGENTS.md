@@ -50,4 +50,4 @@ Claude Code caches plugins by version, so any change under `core/` or `.claude-p
 
 ## Sync behavior
 
-`bin/sync` symlinks layers into `~/.claude/skills`, `~/.claude/commands`, `~/.claude/agents`, `~/.agents/skills`, and `~/.cursor/skills`. A `rules/` directory, if one exists, links to `~/.cursor/rules`. Real files are renamed to `*.rrstack-backup` and a warning is printed. Symlinks may be retargeted. `--dry-run` prints the plan and writes nothing. `--uninstall` removes only symlinks whose target sits inside a selected layer.
+`bin/sync` symlinks layers into `~/.claude/skills`, `~/.claude/commands`, `~/.claude/agents`, `~/.agents/skills`, and `~/.cursor/skills`. A `rules/` directory, if one exists, links to `~/.cursor/rules`. Real files are moved to `~/.rrstack-backup/<relative path>`, outside the client directories, and a warning is printed. Symlinks may be retargeted. `--dry-run` prints the plan and writes nothing. `--uninstall` removes only symlinks whose target sits inside a selected layer.
