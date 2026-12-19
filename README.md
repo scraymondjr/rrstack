@@ -29,6 +29,9 @@ personal/                     same shape, publishable personal material
   how-i-use-grok-bot.md       how I use Grok bots
 work/                         README only, on purpose
 references/                   one short note per external source, never a full copy
+templates/                    drop-in files copied into a project repo
+  skill/SKILL.md
+  lint/no-use-effect/         hard ban on React useEffect
 bin/sync                      link layers into client directories
 bin/new-skill                 scaffold skills/<name>/SKILL.md
 bin/validate                  frontmatter, names, secrets, manifests, privacy
@@ -60,6 +63,14 @@ Skills use the [Agent Skills](https://agentskills.io) layout: a directory named 
 [`core/skills/eval-skill/`](core/skills/eval-skill/SKILL.md) evaluates a skill or a change to a skill with blind runs, an A/A noise floor, swapped-order A/B comparisons, and a held-out test set. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
 
 [`core/skills/first-principles/`](core/skills/first-principles/SKILL.md) solves a stuck or hard-to-reverse problem from checked facts instead of copied answers or the question's default framing. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+
+## Drop-in templates
+
+`templates/` holds files you copy into a project. `bin/sync` does not install them, and the Claude Code plugin does not load them.
+
+[`templates/skill/SKILL.md`](templates/skill/SKILL.md) is the blank skill that `bin/new-skill` copies.
+
+[`templates/lint/no-use-effect/`](templates/lint/no-use-effect/README.md) is a hard linter that fails CI when a React project imports, reads, destructures, or calls `useEffect`. Copy it into a repo that has opted in. Do not install it as a global plugin hook: that would block edits in legacy or third-party React repos that never chose the ban.
 
 ## Install and sync
 
