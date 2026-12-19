@@ -1,6 +1,6 @@
 # no-use-effect
 
-Hard linter that fails a React or TypeScript project when source imports, reads, destructures, or calls `useEffect`. Copy it into a repo that has opted in. It is a drop-in template, not a skill and not a Claude Code plugin hook.
+Hard linter that fails a React or TypeScript project when source imports, reads, destructures, or calls `useEffect`. Copy it into a repo that has opted in. It is copy-in tooling, not a skill and not a Claude Code plugin hook.
 
 The checker walks the TypeScript AST. It needs the project's already-installed `typescript` package and no other dependency. If `typescript` is missing, it exits with an error that says so.
 
@@ -10,7 +10,7 @@ From a clone of this repository:
 
 ```bash
 mkdir -p scripts
-cp templates/lint/no-use-effect/no-use-effect.mjs scripts/no-use-effect.mjs
+cp tooling/react/no-use-effect/no-use-effect.mjs scripts/no-use-effect.mjs
 node scripts/no-use-effect.mjs --self-test
 ```
 
@@ -54,7 +54,7 @@ Biome can refuse a `react` import of `useEffect` with `noRestrictedImports`. Tha
 
 ## Optional repo-local Claude Code hook
 
-A global plugin hook would run in every React checkout, including legacy and third-party repos that have not opted in. Put the hook in the project that copied this template:
+A global plugin hook would run in every React checkout, including legacy and third-party repos that have not opted in. Put the hook in the project that copied this checker:
 
 ```json
 {

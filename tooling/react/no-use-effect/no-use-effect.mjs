@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
  * Hard-fail when a React/TypeScript file imports, reads, or calls useEffect.
+ * Copy from tooling/react/no-use-effect/ into the target repo.
  *
  *   node no-use-effect.mjs
  *   node no-use-effect.mjs src app

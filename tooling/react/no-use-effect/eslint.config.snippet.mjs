@@ -1,5 +1,6 @@
 /**
  * ESLint 9 flat-config snippet that bans React useEffect.
+ * Copy from tooling/react/no-use-effect/ into the target repo.
  *
  * Merge the exported object into your eslint.config.js / eslint.config.mjs
  * array, or copy the rules into an existing config block.

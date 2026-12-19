@@ -29,9 +29,10 @@ personal/                     same shape, publishable personal material
   how-i-use-grok-bot.md       how I use Grok bots
 work/                         README only, on purpose
 references/                   one short note per external source, never a full copy
-templates/                    drop-in files copied into a project repo
+templates/                    scaffolding copied into a project repo
   skill/SKILL.md
-  lint/no-use-effect/         hard ban on React useEffect
+tooling/                      copy-in linters, validators, and checks
+  react/no-use-effect/        hard ban on React useEffect
 bin/sync                      link layers into client directories
 bin/new-skill                 scaffold skills/<name>/SKILL.md
 bin/validate                  frontmatter, names, secrets, manifests, privacy
@@ -66,11 +67,15 @@ Skills use the [Agent Skills](https://agentskills.io) layout: a directory named 
 
 ## Drop-in templates
 
-`templates/` holds files you copy into a project. `bin/sync` does not install them, and the Claude Code plugin does not load them.
+`templates/` holds scaffolding you copy into a project. `bin/sync` does not install it, and the Claude Code plugin does not load it.
 
 [`templates/skill/SKILL.md`](templates/skill/SKILL.md) is the blank skill that `bin/new-skill` copies.
 
-[`templates/lint/no-use-effect/`](templates/lint/no-use-effect/README.md) is a hard linter that fails CI when a React project imports, reads, destructures, or calls `useEffect`. Copy it into a repo that has opted in. Do not install it as a global plugin hook: that would block edits in legacy or third-party React repos that never chose the ban.
+## Tooling
+
+[`tooling/`](tooling/README.md) holds copy-in linters, validators, and checks for a target repo. It is not a plugin skill and not rrstack scaffolding.
+
+[`tooling/react/no-use-effect/`](tooling/react/no-use-effect/README.md) is a hard linter that fails CI when a React project imports, reads, destructures, or calls `useEffect`. Copy it into a repo that has opted in. Do not install it as a global plugin hook: that would block edits in legacy or third-party React repos that never chose the ban.
 
 ## Install and sync
 
