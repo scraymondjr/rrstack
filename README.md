@@ -49,6 +49,14 @@ Skills use the [Agent Skills](https://agentskills.io) layout: a directory named 
 
 [`core/skills/mcp-server-design/`](core/skills/mcp-server-design/SKILL.md) is the procedure for building or auditing an MCP server's tools: measure the live tool list, check that a model picks the right tool, and apply the design checklist before changing the server.
 
+[`core/skills/prune-tests/`](core/skills/prune-tests/SKILL.md) cuts a test suite to the smallest set that still kills every mutant it kills today. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+
+[`core/skills/prune-complexity/`](core/skills/prune-complexity/SKILL.md) cuts accidental complexity with strict types, exhaustive unions, and behavior-preserving refactors. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+
+[`core/skills/prune-dead/`](core/skills/prune-dead/SKILL.md) deletes code and other files that have no live path from a real entry point. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+
+[`core/skills/go-faster/`](core/skills/go-faster/SKILL.md) makes an app or website faster on every path users wait on, proven by benchmarks. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+
 ## Install and sync
 
 Clone the repo, then link the default layers (`core` and `personal`) into your home directory:
