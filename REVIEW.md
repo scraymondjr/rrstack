@@ -12,7 +12,7 @@ The brief's risk floor is a hint. The floors in this file are the minimum. Use t
 - The change is correct: scripts, examples, and docs behave the way the surrounding files behave.
 - Skill format matches this repo. A skill is `skills/<name>/SKILL.md` with YAML frontmatter. `name` equals the directory name. `description` says when to load the skill. `bin/validate` is the check.
 - Docs agree with the code they describe. `references/<slug>.md` is a kebab-case slug with frontmatter `title` and `url`, and the body is a short summary in our own words.
-- `bin/` and CI stay safe. `python bin/validate`, its `--self-test`, `bin/check-version-bump`, `scripts/status.py --check` on both product-model examples, and `bin/smoke-sync` still pass when those are in scope. This repo stores git objects as SHA-256, so any `actions/checkout` is v7 or newer. Workflows use `pull_request` or comment events, never `pull_request_target`.
+- `bin/` and CI stay safe. `python bin/validate`, its `--self-test`, `python bin/check-privacy`, its `--self-test`, `bin/check-version-bump`, `scripts/status.py --check` on both product-model examples, and `bin/smoke-sync` still pass when those are in scope. This repo stores git objects as SHA-256, so any `actions/checkout` is v7 or newer. Workflows use `pull_request` or comment events, never `pull_request_target`.
 - Marketplace and plugin manifests stay valid. `.claude-plugin/marketplace.json` and `core/.claude-plugin/plugin.json` agree. The plugin name is `rrstack`, the source is `./core`, and a change under `core/` or `.claude-plugin/` bumps the three version fields together.
 
 ## Hard blockers
@@ -20,6 +20,7 @@ The brief's risk floor is a hint. The floors in this file are the minimum. Use t
 A hard blocker is always `verdict: changes-requested`, `risk: high`, and at least one `blocker` finding.
 
 - A secret, token, key, password, or other private data is in the diff. A `${{ secrets.NAME }}` reference, a `${VAR}` / `${{VAR}}` placeholder, or an `op://` reference is not a secret.
+- Personal, private, or employer information is in the diff, including leaks a regex cannot catch: personal anecdotes, family, health, or financial details, employer or internal project names, private URLs, personal contacts, or home addresses. `bin/check-privacy` is necessary and not sufficient. This is a hard blocker: `verdict: changes-requested`, `risk: high`.
 - Employer content from Virta Health is in the diff. That means internal URLs, hostnames, customer names, prompts, or policies.
 - An MCP config value is a literal credential. Sensitive fields are environment references (`${VAR}`, `${{VAR}}`) or 1Password references (`op://vault/item/field`) only.
 - Copyrighted material is copied without a license and attribution. Notes in `references/` are summaries in our own words. A short quote is fine when the wording itself matters.

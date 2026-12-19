@@ -31,6 +31,8 @@ Frontmatter `name` must match the folder name. `description` says when to load t
 ```bash
 python bin/validate
 python bin/validate --self-test
+python bin/check-privacy
+python bin/check-privacy --self-test
 python bin/check-version-bump --self-test
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/inbox-triage-agent
