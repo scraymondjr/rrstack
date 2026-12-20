@@ -7,6 +7,8 @@ tags:
   - orchestration
   - topology
 related:
+  - "[[patterns/multi-agent-systems/agent-swarm]]"
+  - "[[patterns/multi-agent-systems/agent-team]]"
   - "[[principles/planner-vs-builder-separation]]"
   - "[[principles/risk-first-discovery]]"
   - "[[principles/visual-first-communication]]"
@@ -32,6 +34,8 @@ The umbrella concept is multi-agent systems (MAS); how the agents are arranged a
 
 ## Going deeper
 
+- [[patterns/multi-agent-systems/agent-swarm]]: swarm use cases, failure modes, and mitigations.
+- [[patterns/multi-agent-systems/agent-team]]: team topologies, use cases, failure modes, and mitigations.
 - [[patterns/multi-agent-systems/swarm-for-research]]: why a swarm suits open-ended search.
 - [[patterns/multi-agent-systems/phased-best-of-n]]: team pipeline with a small swarm inside each phase.
 
@@ -48,3 +52,4 @@ The two explainer visuals for this page (branching swarm, phased best-of-3) are 
 ## Timeline
 
 - **2026-12-20:** Seeded from a chat comparing swarms and teams, with a branching-swarm research visual and a phased best-of-3 build visual.
+- **2026-12-20:** Linked the new `agent-swarm` and `agent-team` deep-dive pages; this page stays the side-by-side complement.

@@ -19,6 +19,8 @@ Catalog of pages in `brain/`. Query this file first.
 | --- | --- | --- |
 | [[patterns/agent-tool-feedback]] | active | mcp, tools, feedback |
 | [[patterns/deterministic-risk-floors]] | active | review, risk, auto-merge |
+| [[patterns/multi-agent-systems/agent-swarm]] | active | agents, swarm, orchestration |
+| [[patterns/multi-agent-systems/agent-team]] | active | agents, team, orchestration |
 | [[patterns/multi-agent-systems/phased-best-of-n]] | active | agents, building, evals |
 | [[patterns/multi-agent-systems/swarm-for-research]] | active | agents, research, swarm |
 | [[patterns/multi-agent-systems/swarm-vs-team-topologies]] | active | agents, orchestration, topology |
