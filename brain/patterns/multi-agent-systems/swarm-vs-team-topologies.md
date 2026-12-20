@@ -30,23 +30,10 @@ The umbrella concept is multi-agent systems (MAS); how the agents are arranged a
 | Failure mode | Duplicate, wasted work | Bottleneck at the lead or a hand-off |
 | Best for | Search, research, brute-force exploration | Building, shipping, multi-stage workflows |
 
-## Swarm for research
+## Going deeper
 
-Research is a search problem with an unknown solution path. A swarm suits it because:
-
-- Agents explore branches in parallel, so wall-clock time tracks tree depth, not node count.
-- Dead ends are pruned cheaply; promising branches spawn more agents, so the swarm widens while the problem is open.
-- Only the solution path survives. Everything else is discarded evidence, not output.
-
-Cost is the main risk: breadth multiplies spend, so cap the fan-out and prune early.
-
-## Phased best-of-N for building
-
-For constructing a solution, run phases in sequence (for example scope, design, build, verify). In each phase, run N agents (3 is a good default) on the same task, have a judge pick the best candidate, and feed only that candidate into the next phase.
-
-- Team-style pipeline between phases, small swarm inside each phase.
-- The judge needs a concrete rubric or check, per [[patterns/verification-ladder-and-banned-patterns]]; a vague "pick the best" collapses to taste.
-- Discarded candidates are the price of a higher floor on each phase's output. Choose N by how costly a bad phase is downstream.
+- [[patterns/multi-agent-systems/swarm-for-research]]: why a swarm suits open-ended search.
+- [[patterns/multi-agent-systems/phased-best-of-n]]: team pipeline with a small swarm inside each phase.
 
 ## Choosing
 
