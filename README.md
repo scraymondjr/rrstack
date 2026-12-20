@@ -28,6 +28,7 @@ core/                         generic, and the Claude Code plugin root
 personal/                     same shape, publishable personal material
   how-i-use-grok-bot.md       how I use Grok bots
 work/                         README only, on purpose
+brain/                        compiled principles, patterns, and source notes
 references/                   one short note per external source, never a full copy
 templates/                    scaffolding copied into a project repo
   skill/SKILL.md
@@ -64,6 +65,12 @@ Skills use the [Agent Skills](https://agentskills.io) layout: a directory named 
 [`core/skills/eval-skill/`](core/skills/eval-skill/SKILL.md) evaluates a skill or a change to a skill with blind runs, an A/A noise floor, swapped-order A/B comparisons, and a held-out test set. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
 
 [`core/skills/first-principles/`](core/skills/first-principles/SKILL.md) solves a stuck or hard-to-reverse problem from checked facts instead of copied answers or the question's default framing. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+
+## Brain
+
+[`brain/`](brain/README.md) holds compiled engineering and AI principles and patterns as plain Markdown. Pages use YAML frontmatter, `[[wikilinks]]`, current thinking above a `---` line, and an append-only timeline below it. Source notes live in `brain/sources/` so an import of that folder can resolve the graph on its own.
+
+This is not a plugin skill (`core/`), not copy-in tooling (`tooling/`), not repo scaffolding (`templates/`), and not the library-wide reference shelf (`references/`). `bin/sync` does not install it, and the Claude Code plugin does not load it. Start at [`brain/index.md`](brain/index.md).
 
 ## Drop-in templates
 
