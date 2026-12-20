@@ -22,8 +22,13 @@ Research is a search problem with an unknown solution path. A swarm suits it: ag
 
 See [[patterns/multi-agent-systems/swarm-vs-team-topologies]] for how this compares with a team.
 
+## Resources
+
+- [Interactive swarm tree](resources/swarm-tree.html): standalone page, no dependencies. Open it in a browser to watch a swarm grow branches over ten rounds, prune dead ends, and converge on the solution path. "New problem" generates a fresh tree.
+
 ---
 
 ## Timeline
 
 - **2026-12-20:** Seeded from a chat visualising a swarm growing branches until the solution path is found.
+- **2026-12-20:** Added the interactive swarm tree as `resources/swarm-tree.html`.
