@@ -19,6 +19,7 @@ Catalog of pages in `brain/`. Query this file first.
 | --- | --- | --- |
 | [[patterns/agent-tool-feedback]] | active | mcp, tools, feedback |
 | [[patterns/deterministic-risk-floors]] | active | review, risk, auto-merge |
+| [[patterns/swarm-vs-team-topologies]] | active | agents, orchestration, topology |
 | [[patterns/three-zone-autonomous-codebase]] | draft | architecture, autonomy, contracts |
 | [[patterns/verification-ladder-and-banned-patterns]] | active | verification, lint, testing |
 
