@@ -12,6 +12,7 @@ Catalog of pages in `brain/`. Query this file first.
 | [[principles/feature-value-hierarchy]] | active | prioritization, value, risk |
 | [[principles/planner-vs-builder-separation]] | active | agents, planning, execution |
 | [[principles/risk-first-discovery]] | active | discovery, risk, evals |
+| [[principles/swarm-shaped-problems]] | active | agents, swarms, multi-agent |
 | [[principles/visual-first-communication]] | active | communication, diagrams, presentation |
 
 ## Patterns
@@ -31,3 +32,4 @@ Catalog of pages in `brain/`. Query this file first.
 | --- | --- |
 | [[sources/harvey-command-center-analytics-agent]] | analytics, agents, measurement |
 | [[sources/tantaman-package-layer-graph]] | architecture, dependencies, layers |
+| [[sources/vtrivedy-swarms-vs-single-agents]] | agents, swarms, multi-agent |
