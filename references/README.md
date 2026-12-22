@@ -42,6 +42,7 @@ One line on what we do with this in rrstack.
 | File | Title | Tags |
 | --- | --- | --- |
 | [build-llm-wiki-first-principles.md](build-llm-wiki-first-principles.md) | Build an LLM Wiki From First Principles | llm-wiki, knowledge-base, context-engineering |
+| [gwevans6-ai-ui-corrections.md](gwevans6-ai-ui-corrections.md) | Repeated AI UI corrections from 4,000+ Claude Code sessions | ui-design, ux, ai-generated-ui, frontend |
 | [icm-architect.md](icm-architect.md) | ICM Architect (Interpretable Context Methodology) | context-engineering, folder-architecture, agent-workflows |
 | [mcp-server-cleanup-prompt.md](mcp-server-cleanup-prompt.md) | MCP Server Cleanup Prompt | mcp, tool-design, context-engineering |
 

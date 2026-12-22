@@ -5,7 +5,7 @@ description: Review a UI change the way an experienced UX researcher and designe
 
 # UX review
 
-Judge what the user will **see and do**, not the code. A change can be correct and still make the product worse; this review catches that.
+Judge what the user will **see and do**, not the code. A change can be correct and still make the product worse; this review catches that. While building the UI, apply the companion ruleset, [`ui-craft`](../ui-craft/SKILL.md).
 
 Usability is always relative to **specified users, goals, and context of use** (ISO 9241-11). A screen is not "good" in the abstract; it is good *for someone doing something*. So the review runs in order:
 
