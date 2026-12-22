@@ -6,6 +6,7 @@ Catalog of pages in `brain/`. Query this file first.
 
 | Page | Status | Tags |
 | --- | --- | --- |
+| [[principles/acyclic-layered-dependencies]] | active | architecture, dependencies, layers |
 | [[principles/dependencies-as-first-class-risks]] | active | dependencies, risk, delivery |
 | [[principles/empirical-behavioral-proxies]] | active | measurement, quality, evals |
 | [[principles/feature-value-hierarchy]] | active | prioritization, value, risk |
@@ -29,3 +30,4 @@ Catalog of pages in `brain/`. Query this file first.
 | Page | Tags |
 | --- | --- |
 | [[sources/harvey-command-center-analytics-agent]] | analytics, agents, measurement |
+| [[sources/tantaman-package-layer-graph]] | architecture, dependencies, layers |
