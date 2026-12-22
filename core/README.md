@@ -16,6 +16,7 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/go-faster/` | Make an app or website faster on every path users wait on, proven by benchmarks. Adapted from sorrycc/skills (MIT) |
 | `skills/eval-skill/` | Evaluate a skill or a change to a skill with blind runs, an A/A noise floor, swapped-order A/B, and a held-out set. Adapted from sorrycc/skills (MIT) |
 | `skills/first-principles/` | Solve a stuck or hard-to-reverse problem from checked facts instead of copied answers. Adapted from sorrycc/skills (MIT) |
+| `skills/layered-architecture/` | Put every package in a numbered layer. `scripts/layer-check.py` fails on upward dependencies, package cycles, and unassigned packages |
 | `commands/` | Claude Code slash commands. These are symlinks into the product-model skill templates |
 | `agents/` | Subagents for keeping a product model and for writing skills |
 | `mcp/` | Example MCP configs. Not installed by `bin/sync` and not loaded by the plugin |

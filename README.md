@@ -66,6 +66,8 @@ Skills use the [Agent Skills](https://agentskills.io) layout: a directory named 
 
 [`core/skills/first-principles/`](core/skills/first-principles/SKILL.md) solves a stuck or hard-to-reverse problem from checked facts instead of copied answers or the question's default framing. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
 
+[`core/skills/layered-architecture/`](core/skills/layered-architecture/SKILL.md) puts every package in a numbered layer and fails on upward dependencies, package cycles, and unassigned packages, checked against the real import graph.
+
 ## Brain
 
 [`brain/`](brain/README.md) holds compiled engineering and AI principles and patterns as plain Markdown. Pages use YAML frontmatter, `[[wikilinks]]`, current thinking above a `---` line, and an append-only timeline below it. Source notes live in `brain/sources/` so an import of that folder can resolve the graph on its own.
