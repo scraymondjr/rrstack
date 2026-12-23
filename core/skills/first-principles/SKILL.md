@@ -10,7 +10,7 @@ description: >
 
 Solve the problem from checked facts instead of copied answers or the question's default framing.
 
-If it is a routine problem where the standard answer works, say so, give the standard answer, and stop. Dig only when the problem is stuck, the decision is costly or hard to reverse, or "everyone does it this way" without a clear reason.
+If it is a routine problem where the standard answer works, say so, give the standard answer, and stop. Dig only when the problem is stuck, the decision is costly or hard to reverse, or "everyone does it this way" without a clear reason. To size the effort by risk first, use [decision-tree](../decision-tree/SKILL.md).
 
 ## Workflow
 
