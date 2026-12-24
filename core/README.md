@@ -11,6 +11,7 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/rrstack/` | How to choose a layer and what is safe to commit |
 | `skills/diagram-design/` | Editorial HTML/SVG diagrams, copied from Cathryn Lavery's diagram-design under the MIT license |
 | `skills/visual-first/` | Present information visually first: a diagram, chart, table, or image carries the point, and words stay in a supporting role |
+| `skills/agent-history/` | Ingest Claude Code and Codex session logs into SQLite, redact secrets, and query repeats, cost, and runaway spend |
 | `skills/mcp-server-design/` | Build or audit an MCP server's tool surface. The design checklist lives in the skill's `references/` |
 | `skills/prune-tests/` | Cut a test suite to the smallest set that still kills every mutant it kills today. Adapted from sorrycc/skills (MIT) |
 | `skills/prune-complexity/` | Cut accidental complexity with strict types, exhaustive unions, and behavior-preserving refactors. Adapted from sorrycc/skills (MIT) |

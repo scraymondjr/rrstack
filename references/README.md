@@ -50,6 +50,7 @@ One line on what we do with this in rrstack.
 
 | File | Title | Tags |
 | --- | --- | --- |
+| [atel.md](atel.md) | Atel | agent-history, telemetry, claude-code |
 | [build-llm-wiki-first-principles.md](build-llm-wiki-first-principles.md) | Build an LLM Wiki From First Principles | llm-wiki, knowledge-base, context-engineering |
 | [diagram-design.md](diagram-design.md) | Diagram Design | diagrams, svg, editorial-design |
 | [icm-architect.md](icm-architect.md) | ICM Architect (Interpretable Context Methodology) | context-engineering, folder-architecture, agent-workflows |
