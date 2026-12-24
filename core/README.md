@@ -4,12 +4,17 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 
 | Path | What it is |
 | --- | --- |
+| `skills/artifact-source-map/` | Field-to-span provenance for an extraction. Missing fields stay empty |
+| `skills/be-unreasonable/` | Proof, variations, and ambition to append to an agent brief |
+| `skills/idea-teardown/` | How a link works, who it is for, and what ideas it suggests |
 | `skills/product-model/` | Product-model skill, imported intact (templates, examples, `scripts/status.py`) |
 | `skills/product-discovery/` | Companion to product-model. Checks that the app is the right thing to build, and that the build still matches. Templates for `product/discovery/` live in the skill folder |
 | `skills/multi-agent-build/` | Coordinator, orchestrator, and worker handoffs. The coordinator owns the discovery notes. Queue, proof, and `AGENTS.md` templates live in the skill folder |
 | `skills/visual-explainer/` | HTML diagrams and visual explanations, copied from Nico Bailon's visual-explainer (MIT) |
 | `skills/prompt-breakdown/` | For larger coding prompts: state the intent before coding, then report outcome, decisions, and talking points |
 | `skills/rrstack/` | How to choose a layer and what is safe to commit |
+| `skills/solution-shootout/` | A few distinct options, two working prototypes, side by side |
+| `skills/stack-picker/` | Compare backend stacks from official docs and record the decision |
 | `skills/diagram-design/` | Editorial HTML/SVG diagrams, copied from Cathryn Lavery's diagram-design under the MIT license |
 | `skills/visual-first/` | Present information visually first: a diagram, chart, table, or image carries the point, and words stay in a supporting role |
 | `skills/agent-history/` | Ingest Claude Code and Codex session logs into SQLite, redact secrets, and query repeats, cost, and runaway spend |

@@ -1,0 +1,19 @@
+{
+  "model": { "name": "Field extractor", "subtitle": "Typed output" },
+  "docs": [
+    {
+      "source": { "name": "Repository" },
+      "title": ".github/workflows/test.yml",
+      "text": "name: test\non:\n  pull_request:\n    branches: [main]\njobs:\n  unit:\n    runs-on: ubuntu-latest\n    timeout-minutes: 15\n    steps:\n      - uses: actions/checkout@v4\n      - run: npm test\n",
+      "fields": [
+        { "id": "name", "label": "workflow_name", "type": "string", "value": "test", "quote": "name: test", "locator": { "line": 1 } },
+        { "id": "trigger", "label": "trigger", "type": "enum", "value": "pull_request", "quote": "pull_request:", "locator": { "line": 3 } },
+        { "id": "branch", "label": "target_branch", "type": "string", "value": "main", "quote": "branches: [main]", "locator": { "line": 4 } },
+        { "id": "runner", "label": "runner", "type": "string", "value": "ubuntu-latest", "quote": "runs-on: ubuntu-latest", "locator": { "line": 7 } },
+        { "id": "timeout", "label": "timeout_minutes", "type": "number", "value": 15, "quote": "timeout-minutes: 15", "locator": { "line": 8 } },
+        { "id": "command", "label": "test_command", "type": "string", "value": "npm test", "quote": "run: npm test", "locator": { "line": 11 } },
+        { "id": "deploy", "label": "deploy_job", "type": "string" }
+      ]
+    }
+  ]
+}

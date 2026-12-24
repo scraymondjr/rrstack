@@ -80,6 +80,14 @@ Before coding a prompt that adds a feature or has several requirements, load the
 
 [`core/skills/first-principles/`](core/skills/first-principles/SKILL.md) solves a stuck or hard-to-reverse problem from checked facts instead of copied answers or the question's default framing. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills/tree/46dcafce7ec7a8a0ba3524a4647b370661a09465) ([MIT](https://github.com/sorrycc/skills/blob/46dcafce7ec7a8a0ba3524a4647b370661a09465/LICENSE), Copyright (c) 2026 sorrycc).
 
+More skills in `core/skills/`:
+
+- [artifact-source-map](core/skills/artifact-source-map/SKILL.md). Where each extracted field came from.
+- [be-unreasonable](core/skills/be-unreasonable/SKILL.md). Proof, variations, and ambition for a brief.
+- [idea-teardown](core/skills/idea-teardown/SKILL.md). How a link works, and the ideas it suggests.
+- [solution-shootout](core/skills/solution-shootout/SKILL.md). A few distinct options, side by side.
+- [stack-picker](core/skills/stack-picker/SKILL.md). A sourced stack decision, with a free-to-paid path and an exit plan.
+
 ## Brain
 
 [`brain/`](brain/README.md) holds compiled engineering and AI principles and patterns as plain Markdown. Pages use YAML frontmatter, `[[wikilinks]]`, current thinking above a `---` line, and an append-only timeline below it. Source notes live in `brain/sources/` so an import of that folder can resolve the graph on its own.
@@ -251,6 +259,7 @@ Prices are USD per million tokens for current Claude models, in `core/skills/age
 python bin/validate
 python bin/validate --self-test
 python -m unittest discover -s core/skills/agent-history/tests
+python -m unittest discover -s core/skills/artifact-source-map/tests
 python bin/check-privacy
 python bin/check-privacy --staged
 python bin/check-privacy --diff origin/main
