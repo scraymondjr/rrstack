@@ -405,7 +405,7 @@ Never file a suspected security problem as an issue. Point the user to the priva
 
 ## Source and credit
 
-Diagram Design by Cathryn Lavery. Copied from [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) at commit `bba73a8115d619bf7b48256b1bf81d5351f26463`. Licensed under the MIT License. The copyright line is `Copyright (c) 2025 Cathryn Lavery`, and the permission notice is in `LICENSE` in this folder.
+Diagram Design by Cathryn Lavery. Copied from [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design/tree/bba73a8115d619bf7b48256b1bf81d5351f26463) at commit `bba73a8115d619bf7b48256b1bf81d5351f26463`. Licensed under the [MIT License at that commit](https://github.com/cathrynlavery/diagram-design/blob/bba73a8115d619bf7b48256b1bf81d5351f26463/LICENSE). The copyright line is `Copyright (c) 2025 Cathryn Lavery`, and the permission notice is in `LICENSE` in this folder.
 
 Copied with these modifications:
 

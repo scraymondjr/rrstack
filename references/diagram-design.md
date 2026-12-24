@@ -1,6 +1,8 @@
 ---
 title: Diagram Design
 url: https://github.com/cathrynlavery/diagram-design
+commit: bba73a8115d619bf7b48256b1bf81d5351f26463
+license: https://github.com/cathrynlavery/diagram-design/blob/bba73a8115d619bf7b48256b1bf81d5351f26463/LICENSE
 author: Cathryn Lavery
 saved: 2026-12-07
 tags: diagrams, svg, editorial-design

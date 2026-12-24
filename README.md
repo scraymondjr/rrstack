@@ -50,7 +50,7 @@ Skills use the [Agent Skills](https://agentskills.io) layout: a directory named 
 
 [`core/skills/multi-agent-build/`](core/skills/multi-agent-build/SKILL.md) is the multi-agent build workflow: a coordinator owns that product model and the discovery notes, and writes specs, an orchestrator queues and reviews tasks, and workers build one task each. The queue path, which session fills each role, and who merges stay in the project repo's `AGENTS.md`.
 
-[`core/skills/diagram-design/`](core/skills/diagram-design/SKILL.md) draws editorial HTML and SVG diagrams. It is Cathryn Lavery's [diagram-design](https://github.com/cathrynlavery/diagram-design) skill, copied under the MIT license.
+[`core/skills/diagram-design/`](core/skills/diagram-design/SKILL.md) draws editorial HTML and SVG diagrams. It is Cathryn Lavery's [diagram-design](https://github.com/cathrynlavery/diagram-design/tree/bba73a8115d619bf7b48256b1bf81d5351f26463) skill, copied under the [MIT license](https://github.com/cathrynlavery/diagram-design/blob/bba73a8115d619bf7b48256b1bf81d5351f26463/LICENSE).
 
 [`core/skills/visual-first/`](core/skills/visual-first/SKILL.md) tells an agent to present information visually first: pick the densest medium (a diagram, chart, table, or image) and keep words in a supporting role, including in a terminal or CLI.
 
