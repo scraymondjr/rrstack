@@ -76,7 +76,6 @@ More skills in `core/skills/`:
 
 - [artifact-source-map](core/skills/artifact-source-map/SKILL.md). Where each extracted field came from.
 - [be-unreasonable](core/skills/be-unreasonable/SKILL.md). Proof, variations, and ambition for a brief.
-- [brief](core/skills/brief/SKILL.md). A short catch-up on the work in progress.
 - [idea-teardown](core/skills/idea-teardown/SKILL.md). How a link works, and the ideas it suggests.
 - [solution-shootout](core/skills/solution-shootout/SKILL.md). A few distinct options, side by side.
 - [stack-picker](core/skills/stack-picker/SKILL.md). A sourced stack decision, with a free-to-paid path and an exit plan.
@@ -252,6 +251,7 @@ Prices are USD per million tokens for current Claude models, in `core/skills/age
 python bin/validate
 python bin/validate --self-test
 python -m unittest discover -s core/skills/agent-history/tests
+python -m unittest discover -s core/skills/artifact-source-map/tests
 python bin/check-privacy
 python bin/check-privacy --staged
 python bin/check-privacy --diff origin/main

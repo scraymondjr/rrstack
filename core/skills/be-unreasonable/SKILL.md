@@ -1,10 +1,10 @@
 ---
 name: be-unreasonable
 description: >-
-  Use when briefing a coding or research agent, including a subagent, on a
-  build, bug fix, design choice, or ideation task, or when the user says
-  "be unreasonable", "go bananas", or asks for proof something works. Raises
-  the bar on proof, variations, and ambition.
+  Use when the user says "be unreasonable" or "go bananas", asks for
+  irrefutable proof that something works, or asks for an all-out effort on a
+  build, bug, design, or idea. Raises the bar on proof, variations, and
+  ambition. Do not load it for routine agent briefs.
 ---
 # Be unreasonable
 
@@ -14,7 +14,7 @@ Agents have unlimited patience and nothing else planned for the day. Ask for wha
 Add to the brief:
 > Spare no token. Test this end to end. Then again. Give me irrefutable proof it works: build a test matrix (e.g. 8x8 of inputs x environments), run the whole matrix, and put evidence in each cell: screenshots, logs, a demo video or recording. I want to go to sleep knowing this works.
 
-Done means: matrix filled, evidence attached, failures listed honestly. When the repo keeps a [product model](../product-model/SKILL.md), this is the bar for `verified`: the spec's tests or evals passed, or a person signed off in the use case file. A clean compile is not proof.
+Done means: matrix filled, evidence attached, failures listed honestly. A clean compile is not proof. This is a higher bar than `verified` in the [product-model](../product-model/SKILL.md) skill, which needs only passing tests or evals, or a person's sign-off.
 
 ## 2. Many variations (any design or UX choice)
 Instead of iterating "hmm, maybe larger?", ask:

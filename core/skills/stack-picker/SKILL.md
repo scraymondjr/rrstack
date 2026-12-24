@@ -47,16 +47,7 @@ Pick the stack an app is built on. This skill holds the *questions, opinions and
 - But read the free-tier traps: **project pausing after inactivity**, **scale-to-zero wake latency**, hard caps that fail requests instead of throttling, missing backups/point-in-time restore, no custom domains, limited log retention, fewer projects.
 - Prefer a provider whose **paid tier on the same platform** is a clean step (same project, no migration) at a price you'd accept, so success does not force a move.
 - **Upgrade triggers** (write them down at pick time): real users depend on it (backups/uptime matter), you hit a cap or pause hurts, you need a paid-only feature (PITR, SSO, branching, more projects), or support response matters. Upgrade on the same provider by default.
-- **Migrate instead** when: the provider is EOL, acquired with a bad roadmap, pricing jumps beyond your ceiling, a deciding feature never ships, or lock-in is about to deepen.
-
-## Migration checklist (when moving providers)
-1. Inventory what is vendor-specific: data, auth users and password hashes, OAuth clients/tokens, storage objects, realtime channels, functions/cron, RLS/permission rules, env vars and secrets, webhooks, DNS/custom domains.
-2. Pick the target with this same workflow; spike the riskiest piece (usually auth and authorization rules).
-3. Data: schema + data export/import; verify row counts and checksums; plan for IDs and timestamps.
-4. Auth: can users be migrated with their hashes and social links, or must they re-login? Re-issue MCP/OAuth client registrations; plan token invalidation.
-5. Authorization: port rules and re-run the security test suite (e.g. secrecy tests) against the new stack before cutover.
-6. Cutover plan: freeze or dual-write window, DNS/TTL, rollback path, communication to users.
-7. After: monitor errors, then decommission the old project and rotate all secrets.
+- **Migrate instead** when: the provider is EOL, acquired with a bad roadmap, pricing jumps beyond your ceiling, a deciding feature never ships, or lock-in is about to deepen. Plan the move with [references/migration.md](references/migration.md).
 
 ## Candidate catalog (names only; verify everything)
 - Postgres platforms: Supabase, Neon, Nhost, Xata, AWS RDS/Aurora, Google Cloud SQL

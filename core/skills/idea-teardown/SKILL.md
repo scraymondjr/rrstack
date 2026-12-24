@@ -21,7 +21,7 @@ Input: a link (X post, repo, product page, launch, article) plus any angle the u
 2. **How it works:** architecture and mechanism, with a diagram.
 3. **Problems and why now.**
 4. **Target customers:** who uses it vs. who pays, by segment.
-5. **Ideas, assuming it's desirable:** 6-10 built-on, adjacent, or contrarian ideas. For each, give a one-line pitch, the customer, pricing, a rough path to the user's revenue target, the moat or risk, and a fit score (1-5) against goals the user has stated or saved. Favor last-mile products over cloning the platform the link already is.
+5. **Ideas, assuming it's desirable:** 6-10 built-on, adjacent, or contrarian ideas. For each, give a one-line pitch, the customer, pricing, the moat or risk, and, when the user has stated or saved goals, a fit score (1-5) and a rough path to any revenue target. Favor last-mile products over cloning the platform the link already is.
 6. **Top 1-2 picks**, explicit passes, and the cheapest validation step for each pick.
 7. **Overlaps** with the user's existing ideas or briefs.
 8. **Open questions and unknowns.**

@@ -6,7 +6,6 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | --- | --- |
 | `skills/artifact-source-map/` | Field-to-span provenance for an extraction. Missing fields stay empty |
 | `skills/be-unreasonable/` | Proof, variations, and ambition to append to an agent brief |
-| `skills/brief/` | Short catch-up: decisions, results, what is waiting, and next steps |
 | `skills/idea-teardown/` | How a link works, who it is for, and what ideas it suggests |
 | `skills/product-model/` | Product-model skill, imported intact (templates, examples, `scripts/status.py`) |
 | `skills/product-discovery/` | Companion to product-model. Checks that the app is the right thing to build, and that the build still matches. Templates for `product/discovery/` live in the skill folder |
