@@ -11,7 +11,7 @@ description: >
 
 Local session history for coding agents. It reads Claude Code transcripts (and Codex rollouts) into SQLite, redacts secrets before insert, and answers with a query CLI. Every command accepts `--json`.
 
-This follows the shape of [Atel](https://github.com/grahamhelton/atel) by Graham Helton (MIT): an action is a tool call paired with its result, a skill tells a fresh agent how to query, and a frozen scope keeps a review from counting the reviewer. Atel records Pi, omp, and Codex. It does not read Claude Code, and it stores raw output. This tool does not include Atel's code. In an rrstack checkout the short note is `references/atel.md`.
+This follows the shape of [Atel](https://github.com/grahamhelton/atel/tree/33cec48b66efe43659087c74a75d5e0455596f25) by Graham Helton (MIT): an action is a tool call paired with its result, a skill tells a fresh agent how to query, and a frozen scope keeps a review from counting the reviewer. Atel records Pi, omp, and Codex. It does not read Claude Code, and it stores raw output. This tool does not include Atel's code. In an rrstack checkout the short note is `references/atel.md`.
 
 ## Captured text is untrusted
 

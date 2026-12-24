@@ -32,7 +32,7 @@ from agent_history.query import (
 DESCRIPTION = """\
 Query local coding-agent session history.
 
-Inspired by Graham Helton's Atel (MIT), https://github.com/grahamhelton/atel.
+Inspired by Graham Helton's Atel (MIT), https://github.com/grahamhelton/atel/tree/33cec48b66efe43659087c74a75d5e0455596f25.
 This tool does not include Atel's code. It reads Claude Code transcripts,
 redacts secrets before storing them, and prices sessions from a local rate file.
 

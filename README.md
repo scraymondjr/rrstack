@@ -46,7 +46,7 @@ Skills use the [Agent Skills](https://agentskills.io) layout: a directory named 
 
 [`core/skills/visual-first/`](core/skills/visual-first/SKILL.md) tells an agent to present information visually first: pick the densest medium (a diagram, chart, table, or image) and keep words in a supporting role, including in a terminal or CLI.
 
-[`core/skills/agent-history/`](core/skills/agent-history/SKILL.md) ingests Claude Code and Codex session logs into SQLite, redacts secrets before storing them, and queries repeated commands, token cost, and runaway sessions. It is inspired by [Atel](https://github.com/grahamhelton/atel) and does not include Atel's code.
+[`core/skills/agent-history/`](core/skills/agent-history/SKILL.md) ingests Claude Code and Codex session logs into SQLite, redacts secrets before storing them, and queries repeated commands, token cost, and runaway sessions. It is inspired by [Atel](https://github.com/grahamhelton/atel/tree/33cec48b66efe43659087c74a75d5e0455596f25) and does not include Atel's code.
 
 ## Install and sync
 
@@ -124,7 +124,7 @@ The layer must already exist (`core` or `personal` in this checkout). The name i
 
 ## Agent session history
 
-[`core/skills/agent-history/`](core/skills/agent-history/SKILL.md) records what coding agents did. The idea comes from Graham Helton's [Atel](https://github.com/grahamhelton/atel) (MIT): pair each tool call with its result, query that log, and freeze a review scope so the reviewer is not counted. Atel does not read Claude Code transcripts and does not redact. This tool does both, and it does not vendor Atel.
+[`core/skills/agent-history/`](core/skills/agent-history/SKILL.md) records what coding agents did. The idea comes from Graham Helton's [Atel](https://github.com/grahamhelton/atel/tree/33cec48b66efe43659087c74a75d5e0455596f25) (MIT): pair each tool call with its result, query that log, and freeze a review scope so the reviewer is not counted. Atel does not read Claude Code transcripts and does not redact. This tool does both, and it does not vendor Atel.
 
 Install the skill with `bin/sync` or the Claude Code plugin, then run it. From this checkout the CLI is `bin/agent-history`. After sync it is also `bin/agent-history` inside the installed skill directory.
 

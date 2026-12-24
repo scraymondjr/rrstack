@@ -1,6 +1,8 @@
 ---
 title: Atel
 url: https://github.com/grahamhelton/atel
+commit: 33cec48b66efe43659087c74a75d5e0455596f25
+license: https://github.com/grahamhelton/atel/blob/33cec48b66efe43659087c74a75d5e0455596f25/LICENSE
 author: Graham Helton
 saved: 2026-12-14
 tags: agent-history, telemetry, claude-code
@@ -9,7 +11,7 @@ related_skills: agent-history
 
 # Atel
 
-Graham Helton, MIT. Project-local agent telemetry in SQLite. Saved 2026-12-14.
+Graham Helton, MIT. Project-local agent telemetry in SQLite. Saved 2026-12-14. The commit was added later: it is the latest one from before this note was saved.
 
 ## Summary
 
