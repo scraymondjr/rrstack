@@ -11,7 +11,8 @@ milestones:
       UC-08, UC-01, UC-02, and UC-07 are verified against their evals,
       including every never-do-Z case, and handoff F-01 (Overnight mail
       is already handled) can be walked through end to end. UC-08
-      remaining green is a release blocker.
+      remaining green is a release blocker. The latest flow-walk audit
+      has no open drift.
   - id: M2
     name: Drafts, memory, and digest
     use_cases:
@@ -22,7 +23,7 @@ milestones:
     exit_test: >
       UC-03, UC-04, UC-05, and UC-06 are verified against their evals,
       UC-08 is still green, and handoffs F-02 and F-03 can be walked
-      through end to end.
+      through end to end. The latest flow-walk audit has no open drift.
 backlog:
   use_cases: []
   ideas:

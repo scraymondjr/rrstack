@@ -6,7 +6,8 @@ milestones:
     exit_test: >
       Every use case listed in this milestone is verified against its
       evals, including the never-do-Z cases, and handoff F-01 can be
-      walked through end to end.
+      walked through end to end. The latest flow-walk audit has no
+      open drift.
 backlog:
   use_cases: []
   ideas:
@@ -17,8 +18,9 @@ backlog:
 
 A milestone is a named bundle of use cases plus an exit test. Copy
 `functional/use-cases/_template.yaml` to a `UC-NN-short-slug.yaml` file,
-fill it in, and list the ID here. New ideas go under `backlog`, not into
-the current milestone.
+fill it in, and list the ID here. When `product/discovery/` exists, that
+exit test also requires that the latest flow-walk audit has no open
+drift. New ideas go under `backlog`, not into the current milestone.
 
 Put only outcomes the agent can perform safely — and reversibly, if
 possible — into M1. Approval-gated outcomes (sending, paying, sharing)

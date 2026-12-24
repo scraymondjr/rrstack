@@ -99,6 +99,7 @@ milestones:
       - UC-02
     exit_test: >
       UC-01 and UC-02 are verified, and flow F-01 passes end to end.
+      The latest flow-walk audit has no open drift.
 backlog:
   use_cases: []
   ideas:
@@ -106,7 +107,7 @@ backlog:
 ---
 ```
 
-The current milestone is the first whose listed use cases are not all `verified` (empty milestones count as not ready). New ideas go under `backlog`, not into the current milestone. Quote backlog idea strings if they contain a colon, so the script parses them as text.
+The current milestone is the first whose listed use cases are not all `verified` (empty milestones count as not ready). When `product/discovery/` exists, the exit test also requires that the latest flow-walk audit (`product/discovery/audits/`) has no open drift. The companion skill is [product-discovery](../../product-discovery/SKILL.md). New ideas go under `backlog`, not into the current milestone. Quote backlog idea strings if they contain a colon, so the script parses them as text.
 
 ## Status script
 

@@ -11,3 +11,5 @@ These JSON files show the shape of an MCP client config. They are examples only.
 Package names for MCP servers change. Treat the `command` and `args` as a pattern and check the server's current install instructions before you copy a block into a real config.
 
 Copy the `mcpServers` entry you want into the client config on your machine, or into a private repo's `work/mcp/` or `personal/mcp/`. Resolve secrets there, outside this public repository.
+
+Use the [mcp-server-design](../skills/mcp-server-design/SKILL.md) skill to build or audit an MCP server.

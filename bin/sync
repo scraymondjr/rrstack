@@ -87,12 +87,17 @@ def same_link(dest: Path, source: Path) -> bool:
     return raw.resolve() == source.resolve()
 
 
-def backup_path(dest: Path) -> Path:
-    candidate = dest.with_name(dest.name + ".rrstack-backup")
+BACKUP_DIR = ".rrstack-backup"
+
+
+def backup_path(home: Path, rel: Path) -> Path:
+    # Outside the client dirs, so a backed-up skill is not loaded as a duplicate.
+    base = home / BACKUP_DIR / rel
+    candidate = base
     n = 0
     while candidate.exists() or candidate.is_symlink():
         n += 1
-        candidate = dest.with_name(f"{dest.name}.rrstack-backup.{n}")
+        candidate = base.with_name(f"{base.name}.{n}")
     return candidate
 
 
@@ -216,7 +221,7 @@ def apply_plan(home: Path, plan: dict[Path, Path], dry_run: bool) -> int:
             continue
 
         if dest.exists():
-            backup = backup_path(dest)
+            backup = backup_path(home, rel)
             print(
                 f"warning: {dest} is not a symlink; moving it to {backup}",
                 file=sys.stderr,
@@ -224,6 +229,7 @@ def apply_plan(home: Path, plan: dict[Path, Path], dry_run: bool) -> int:
             print(f"backup {dest} -> {backup}")
             print(f"link {dest} -> {source}")
             if not dry_run:
+                backup.parent.mkdir(parents=True, exist_ok=True)
                 dest.rename(backup)
                 os.symlink(source, dest)
             backed_up += 1

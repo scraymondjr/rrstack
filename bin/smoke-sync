@@ -67,7 +67,7 @@ echo "also keep" > "$home/.claude/skills/personal-defaults"
 HOME="$home" "$PY" bin/sync --dry-run >/tmp/rrstack-dry-backup.txt 2>&1
 test -f "$home/.claude/skills/personal-defaults"
 grep -q "also keep" "$home/.claude/skills/personal-defaults"
-test ! -e "$home/.claude/skills/personal-defaults.rrstack-backup"
+test ! -e "$home/.rrstack-backup/.claude/skills/personal-defaults"
 
 # A real run backs the file up and warns, instead of clobbering it.
 rm "$home/.claude/skills/rrstack"
@@ -75,10 +75,13 @@ echo "keep me" > "$home/.claude/skills/rrstack"
 backup_out=$(HOME="$home" "$PY" bin/sync 2>&1)
 printf '%s\n' "$backup_out" | grep -q 'warning: .* is not a symlink' || fail "missing backup warning"
 test -L "$home/.claude/skills/rrstack"
-test -f "$home/.claude/skills/rrstack.rrstack-backup"
-grep -q "keep me" "$home/.claude/skills/rrstack.rrstack-backup"
+test -f "$home/.rrstack-backup/.claude/skills/rrstack"
+grep -q "keep me" "$home/.rrstack-backup/.claude/skills/rrstack"
 test -L "$home/.claude/skills/personal-defaults"
-test -f "$home/.claude/skills/personal-defaults.rrstack-backup"
+test -f "$home/.rrstack-backup/.claude/skills/personal-defaults"
+if find "$home/.claude" "$home/.agents" "$home/.cursor" -name '*.rrstack-backup*' | grep .; then
+  fail "backup left inside a client directory"
+fi
 
 # Dry-run uninstall removes nothing.
 before=$(find "$home" -type l | wc -l | tr -d ' ')
@@ -90,7 +93,7 @@ HOME="$home" "$PY" bin/sync --uninstall >/tmp/rrstack-uninstall.txt
 test ! -L "$home/.claude/skills/product-model"
 test ! -L "$home/.claude/commands/next-uc.md"
 test ! -L "$home/.agents/skills/rrstack"
-test -f "$home/.claude/skills/rrstack.rrstack-backup"
+test -f "$home/.rrstack-backup/.claude/skills/rrstack"
 test -f "$home/.claude/commands/local.md"
 grep -q hello "$home/.claude/commands/local.md"
 test -L "$home/.claude/skills/not-ours"

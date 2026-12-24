@@ -8,4 +8,5 @@ This repository is public. Never add secrets, tokens, private notes, or employer
 - `work/` is a placeholder. Employer skills belong in a private repo under the employer's org, layered in with `bin/sync --from`.
 - Scaffold a skill with `bin/new-skill <layer> <name>`. Do not scaffold into `work`.
 - Leave `core/skills/product-model/` intact unless you are updating that skill on purpose.
-- Before you finish, run `python bin/validate`. If a product-model example changes, run `scripts/status.py --check` on it.
+- When you copy, adapt, or summarize another repo, record the full commit SHA and link its license at that commit. See "Cite another repo at a commit" in `AGENTS.md`.
+- Before you finish, run `python bin/validate` and `python bin/check-privacy`. If a product-model example changes, run `scripts/status.py --check` on it.

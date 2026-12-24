@@ -14,6 +14,19 @@ The same product model applies when the product is an agent, or when a classic a
 | Specs     | Given / When / Then acceptance tests       | Evals: given this situation, produce this result and never do Z |
 | Flows     | End-to-end user journeys                   | Human/agent (and agent/agent) handoffs                          |
 
+## Stochastic to deterministic
+
+The goal of building an agentic system is to start from a design that requires, or leans heavily on, stochastic tools (LLMs) and iterate toward deterministic ones:
+
+**LLM → decision model or classifier → code**
+
+- Start with the LLM wherever the right behavior is not yet known. It is the fastest way to get a working outcome and to learn what the step really does.
+- As a step's behavior becomes clear and repeatable, replace it with a narrower decision model or classifier, then with plain code once the rule can be written down.
+- Use evals and run history to find candidates: steps whose outputs are stable, enumerable, or always resolved the same way.
+- Each move toward determinism must keep the step's evals passing. The LLM stays only where judgment is still needed.
+
+Record in `workflow.md` which tier each step uses today, and add a backlog item when a step is ready to move down a tier.
+
 ## Bootstrapping
 
 Copy `templates/agentic/` to the repo's `product/`. Fill **policy first**. If you cannot say what the agent may do alone, you cannot write honest evals.
