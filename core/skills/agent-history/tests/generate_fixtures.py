@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "fixtures"
 
-BASIC_SESSION = "11111111-1111-4111-8111-111111111111"
+BASIC_SESSION = "dddddddd-dddd-4ddd-8ddd-ddddddddddd6"
 PROMPT_UUID = "11111111-2222-4333-8444-555555555555"
 REVIEW_STATUS = [
     "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
@@ -158,7 +158,7 @@ def _basic() -> None:
         ),
         _claude(
             "assistant",
-            "11111111-2222-4333-8444-555555555507",
+            "11111111-2222-4333-8444-5555555555a7",
             "2026-12-01T15:00:06.000Z",
             message={
                 "id": "msg_3",

@@ -60,7 +60,7 @@ class RedactTest(unittest.TestCase):
             slack_webhook(): REDACTED,
             private_key(): REDACTED,
             "curl " + jwt(): "curl " + REDACTED,
-            "https://user:supersecret@example.com/resource": "https://user:" + REDACTED + "@example.com/resource",
+            "https://user:supersecret@example.com/resource": "https://user:" + REDACTED + "@example.com/resource",  # privacy-allow: fake credentials for the redaction test
         }
         for raw, expected in samples.items():
             cleaned = redact("prefix " + raw + " suffix")
@@ -68,11 +68,11 @@ class RedactTest(unittest.TestCase):
             self.assertIn(REDACTED, cleaned)
             self.assertIn(expected, cleaned)
             self.assertEqual(redact(cleaned), cleaned)
-        kept = "git status\nSee the README and session 11111111-1111-4111-8111-111111111111"
+        kept = "git status\nSee the README and session 11111111-1111-4111-8111-111111111111"  # privacy-allow: synthetic session id
         self.assertEqual(redact(kept), kept)
 
     def test_ingest_stores_redacted_text_only(self):
-        secret = github_pat()
+        secret = github_pat()  # privacy-allow: generated fake token
         other = anthropic_key()
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -149,7 +149,7 @@ class RedactTest(unittest.TestCase):
             root = Path(tmp)
             claude = root / "claude" / "projects" / "-tmp-widget-shop"
             claude.mkdir(parents=True)
-            secret = openai_key()
+            secret = openai_key()  # privacy-allow: generated fake token
             records = [
                 {
                     "type": "assistant",
