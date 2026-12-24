@@ -44,6 +44,7 @@ One line on what we do with this in rrstack.
 | [build-llm-wiki-first-principles.md](build-llm-wiki-first-principles.md) | Build an LLM Wiki From First Principles | llm-wiki, knowledge-base, context-engineering |
 | [icm-architect.md](icm-architect.md) | ICM Architect (Interpretable Context Methodology) | context-engineering, folder-architecture, agent-workflows |
 | [mcp-server-cleanup-prompt.md](mcp-server-cleanup-prompt.md) | MCP Server Cleanup Prompt | mcp, tool-design, context-engineering |
+| [nurijanian-prompt-stack.md](nurijanian-prompt-stack.md) | A three-prompt stack for deeper work | prompting, prompt-engineering, reasoning, critique |
 
 ## Skill-local copies
 
