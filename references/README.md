@@ -21,6 +21,15 @@ related_skills:
 ---
 ```
 
+When the source is a repository, add two more fields:
+
+```yaml
+commit: <full SHA of the commit you read>
+license: https://github.com/<owner>/<repo>/blob/<sha>/LICENSE
+```
+
+Use `license: none` when the repo has no license file at that commit. `bin/validate` requires both fields when `url` is a GitHub repo. The steps are in [AGENTS.md](../AGENTS.md#cite-another-repo-at-a-commit).
+
 `title` and `url` are required. `bin/validate` checks both. `author` may be omitted when it is unknown. `saved` is the date we wrote the note, not the source's publish date. `tags` are kebab-case labels. `related_skills` lists skill folder names when a skill depends on this note, and stays empty until one does.
 
 ## Body
@@ -42,6 +51,9 @@ One line on what we do with this in rrstack.
 | File | Title | Tags |
 | --- | --- | --- |
 | [build-llm-wiki-first-principles.md](build-llm-wiki-first-principles.md) | Build an LLM Wiki From First Principles | llm-wiki, knowledge-base, context-engineering |
+| [diagram-design.md](diagram-design.md) | Diagram Design | diagrams, svg, editorial-design |
+| [icm-architect.md](icm-architect.md) | ICM Architect (Interpretable Context Methodology) | context-engineering, folder-architecture, agent-workflows |
+| [mcp-server-cleanup-prompt.md](mcp-server-cleanup-prompt.md) | MCP Server Cleanup Prompt | mcp, tool-design, context-engineering |
 | [visual-explainer.md](visual-explainer.md) | visual-explainer | diagrams, html, agent-skill |
 
 ## Skill-local copies

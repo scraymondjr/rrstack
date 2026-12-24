@@ -101,6 +101,7 @@
       <div class="cases">
         <div class="case" data-st="ok"><span class="chip ok">Handled</span><h3>User updates profile</h3>
           <svg class="ve-mini" viewBox="0 0 240 128" role="img" aria-label="The API deletes the key in Redis. The next read goes to Postgres and gets fresh data.">
+            <!-- privacy-allow: SVG path coordinates -->
             <path class="ve-e is-st" d="M58 56C94 56 94 28 130 28"/><path class="ve-e" d="M58 68C94 68 94 100 130 100"/>
             <g class="ve-n"><rect class="sh" x="2" y="44" width="56" height="36" rx="5"/><text x="30" y="62">API</text></g>
             <g class="ve-n is-st"><rect class="sh" x="130" y="4" width="106" height="48" rx="5"/><text x="183" y="21">Redis</text><text class="sub" x="183" y="40">key deleted</text></g>
@@ -108,6 +109,7 @@
           </svg></div>
         <div class="case" data-st="ok"><span class="chip ok">Handled</span><h3>Key reaches its TTL</h3>
           <svg class="ve-mini" viewBox="0 0 240 128" role="img" aria-label="The key expires. The next read misses, reads Postgres, and refills the key.">
+            <!-- privacy-allow: SVG path coordinates -->
             <path class="ve-e" d="M58 56C94 56 94 28 130 28"/><path class="ve-e is-st" d="M58 68C94 68 94 100 130 100"/>
             <g class="ve-n"><rect class="sh" x="2" y="44" width="56" height="36" rx="5"/><text x="30" y="62">API</text></g>
             <g class="ve-n"><rect class="sh" x="130" y="4" width="106" height="48" rx="5"/><text x="183" y="21">Redis</text><text class="sub" x="183" y="40">expired</text></g>
@@ -115,6 +117,7 @@
           </svg></div>
         <div class="case" data-st="warn"><span class="chip warn">Accepted</span><h3>Write races a read</h3>
           <svg class="ve-mini" viewBox="0 0 240 128" role="img" aria-label="A read caches an old row just before a write lands. Redis serves the old row for up to 60 seconds.">
+            <!-- privacy-allow: SVG path coordinates -->
             <path class="ve-e" d="M58 56C94 56 94 28 130 28"/><path class="ve-e" d="M58 68C94 68 94 100 130 100"/>
             <g class="ve-n"><rect class="sh" x="2" y="44" width="56" height="36" rx="5"/><text x="30" y="62">API</text></g>
             <g class="ve-n is-st"><rect class="sh" x="130" y="4" width="106" height="48" rx="5"/><text x="183" y="21">Redis</text><text class="sub" x="183" y="40">old ≤ 60 s</text></g>
@@ -122,6 +125,7 @@
           </svg></div>
         <div class="case" data-st="risk" data-ref="pg"><span class="chip risk">Open risk</span><h3>Redis is down</h3>
           <svg class="ve-mini" viewBox="0 0 240 128" role="img" aria-label="Redis is down. Every read goes to Postgres at about 16 times the normal load.">
+            <!-- privacy-allow: SVG path coordinates -->
             <path class="ve-e is-off" d="M58 56C94 56 94 28 130 28"/><path class="ve-e is-st" d="M58 68C94 68 94 100 130 100"/>
             <g class="ve-n"><rect class="sh" x="2" y="44" width="56" height="36" rx="5"/><text x="30" y="62">API</text></g>
             <g class="ve-n is-st"><rect class="sh is-off" x="130" y="4" width="106" height="48" rx="5"/><text x="183" y="21">Redis</text><text class="sub" x="183" y="40">down</text></g>

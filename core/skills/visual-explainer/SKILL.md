@@ -99,3 +99,4 @@ Copied with these modifications:
 
 - Added this section.
 - Added `LICENSE` (the upstream MIT license text, copyright line unchanged) to this folder.
+- Added `privacy-allow` comments in `kit/vendor/pele.mjs` and `templates/page.html`, where minified code and SVG coordinates trip this repo's privacy check.
