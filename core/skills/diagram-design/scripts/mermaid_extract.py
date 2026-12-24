@@ -480,7 +480,7 @@ def _kind_and_direction(
             return "erDiagram", "TD", position
         if re.match(r"^quadrantChart\b", text, re.I):
             return "quadrant", "TD", position
-        token = text.split(maxsplit=1)[0]
+        token = text.split(maxsplit=1)[0]  # privacy-allow: parser token, not a credential
         if token.casefold() in UNSUPPORTED_KINDS:
             _fail(
                 f"unsupported diagram kind: `{token}` (supported: {SUPPORTED_KINDS})"
@@ -895,7 +895,7 @@ def _edge_operators(text: str) -> list[_Operator]:
         # segments that no longer reconstruct it.
         if any(match.start() < end and start < match.end() for start, end in occupied):
             continue
-        token = match.group()
+        token = match.group()  # privacy-allow: parser token, not a credential
         end = match.end()
         label = ""
         # Mermaid allows whitespace between the link and its pipe label:

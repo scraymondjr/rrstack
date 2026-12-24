@@ -9,6 +9,14 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/multi-agent-build/` | Coordinator, orchestrator, and worker handoffs. The coordinator owns the discovery notes. Queue, proof, and `AGENTS.md` templates live in the skill folder |
 | `skills/rrstack/` | How to choose a layer and what is safe to commit |
 | `skills/diagram-design/` | Editorial HTML/SVG diagrams, copied from Cathryn Lavery's diagram-design under the MIT license |
+| `skills/visual-first/` | Present information visually first: a diagram, chart, table, or image carries the point, and words stay in a supporting role |
+| `skills/mcp-server-design/` | Build or audit an MCP server's tool surface. The design checklist lives in the skill's `references/` |
+| `skills/prune-tests/` | Cut a test suite to the smallest set that still kills every mutant it kills today. Adapted from sorrycc/skills (MIT) |
+| `skills/prune-complexity/` | Cut accidental complexity with strict types, exhaustive unions, and behavior-preserving refactors. Adapted from sorrycc/skills (MIT) |
+| `skills/prune-dead/` | Delete code and other files that have no live path from a real entry point. Adapted from sorrycc/skills (MIT) |
+| `skills/go-faster/` | Make an app or website faster on every path users wait on, proven by benchmarks. Adapted from sorrycc/skills (MIT) |
+| `skills/eval-skill/` | Evaluate a skill or a change to a skill with blind runs, an A/A noise floor, swapped-order A/B, and a held-out set. Adapted from sorrycc/skills (MIT) |
+| `skills/first-principles/` | Solve a stuck or hard-to-reverse problem from checked facts instead of copied answers. Adapted from sorrycc/skills (MIT) |
 | `commands/` | Claude Code slash commands. These are symlinks into the product-model skill templates |
 | `agents/` | Subagents for keeping a product model and for writing skills |
 | `mcp/` | Example MCP configs. Not installed by `bin/sync` and not loaded by the plugin |

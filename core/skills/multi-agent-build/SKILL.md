@@ -149,7 +149,7 @@ The orchestrator reviews the pull request against the task's acceptance bullets 
 4. On a branch that was `released`, do the recorded next step. Keep the same branch.
 5. Implement the task's acceptance criteria and nothing else.
 6. Fill in the proof block. Run `/update-model`.
-7. Open a pull request. Put the proof and the model summary on it. Set the queue entry to `review` with the proof link and the pull request URL. Push. Stop.
+7. Open a pull request. Write the description with the [pr-description](../pr-description/SKILL.md) skill, and summarize the proof and the model there. Set the queue entry to `review` with the proof link and the pull request URL. Push. Stop.
 8. If the session must stop early, follow [Usage limit](#usage-limit). Leave the task `released`, not `doing`.
 
 ## Rules

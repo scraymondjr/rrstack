@@ -209,7 +209,7 @@ def extract_first_svg(html: str) -> str:
     start = None
     depth = 0
     for tag in SVG_TAG_RE.finditer(mask_opaque_html(html, styles=True)):
-        token = tag.group(0)
+        token = tag.group(0)  # privacy-allow: parser token, not a credential
         if token.startswith("</"):
             if start is None:
                 continue
@@ -581,7 +581,7 @@ def root_bound_compound(selector: str, root_id: str) -> bool:
         elif depth == 0 and (char.isspace() or char in ">+~"):
             break
         elif depth == 0 and char == "#":
-            token = css_id_token(selector, pos + 1)
+            token = css_id_token(selector, pos + 1)  # privacy-allow: parser token, not a credential
             if token:
                 value, pos = token
                 if value == root_id:
@@ -659,7 +659,7 @@ def retarget_root_selector(selector: str, original_id: str, root_id: str) -> str
             quote = char
             out.append(char)
         elif char == "#":
-            token = css_id_token(selector, pos + 1)
+            token = css_id_token(selector, pos + 1)  # privacy-allow: parser token, not a credential
             if token:
                 value, end = token
                 out.append(f"#{root_id}" if value == original_id else selector[pos:end])
@@ -863,7 +863,7 @@ def _animation_component(value: str, names: dict[str, str], shorthand: bool) -> 
     variable = False
     keywords = {"linear", "ease", "ease-in", "ease-out", "ease-in-out", "step-start", "step-end", "infinite", "normal", "reverse", "alternate", "alternate-reverse", "none", "forwards", "backwards", "both", "running", "paused"}
     for match in tokens.finditer(value):
-        token = match.group(0)
+        token = match.group(0)  # privacy-allow: parser token, not a credential
         if token == "(":
             depth += 1
         elif token == ")":
@@ -1078,7 +1078,7 @@ def diagram_css_from_html(html: str, root_id: str, original_root_id: str = "", s
 
 def leading_accessibility_end(svg: str, pos: int) -> int:
     """Keep leading title/desc and comments ahead of a newly inserted defs."""
-    token = re.compile(r"<!--.*?-->|<title\b[^>]*>|<desc\b[^>]*>", re.DOTALL | re.IGNORECASE)
+    token = re.compile(r"<!--.*?-->|<title\b[^>]*>|<desc\b[^>]*>", re.DOTALL | re.IGNORECASE)  # privacy-allow: parser token, not a credential
     while True:
         start = re.match(r"\s*", svg[pos:])
         assert start is not None
@@ -1220,7 +1220,7 @@ def namespace_defs_ids(svg: str, prefix: str) -> str:
                 closing = css.find("*/", pos + 2)
                 end = closing + 2 if closing >= 0 else len(css)
             else:
-                token = css_id_token(css, pos)
+                token = css_id_token(css, pos)  # privacy-allow: parser token, not a credential
                 if token is not None:
                     _, end = token
                     # Only literal ASCII url(...) is in the supported grammar.
@@ -1304,7 +1304,7 @@ def namespace_defs_ids(svg: str, prefix: str) -> str:
     comment_tokens = re.compile(START_TAG_RE.pattern + "|" + url_ref.pattern, re.DOTALL)
 
     def rewrite_comment_token(match: re.Match[str]) -> str:
-        token = match.group(0)
+        token = match.group(0)  # privacy-allow: parser token, not a credential
         tag = START_TAG_RE.fullmatch(token)
         return rewrite_tag(tag, commented=True) if tag is not None else rewrite_url(url_ref.fullmatch(token), commented=True)
 
@@ -1347,7 +1347,7 @@ def namespace_defs_ids(svg: str, prefix: str) -> str:
                 + url_ref.sub(rewrite_url, region[style.end(1):]))
 
     def rewrite(region: re.Match[str]) -> str:
-        token = region.group(0)
+        token = region.group(0)  # privacy-allow: parser token, not a credential
         if region.group("skip"):
             return token
         tag = START_TAG_RE.fullmatch(token)

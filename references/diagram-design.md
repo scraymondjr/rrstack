@@ -23,4 +23,4 @@ Cathryn Lavery. Saved 2026-12-07.
 
 ## How we use it
 
-The `diagram-design` skill in `core/skills/diagram-design/` is this source, copied in so an agent can draw an editorial HTML/SVG diagram from the installed skill.
+The `diagram-design` skill in `core/skills/diagram-design/` is this source, copied in so an agent can draw an editorial HTML/SVG diagram from the installed skill. We added a layered architecture type to it, with a worked example.

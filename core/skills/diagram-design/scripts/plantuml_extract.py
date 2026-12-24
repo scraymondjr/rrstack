@@ -956,7 +956,7 @@ def _parse_declaration_tail(
             else:
                 malformed()
             break
-        token = re.compile(r"[^\s{]+").match(text, position)
+        token = re.compile(r"[^\s{]+").match(text, position)  # privacy-allow: parser token, not a credential
         if token and COLOR_TOKEN_RE.match(token.group(0)):
             position = token.end()
             continue
@@ -1665,7 +1665,7 @@ def parse_block(block: SourceBlock) -> Diagram:
     if block.error:
         _fail(block.error)
     if block.start_kind != "uml":
-        token = block.start_kind
+        token = block.start_kind  # privacy-allow: parser token, not a credential
         if token in UNSUPPORTED_STARTS or token != "uml":
             _fail(_unsupported_kind_message(token if token != "uml" else block.start_kind))
     lines = [

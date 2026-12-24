@@ -1,6 +1,6 @@
 ---
 name: diagram-design
-description: Create branded architecture, architecture delta, IT current-state, flowchart, sequence, state machine, ER/data model, steps, timeline, git graph, swimlane, quadrant, radar/spider, polar chart (polar/radial lollipop), loop/flywheel, nested, tree, org chart, layer stack, exploded axonometric, axonometric plan, Venn, pyramid/funnel, treemap and marimekko, unit grid, heatmap, bar and dumbbell, waterfall, line (slopegraph, ridgeline, streamgraph, bump), Gantt and scatter charts (bubble, beeswarm, box plot), high-level, process, medallion, data flow, DP integration, DP security matrix, Sankey, fishbone, Wardley map, kanban, user journey, service blueprint, deployment, dependency graph (arc diagram), UML class, story map, database schema, SBGN, requirement traceability, event modeling, schedule network, packet structure, or procedure chart diagrams as HTML/SVG/PNG, with .drawio, Mermaid, .excalidraw, and PlantUML import, plus lifecycle phase maps, block decomposition trees, and onboarding guidance.
+description: Create branded architecture, architecture delta, IT current-state, flowchart, sequence, state machine, ER/data model, steps, timeline, git graph, swimlane, quadrant, radar/spider, polar chart (polar/radial lollipop), loop/flywheel, nested, tree, org chart, layer stack (layered architecture), exploded axonometric, axonometric plan, Venn, pyramid/funnel, treemap and marimekko, unit grid, heatmap, bar and dumbbell, waterfall, line (slopegraph, ridgeline, streamgraph, bump), Gantt and scatter charts (bubble, beeswarm, box plot), high-level, process, medallion, data flow, DP integration, DP security matrix, Sankey, fishbone, Wardley map, kanban, user journey, service blueprint, deployment, dependency graph (arc diagram), UML class, story map, database schema, SBGN, requirement traceability, event modeling, schedule network, packet structure, or procedure chart diagrams as HTML/SVG/PNG, with .drawio, Mermaid, .excalidraw, and PlantUML import, plus lifecycle phase maps, block decomposition trees, and onboarding.
 license: MIT
 metadata:
   version: "2.6"
@@ -103,6 +103,7 @@ The pattern owns semantic primitives and its tighter budget; the type owns layou
 | Parent → children relationships | **Tree** | [type-tree.md](references/type-tree.md) |
 | Human/agent/team ownership, reporting, routing, escalation | **Org chart** | [type-org-chart.md](references/type-org-chart.md) |
 | Stacked abstraction levels | **Layer stack** | [type-layers.md](references/type-layers.md) |
+| One app's packages placed in layers, with dependency direction and cross-cutting concerns | **Layered architecture** (Layer stack variant) | [type-layered-architecture.md](references/type-layered-architecture.md) |
 | Parts of one object pulled apart along one axis: a teardown, an unboxing, assembly order | **Exploded axonometric** | [type-exploded.md](references/type-exploded.md) |
 | One floor or site seen from above at an angle: rooms with furniture, buildings by phase | **Axonometric plan** | [type-axonometric-plan.md](references/type-axonometric-plan.md) |
 | Overlap between sets | **Venn** | [type-venn.md](references/type-venn.md) |
@@ -244,7 +245,7 @@ Structural geometry sits on a 4px grid: node origins, widths, heights, gaps, and
 
 | Limit | Rule |
 |---|---|
-| Max nodes | 9 |
+| Max nodes | 9 (layered architecture: 18) |
 | Max arrows / transitions | 12 |
 | Max coral elements | 2 |
 | Max annotation callouts | 2 |
@@ -412,5 +413,7 @@ Copied with these modifications:
 - Added `LICENSE`, the upstream MIT license text, unchanged.
 - Added `THIRD_PARTY_LICENSES.md`, the upstream third-party notice, unchanged. Paths in that file are written from the upstream repository root; the skill files they name are in this folder.
 - Added the license texts that notice points at for icon sets bundled here: `licenses/tabler-icons.MIT.txt` (Copyright (c) 2020-2026 Paweł Kuna), `licenses/log-z-logos.MIT.txt` (Copyright (c) 2021 log-Z), `licenses/devicon.MIT.txt` (Copyright (c) 2015 konpa), and `licenses/simple-icons.CC0.md` (CC0 1.0 Universal).
+- Added a layered architecture variant of Layer stack: `references/type-layered-architecture.md` and `assets/example-layered-architecture.html`, with its routing row, node limit, and description entry in this file, a pointer in `references/type-layers.md`, and its limits in `references/layout-budget.md`.
+- Added `privacy-allow` comments in some `assets/`, `references/primitive-icons.md`, and `scripts/` files, where SVG coordinates and parser variables trip this repo's privacy check.
 
 Instructions, `references/`, `assets/`, and `scripts/` are otherwise unchanged from that commit.

@@ -2,6 +2,8 @@
 
 **Best for:** OSI model, CSS cascade, context hierarchy, tech stack, abstraction layers, memory hierarchy.
 
+**Bands that hold real components**, with dependency direction or cross-cutting bars: use [Layered architecture](type-layered-architecture.md).
+
 ## Layout conventions
 - Horizontal bands stacked vertically. Each layer is a full-width rectangle (same x, same width). 4–6 layers total.
 - Layer height 56–72px, width typically 800–880px inside a 1000px viewBox.

@@ -28,11 +28,18 @@ core/                         generic, and the Claude Code plugin root
 personal/                     same shape, publishable personal material
   how-i-use-grok-bot.md       how I use Grok bots
 work/                         README only, on purpose
+brain/                        compiled principles, patterns, and source notes
 references/                   one short note per external source, never a full copy
+templates/                    scaffolding copied into a project repo
+  skill/SKILL.md
+tooling/                      copy-in linters, validators, and checks
+  react/no-use-effect/        hard ban on React useEffect
 bin/sync                      link layers into client directories
 bin/new-skill                 scaffold skills/<name>/SKILL.md
-bin/validate                  frontmatter, names, secrets, manifests
+bin/validate                  frontmatter, names, secrets, manifests, privacy
+bin/check-privacy             secrets, personal data, private paths, denylist
 bin/smoke-sync                exercise sync against a temporary HOME
+REVIEW.md                     pull request review rubric
 ```
 
 Skills use the [Agent Skills](https://agentskills.io) layout: a directory named after the skill, with `SKILL.md` whose YAML frontmatter sets `name` and `description`. `name` matches the directory name.
@@ -45,6 +52,40 @@ Skills use the [Agent Skills](https://agentskills.io) layout: a directory named 
 
 [`core/skills/diagram-design/`](core/skills/diagram-design/SKILL.md) draws editorial HTML and SVG diagrams. It is Cathryn Lavery's [diagram-design](https://github.com/cathrynlavery/diagram-design) skill, copied under the MIT license.
 
+[`core/skills/visual-first/`](core/skills/visual-first/SKILL.md) tells an agent to present information visually first: pick the densest medium (a diagram, chart, table, or image) and keep words in a supporting role, including in a terminal or CLI.
+
+[`core/skills/mcp-server-design/`](core/skills/mcp-server-design/SKILL.md) is the procedure for building or auditing an MCP server's tools: measure the live tool list, check that a model picks the right tool, and apply the design checklist before changing the server.
+
+[`core/skills/prune-tests/`](core/skills/prune-tests/SKILL.md) cuts a test suite to the smallest set that still kills every mutant it kills today. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+
+[`core/skills/prune-complexity/`](core/skills/prune-complexity/SKILL.md) cuts accidental complexity with strict types, exhaustive unions, and behavior-preserving refactors. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+
+[`core/skills/prune-dead/`](core/skills/prune-dead/SKILL.md) deletes code and other files that have no live path from a real entry point. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+
+[`core/skills/go-faster/`](core/skills/go-faster/SKILL.md) makes an app or website faster on every path users wait on, proven by benchmarks. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+
+[`core/skills/eval-skill/`](core/skills/eval-skill/SKILL.md) evaluates a skill or a change to a skill with blind runs, an A/A noise floor, swapped-order A/B comparisons, and a held-out test set. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+
+[`core/skills/first-principles/`](core/skills/first-principles/SKILL.md) solves a stuck or hard-to-reverse problem from checked facts instead of copied answers or the question's default framing. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+
+## Brain
+
+[`brain/`](brain/README.md) holds compiled engineering and AI principles and patterns as plain Markdown. Pages use YAML frontmatter, `[[wikilinks]]`, current thinking above a `---` line, and an append-only timeline below it. Source notes live in `brain/sources/` so an import of that folder can resolve the graph on its own.
+
+This is not a plugin skill (`core/`), not copy-in tooling (`tooling/`), not repo scaffolding (`templates/`), and not the library-wide reference shelf (`references/`). `bin/sync` does not install it, and the Claude Code plugin does not load it. Start at [`brain/index.md`](brain/index.md).
+
+## Drop-in templates
+
+`templates/` holds scaffolding you copy into a project. `bin/sync` does not install it, and the Claude Code plugin does not load it.
+
+[`templates/skill/SKILL.md`](templates/skill/SKILL.md) is the blank skill that `bin/new-skill` copies.
+
+## Tooling
+
+[`tooling/`](tooling/README.md) holds copy-in linters, validators, and checks for a target repo. It is not a plugin skill and not rrstack scaffolding.
+
+[`tooling/react/no-use-effect/`](tooling/react/no-use-effect/README.md) is a hard linter that fails CI when a React project imports, reads, destructures, or calls `useEffect`. Copy it into a repo that has opted in. Do not install it as a global plugin hook: that would block edits in legacy or third-party React repos that never chose the ban.
+
 ## Install and sync
 
 Clone the repo, then link the default layers (`core` and `personal`) into your home directory:
@@ -55,7 +96,7 @@ cd rrstack
 bin/sync
 ```
 
-`bin/sync` is idempotent. Running it again leaves correct symlinks alone. It will not overwrite a real file or directory: it renames that path to `name.rrstack-backup` (or `name.rrstack-backup.N`), prints a warning, and then creates the symlink.
+`bin/sync` is idempotent. Running it again leaves correct symlinks alone. It will not overwrite a real file or directory: it moves that path to `~/.rrstack-backup/<same relative path>` (adding `.N` if a backup already exists there), prints a warning, and then creates the symlink.
 
 ```bash
 bin/sync --dry-run                 # print actions only
@@ -136,16 +177,44 @@ The layer must already exist (`core` or `personal` in this checkout). The name i
 - marketplace and plugin manifests agree on the `rrstack` plugin
 - MCP example JSON parses, and sensitive fields are references rather than literal secrets
 - tracked text does not contain obvious tokens (GitHub, AWS, Slack, OpenAI, Anthropic, private keys) or a credential assignment whose value is not a reference or a placeholder
+- `bin/check-privacy` finds no secrets, personal data, private machine paths, or denylist hits
 
 ```bash
 python bin/validate
 python bin/validate --self-test
+python bin/check-privacy
+python bin/check-privacy --staged
+python bin/check-privacy --diff origin/main
+python bin/check-privacy --self-test
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/inbox-triage-agent
 bin/smoke-sync
 ```
 
-GitHub Actions runs those checks on push and pull request. `scripts/status.py` is Python 3.10+ and uses the standard library only. `--check` exits non-zero when a product model has warnings. Both checked-in examples are clean.
+`bin/check-privacy` is the privacy gate. The default scan walks tracked files and untracked files that git is not ignoring. `--staged` is the pre-commit check. `--diff origin/main` scans added and modified lines against `main`. Optional private terms load from gitignored `.privacy-denylist.local` (one term per line) and from `RRSTACK_PRIVACY_DENYLIST`. A denylist hit prints the file, line, and entry index, never the term. Allow one line with `privacy-allow: <reason>` on that line or the line above. `.privacy-allowlist` holds the few public exceptions already in this tree.
+
+Optional pre-commit hook:
+
+```bash
+printf '%s\n' '#!/bin/sh' 'exec python bin/check-privacy --staged' > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+```
+
+GitHub Actions runs those checks on push and pull request. CI passes `secrets.RRSTACK_PRIVACY_DENYLIST` into the privacy gate; an unset secret is fine. `scripts/status.py` is Python 3.10+ and uses the standard library only. `--check` exits non-zero when a product model has warnings. Both checked-in examples are clean.
+
+## Pull request review
+
+[REVIEW.md](REVIEW.md) is the rubric. When `scraymondjr` or `scjr-grok-bot[bot]` comments `@claude` on a pull request, `.github/workflows/claude-review.yml` runs Claude Code against that rubric. Other commenters do not start the job. Claude posts one comment that ends in a `review-verdict` block. It does not push or merge. Fork pull requests are not reviewed.
+
+The Grok coordinator (the `scjr-grok-bot` GitHub App) writes the `@claude` brief when a pull request opens or updates, reads the verdict, and merges from outside this repository. It auto-merges only when the verdict is `approve`, the risk is not `high`, CI is green, the author is `scraymondjr` or `scjr-grok-bot[bot]`, and the pull request has no `no-automerge` label. High risk goes to the owner. Anything else goes back to the author agent. The app merges. A `GITHUB_TOKEN` merge would not start downstream workflows.
+
+One-time setup:
+
+1. Run `claude setup-token` and add the token as the Actions secret `CLAUDE_CODE_OAUTH_TOKEN`.
+2. Allow the `scjr-grok-bot` app to merge on this repository (Contents and Pull requests write).
+3. Create a `no-automerge` label. Add it to a pull request to opt out of auto-merge.
+4. Optional: add private denylist terms as the Actions secret `RRSTACK_PRIVACY_DENYLIST` (newline- or comma-separated). Do not commit those terms.
+
+Until the secret exists, a trusted `@claude` comment fails the review job. The `ci` workflow does not need the secret.
 
 ## License
 
