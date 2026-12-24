@@ -21,6 +21,15 @@ related_skills:
 ---
 ```
 
+When the source is a repository, add two more fields:
+
+```yaml
+commit: <full SHA of the commit you read>
+license: https://github.com/<owner>/<repo>/blob/<sha>/LICENSE
+```
+
+Use `license: none` when the repo has no license file at that commit. `bin/validate` requires both fields when `url` is a GitHub repo. The steps are in [AGENTS.md](../AGENTS.md#cite-another-repo-at-a-commit).
+
 `title` and `url` are required. `bin/validate` checks both. `author` may be omitted when it is unknown. `saved` is the date we wrote the note, not the source's publish date. `tags` are kebab-case labels. `related_skills` lists skill folder names when a skill depends on this note, and stays empty until one does.
 
 ## Body

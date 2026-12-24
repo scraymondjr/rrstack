@@ -56,17 +56,17 @@ Skills use the [Agent Skills](https://agentskills.io) layout: a directory named 
 
 [`core/skills/mcp-server-design/`](core/skills/mcp-server-design/SKILL.md) is the procedure for building or auditing an MCP server's tools: measure the live tool list, check that a model picks the right tool, and apply the design checklist before changing the server.
 
-[`core/skills/prune-tests/`](core/skills/prune-tests/SKILL.md) cuts a test suite to the smallest set that still kills every mutant it kills today. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+[`core/skills/prune-tests/`](core/skills/prune-tests/SKILL.md) cuts a test suite to the smallest set that still kills every mutant it kills today. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills/tree/46dcafce7ec7a8a0ba3524a4647b370661a09465) ([MIT](https://github.com/sorrycc/skills/blob/46dcafce7ec7a8a0ba3524a4647b370661a09465/LICENSE), Copyright (c) 2026 sorrycc).
 
-[`core/skills/prune-complexity/`](core/skills/prune-complexity/SKILL.md) cuts accidental complexity with strict types, exhaustive unions, and behavior-preserving refactors. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+[`core/skills/prune-complexity/`](core/skills/prune-complexity/SKILL.md) cuts accidental complexity with strict types, exhaustive unions, and behavior-preserving refactors. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills/tree/46dcafce7ec7a8a0ba3524a4647b370661a09465) ([MIT](https://github.com/sorrycc/skills/blob/46dcafce7ec7a8a0ba3524a4647b370661a09465/LICENSE), Copyright (c) 2026 sorrycc).
 
-[`core/skills/prune-dead/`](core/skills/prune-dead/SKILL.md) deletes code and other files that have no live path from a real entry point. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+[`core/skills/prune-dead/`](core/skills/prune-dead/SKILL.md) deletes code and other files that have no live path from a real entry point. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills/tree/46dcafce7ec7a8a0ba3524a4647b370661a09465) ([MIT](https://github.com/sorrycc/skills/blob/46dcafce7ec7a8a0ba3524a4647b370661a09465/LICENSE), Copyright (c) 2026 sorrycc).
 
-[`core/skills/go-faster/`](core/skills/go-faster/SKILL.md) makes an app or website faster on every path users wait on, proven by benchmarks. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+[`core/skills/go-faster/`](core/skills/go-faster/SKILL.md) makes an app or website faster on every path users wait on, proven by benchmarks. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills/tree/46dcafce7ec7a8a0ba3524a4647b370661a09465) ([MIT](https://github.com/sorrycc/skills/blob/46dcafce7ec7a8a0ba3524a4647b370661a09465/LICENSE), Copyright (c) 2026 sorrycc).
 
-[`core/skills/eval-skill/`](core/skills/eval-skill/SKILL.md) evaluates a skill or a change to a skill with blind runs, an A/A noise floor, swapped-order A/B comparisons, and a held-out test set. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+[`core/skills/eval-skill/`](core/skills/eval-skill/SKILL.md) evaluates a skill or a change to a skill with blind runs, an A/A noise floor, swapped-order A/B comparisons, and a held-out test set. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills/tree/46dcafce7ec7a8a0ba3524a4647b370661a09465) ([MIT](https://github.com/sorrycc/skills/blob/46dcafce7ec7a8a0ba3524a4647b370661a09465/LICENSE), Copyright (c) 2026 sorrycc).
 
-[`core/skills/first-principles/`](core/skills/first-principles/SKILL.md) solves a stuck or hard-to-reverse problem from checked facts instead of copied answers or the question's default framing. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) (MIT, Copyright (c) 2026 sorrycc).
+[`core/skills/first-principles/`](core/skills/first-principles/SKILL.md) solves a stuck or hard-to-reverse problem from checked facts instead of copied answers or the question's default framing. Adapted from [sorrycc/skills](https://github.com/sorrycc/skills/tree/46dcafce7ec7a8a0ba3524a4647b370661a09465) ([MIT](https://github.com/sorrycc/skills/blob/46dcafce7ec7a8a0ba3524a4647b370661a09465/LICENSE), Copyright (c) 2026 sorrycc).
 
 ## Brain
 
@@ -174,6 +174,7 @@ The layer must already exist (`core` or `personal` in this checkout). The name i
 - every `<layer>/skills/<name>/SKILL.md` has frontmatter with `name` and `description`
 - `name` matches the folder name
 - every `references/<slug>.md` has frontmatter with `title` and `url`
+- a source note about a GitHub repo pins `commit` and `license`, and every "adapted from" or "copied from" GitHub link points at a full commit SHA
 - marketplace and plugin manifests agree on the `rrstack` plugin
 - MCP example JSON parses, and sensitive fields are references rather than literal secrets
 - tracked text does not contain obvious tokens (GitHub, AWS, Slack, OpenAI, Anthropic, private keys) or a credential assignment whose value is not a reference or a placeholder
