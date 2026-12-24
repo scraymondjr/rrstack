@@ -93,7 +93,7 @@ Exact, calm, visual, and specific to the subject: someone who understands the sy
 
 ## Source and credit
 
-Nico Bailon. Source repository: https://github.com/nicobailon/visual-explainer. Copied from commit `916b21212eac7ed002d00ef5dd12695099775521`. License: MIT. The copyright line and permission notice are in `LICENSE` in this folder (Copyright (c) 2025 Nico Bailon). The kit vendors Pele and one Lucide icon; those notices stay in `kit/vendor/PELE-LICENSE`.
+Nico Bailon. Copied from [nicobailon/visual-explainer](https://github.com/nicobailon/visual-explainer/tree/916b21212eac7ed002d00ef5dd12695099775521) at commit `916b21212eac7ed002d00ef5dd12695099775521`. License: [MIT at that commit](https://github.com/nicobailon/visual-explainer/blob/916b21212eac7ed002d00ef5dd12695099775521/LICENSE). The copyright line and permission notice are in `LICENSE` in this folder (Copyright (c) 2025 Nico Bailon). The kit vendors Pele and one Lucide icon; those notices stay in `kit/vendor/PELE-LICENSE`.
 
 Copied with these modifications:
 

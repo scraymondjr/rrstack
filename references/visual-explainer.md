@@ -1,6 +1,8 @@
 ---
 title: visual-explainer
 url: https://github.com/nicobailon/visual-explainer
+commit: 916b21212eac7ed002d00ef5dd12695099775521
+license: https://github.com/nicobailon/visual-explainer/blob/916b21212eac7ed002d00ef5dd12695099775521/LICENSE
 author: Nico Bailon
 saved: 2026-12-07
 tags: diagrams, html, agent-skill
