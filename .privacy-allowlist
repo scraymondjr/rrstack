@@ -1,0 +1,4 @@
+# Public exceptions for bin/check-privacy. Keep this list short.
+# home-user is a directory name under /home or /Users.
+# The personal note documents the shared bot machine path.
+home-user: box

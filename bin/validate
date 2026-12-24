@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check rrstack skills, plugin manifests, and obvious secrets.
+"""Check rrstack skills, plugin manifests, secrets, and privacy leaks.
 
     python bin/validate
     python bin/validate --self-test
@@ -7,7 +7,9 @@
 A skill under <layer>/skills/<name>/SKILL.md must start with YAML
 frontmatter that sets `name` and `description`, and `name` must equal
 the folder name. Each source note in references/ must set `title` and
-`url`. The secret scan is a regex pass for well-known token
+`url`, and a note about a GitHub repo must pin `commit` and `license`.
+"Adapted from" and "copied from" GitHub links must point at a full
+commit SHA. The secret scan is a regex pass for well-known token
 shapes and for credential assignments whose value is not a reference
 (`op://`, `$VAR`, `${VAR}`) or an obvious placeholder.
 """
@@ -17,28 +19,13 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 LAYER_NAME = re.compile(r"^[a-z][a-z0-9-]*$")
-SKIP_DIRS = {".git", "__pycache__", ".venv", "venv", "node_modules"}
-TEXT_SUFFIXES = {
-    ".md",
-    ".markdown",
-    ".txt",
-    ".json",
-    ".yml",
-    ".yaml",
-    ".py",
-    ".sh",
-    ".toml",
-    ".cfg",
-    ".ini",
-    ".example",
-    ".mdc",
-}
 
 # High-confidence token shapes. Patterns are written so the source of this
 # file does not itself match them.
@@ -60,8 +47,10 @@ TOKEN_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 ASSIGN_RE = re.compile(
-    r"(?i)\b(?:api[_-]?key|api[_-]?secret|secret[_-]?key|access[_-]?token|auth[_-]?token|password|passwd)\b"
-    r"\s*[:=]\s*['\"]?([^\s'\",}{]{8,})"
+    # The key may end a longer name (DB_PASSWORD, OPENAI_API_KEY) and may be
+    # quoted, as in JSON ("apiKey": "...").
+    r"(?i)(?<![A-Za-z0-9])(?:api[_-]?key|api[_-]?secret|secret[_-]?key|access[_-]?token|auth[_-]?token|password|passwd)\b"
+    r"['\"]?\s*[:=]\s*['\"]?([^\s'\",}{]{8,})"
 )
 SENSITIVE_JSON_KEY = re.compile(r"(?i)(token|secret|password|passwd|api[_-]?key|credential)")
 PLACEHOLDER_RE = re.compile(
@@ -171,6 +160,58 @@ def check_skills() -> list[str]:
 
 
 REFERENCE_SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+# A repo we cite can change its code or its license, so citations name a commit.
+# Git object ids are 40 hex characters (SHA-1) or 64 (SHA-256).
+FULL_SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+GITHUB_REPO = re.compile(
+    r"https?://(?:www\.)?github\.com/([\w.-]+/[\w.-]*[\w-])(?:/(?:tree|blob|raw|commit)/([^/\s)>\"'`#?]+))?"
+)
+ATTRIBUTION = re.compile(r"(?i)\b(?:adapted|copied|derived|imported|ported|vendored) from\b")
+
+
+def source_pin_errors(meta: dict[str, str]) -> list[str]:
+    """Check that a source note about a GitHub repo pins its commit and license."""
+    repo = GITHUB_REPO.match(meta.get("url", "").strip())
+    if repo is None:
+        return []
+    errors: list[str] = []
+    commit = meta.get("commit", "").strip()
+    if not FULL_SHA.fullmatch(commit):
+        errors.append("frontmatter commit must be the full SHA of the source commit")
+    license_url = meta.get("license", "").strip()
+    pinned = GITHUB_REPO.match(license_url)
+    if license_url != "none" and (
+        pinned is None or pinned.group(1).lower() != repo.group(1).lower() or pinned.group(2) != commit
+    ):
+        errors.append("frontmatter license must link the license file at that commit, or be none")
+    return errors
+
+
+def unpinned_attributions(text: str) -> list[tuple[int, str]]:
+    """Return (line_number, repo) for attribution links that name no full SHA."""
+    return [
+        (number, match.group(1))
+        for number, line in enumerate(text.splitlines(), start=1)
+        if ATTRIBUTION.search(line)
+        for match in GITHUB_REPO.finditer(line)
+        if not FULL_SHA.fullmatch(match.group(2) or "")
+    ]
+
+
+def check_citations() -> list[str]:
+    errors: list[str] = []
+    for path in iter_text_files():
+        if path.suffix != ".md":
+            continue
+        rel = path.relative_to(REPO_ROOT)
+        text = path.read_text(encoding="utf-8")
+        if path.name != "README.md" and rel.parts[:-1] in {("references",), ("brain", "sources")}:
+            errors.extend(f"{rel}: {error}" for error in source_pin_errors(parse_frontmatter(text) or {}))
+        for number, repo in unpinned_attributions(text):
+            errors.append(f"{rel}:{number}: link {repo} at a full commit SHA (/tree/<sha>)")
+    return errors
 
 
 def check_references() -> list[str]:
@@ -288,10 +329,6 @@ def check_mcp_examples() -> list[str]:
 
 
 def looks_text(path: Path) -> bool:
-    suffix = path.suffix.lower()
-    # Extensionless files are the scripts in bin/. Scan them too.
-    if suffix and suffix not in TEXT_SUFFIXES and path.name not in {"LICENSE", ".gitignore", "Dockerfile"}:
-        return False
     try:
         chunk = path.read_bytes()[:8192]
     except OSError:
@@ -300,11 +337,17 @@ def looks_text(path: Path) -> bool:
 
 
 def iter_text_files() -> list[Path]:
+    """Tracked files plus untracked files git does not ignore, of any suffix."""
+    listing = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+    ).stdout.decode("utf-8")
     files: list[Path] = []
-    for path in REPO_ROOT.rglob("*"):
+    for name in sorted(set(filter(None, listing.split("\0")))):
+        path = REPO_ROOT / name
         if not path.is_file() or path.is_symlink():
-            continue
-        if any(part in SKIP_DIRS for part in path.relative_to(REPO_ROOT).parts):
             continue
         if path.stat().st_size > 2_000_000:
             continue
@@ -359,9 +402,42 @@ def self_test() -> int:
     literal_key = "api_" + "key = " + ("n" * 12)
     if not scan_text(literal_key + "\n"):
         failures.append("did not flag a literal api_key assignment")
+    for line in (
+        "DB_PASS" + "WORD=" + ("h" * 12),
+        "OPENAI_API" + "_KEY=" + ("n" * 14),
+        "GITHUB_ACCESS" + "_TOKEN=" + ("t" * 12),
+        '"api' + 'Key": "' + ("k" * 12) + '"',
+    ):
+        if not scan_text(line + "\n"):
+            failures.append(f"did not flag a literal assignment: {line.split('=')[0].split(':')[0]}")
+    if scan_text('"api' + 'Key": "${EXAMPLE_API_KEY}"\n'):
+        failures.append("flagged a quoted JSON environment reference")
     meta = parse_frontmatter("---\nname: demo\ndescription: >\n  Use when needed.\n---\n\n# Demo\n")
     if not meta or meta.get("name") != "demo" or "Use when needed." not in meta.get("description", ""):
         failures.append(f"frontmatter parser failed: {meta!r}")
+    repo, sha = "https://github.com/octo/demo", "a" * 40
+    pinned = {"url": repo, "commit": sha, "license": f"{repo}/blob/{sha}/LICENSE"}
+    for meta, count in (
+        (pinned, 0),
+        ({**pinned, "license": "none"}, 0),
+        ({"url": "https://example.com/post"}, 0),
+        ({"url": repo}, 2),
+        ({**pinned, "commit": sha[:7]}, 2),
+        ({**pinned, "license": f"{repo}/blob/main/LICENSE"}, 1),
+        ({**pinned, "license": f"https://github.com/octo/other/blob/{sha}/LICENSE"}, 1),
+    ):
+        if len(source_pin_errors(meta)) != count:
+            failures.append(f"source pin check expected {count} error(s): {meta!r}")
+    for line, count in (
+        (f"Adapted from [demo]({repo}/tree/{sha}).", 0),
+        (f"Adapted from [demo]({repo}/tree/{'b' * 64}).", 0),
+        (f"Uses [demo]({repo}).", 0),
+        (f"Adapted from [demo]({repo}).", 1),
+        (f"Copied from {repo}/blob/main/a.md", 1),
+        (f"Adapted from [demo]({repo}/tree/{sha[:7]}).", 1),
+    ):
+        if len(unpinned_attributions(line)) != count:
+            failures.append(f"attribution check expected {count} hit(s): {line!r}")
     if failures:
         for failure in failures:
             print(f"self-test failed: {failure}", file=sys.stderr)
@@ -376,11 +452,23 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
-    errors = check_skills() + check_references() + check_manifests() + scan_secrets()
+    errors = check_skills() + check_references() + check_citations() + check_manifests() + scan_secrets()
+    privacy = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "bin" / "check-privacy")],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
     if errors:
         for error in errors:
             print(f"error: {error}")
         print(f"{len(errors)} error(s)")
+    if privacy.returncode != 0:
+        if privacy.stdout:
+            print(privacy.stdout, end="")
+        if privacy.stderr:
+            print(privacy.stderr, end="", file=sys.stderr)
+    if errors or privacy.returncode != 0:
         return 1
     print("ok")
     return 0
