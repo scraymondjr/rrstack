@@ -20,6 +20,10 @@ rrstack is a public library of agent skills and configs shared across Claude Cod
 
 Scaffold with `bin/new-skill <layer> <name>`. The folder name and the frontmatter `name` must match. The `description` says when an agent should load the skill.
 
+## Citing another repo
+
+When you copy, adapt, or summarize another repository, record the full commit SHA you read and link its license at that commit (`https://github.com/<owner>/<repo>/blob/<sha>/LICENSE`). The license can change later, and the pinned link shows the terms we used it under. `AGENTS.md` in the rrstack repo has the format for each kind of file.
+
 ## Public repository
 
 Never write secrets, tokens, credentials, private notes, or employer content into this tree. MCP examples may use environment variables or `op://` 1Password references only.

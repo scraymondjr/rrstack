@@ -58,7 +58,7 @@ Compiled truth: current best thinking, in concise prose and bullets.
 - Compiled truth sits above the `---` that immediately precedes `## Timeline`. Rewrite that section when the thinking changes.
 - The timeline is append-only. Add a dated bullet. Do not rewrite old entries.
 - Wikilinks of the form `principles/slug`, `patterns/slug`, and `sources/slug` are the graph edges. Prefer those over bare names.
-- Source notes live in `brain/sources/` so an import of this folder resolves every cited source inside the same tree. A source note is a short restatement in our own words, plus the URL. Do not paste the original.
+- Source notes live in `brain/sources/` so an import of this folder resolves every cited source inside the same tree. A source note is a short restatement in our own words, plus the URL. Do not paste the original. When the source is a repository, its frontmatter also sets `commit` and `license`, as in [references/README.md](../references/README.md#front-matter).
 
 `status: draft` means the page is filed for later revision. Do not treat a draft as settled practice.
 
