@@ -54,6 +54,7 @@ One line on what we do with this in rrstack.
 | [diagram-design.md](diagram-design.md) | Diagram Design | diagrams, svg, editorial-design |
 | [icm-architect.md](icm-architect.md) | ICM Architect (Interpretable Context Methodology) | context-engineering, folder-architecture, agent-workflows |
 | [mcp-server-cleanup-prompt.md](mcp-server-cleanup-prompt.md) | MCP Server Cleanup Prompt | mcp, tool-design, context-engineering |
+| [visual-explainer.md](visual-explainer.md) | visual-explainer | diagrams, html, agent-skill |
 
 ## Skill-local copies
 
