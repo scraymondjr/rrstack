@@ -18,4 +18,4 @@ Make the changes yourself. Where an area can't reach 3x, name what blocks it, su
 
 ## Attribution
 
-Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) at commit `46dcafc` (`46dcafce7ec7a8a0ba3524a4647b370661a09465`). MIT License, Copyright (c) 2026 sorrycc. See [LICENSE](LICENSE). Frontmatter was updated for rrstack: the description now says when to load the skill, and `disable-model-invocation` was removed so the skill can auto-trigger.
+Adapted from [sorrycc/skills](https://github.com/sorrycc/skills/tree/46dcafce7ec7a8a0ba3524a4647b370661a09465) at commit `46dcafc` (`46dcafce7ec7a8a0ba3524a4647b370661a09465`). [MIT License at that commit](https://github.com/sorrycc/skills/blob/46dcafce7ec7a8a0ba3524a4647b370661a09465/LICENSE), Copyright (c) 2026 sorrycc. See [LICENSE](LICENSE). Frontmatter was updated for rrstack: the description now says when to load the skill, and `disable-model-invocation` was removed so the skill can auto-trigger.

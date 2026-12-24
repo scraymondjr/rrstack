@@ -30,4 +30,4 @@ For text-output skills, `scripts/run.sh` and `scripts/score.py` provide a ready 
 
 ## Attribution
 
-Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) at commit `46dcafc` (`46dcafce7ec7a8a0ba3524a4647b370661a09465`). MIT License, Copyright (c) 2026 sorrycc. See [LICENSE](LICENSE). Improved for safety and portability: `run.sh` now execs with bash, dropped `--dangerously-skip-permissions`, auto-detects installed judge CLIs, validates judge JSON strictly, and adds swapped-order `--ab` mode; `score.py` edge cases were fixed.
+Adapted from [sorrycc/skills](https://github.com/sorrycc/skills/tree/46dcafce7ec7a8a0ba3524a4647b370661a09465) at commit `46dcafc` (`46dcafce7ec7a8a0ba3524a4647b370661a09465`). [MIT License at that commit](https://github.com/sorrycc/skills/blob/46dcafce7ec7a8a0ba3524a4647b370661a09465/LICENSE), Copyright (c) 2026 sorrycc. See [LICENSE](LICENSE). Improved for safety and portability: `run.sh` now execs with bash, dropped `--dangerously-skip-permissions`, auto-detects installed judge CLIs, validates judge JSON strictly, and adds swapped-order `--ab` mode; `score.py` edge cases were fixed.
