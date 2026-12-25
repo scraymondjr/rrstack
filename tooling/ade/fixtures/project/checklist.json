@@ -1,0 +1,120 @@
+{
+  "project": "Example Desk",
+  "updated": "2026-12-22",
+  "plan": "docs/CURRENT.md",
+  "boxes": [
+    {
+      "id": 1,
+      "name": "Customer and promise",
+      "state": "drafted",
+      "test": "You read one sentence and say \"yes, sell that\".",
+      "exists": "The brief and the $199 a month price. You chose on Dec 5 to market to both managers and owners; managers first is only proposed. One loose end: the brief says about 20–150 doors, the ideas ledger says under about 100.",
+      "ask": {
+        "question": "Is this the promise we sell?",
+        "text": "For property managers with about 20–150 doors, we handle every repair request from first message to confirmed fix, and send emergencies straight to their on-call person, for $199 a month flat."
+      },
+      "sources": [
+        { "file": "docs/CURRENT.md", "section": "Example Desk: where each box stands" },
+        { "file": "notes/BRIEF.md" }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Core flow",
+      "state": "drafted",
+      "test": "You follow one ordinary repair and one emergency in 3 minutes and find no gap.",
+      "exists": "Written flows, plus one ordinary repair and one emergency drafted step by step with fictional people.",
+      "ask": {
+        "question": "Can you follow both examples and find no gap?",
+        "text": "One ordinary repair and one emergency, step by step.",
+        "show": { "file": "docs/CURRENT.md", "section": "The one core flow (box 2 draft, fictional people)" }
+      },
+      "sources": [
+        { "file": "docs/CURRENT.md", "section": "The one core flow (box 2 draft, fictional people)" },
+        { "file": "product-model/product/functional/flows.md" }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Screens and messages",
+      "state": "not started",
+      "test": "You finish the example on your phone unaided and like it.",
+      "exists": "Nothing for this box yet.",
+      "sources": [
+        { "file": "docs/CURRENT.md", "section": "Build steps" }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Live shell",
+      "state": "not started",
+      "test": "It opens on your phone, and a stranger is refused.",
+      "exists": "Nothing for this box yet.",
+      "sources": [
+        { "file": "docs/CURRENT.md", "section": "Build steps" }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Working product",
+      "state": "not started",
+      "test": "Press \"run example\", and every step in box 2 happens.",
+      "exists": "Nothing for this box yet. The product model lists the first flows only.",
+      "sources": [
+        { "file": "docs/CURRENT.md", "section": "Smallest version" },
+        { "file": "product-model/OVERVIEW.md" }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Rules and safety",
+      "state": "drafted",
+      "test": "Every risky case gives the expected result, and you try three.",
+      "exists": "The emergency rule is written but not confirmed: go by the manager's written list, and send any doubt to on-call.",
+      "sources": [
+        { "file": "notes/QUESTIONS.md" },
+        { "file": "product-model/product/technical/policy.md" }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Real demand",
+      "state": "not started",
+      "test": "At least 2 buyers sign a non-binding letter agreeing to try it at the stated price.",
+      "exists": "Nothing yet. No test kit, and nobody has been contacted.",
+      "sources": [
+        { "file": "docs/CURRENT.md", "section": "8. Demand check" }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Business setup",
+      "state": "not started",
+      "test": "You can answer: who helps, what did they agree to, and how and when can we charge?",
+      "exists": "Setup steps are researched. There is no company, terms or payments.",
+      "sources": [
+        { "file": "docs/CURRENT.md", "section": "9. Decisions that need you" }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Launch and running it",
+      "state": "not started",
+      "test": "One real customer confirms they got the promised result.",
+      "exists": "Nothing yet.",
+      "sources": [
+        { "file": "docs/CURRENT.md", "section": "1. The reusable checklist: version 1" }
+      ]
+    }
+  ],
+  "alsoOpen": [
+    {
+      "id": "early-setup-list",
+      "title": "Checklist change: one short setup list",
+      "text": "When box 3 opens, give you one short list of everything box 4 needs from you.",
+      "why": "Finished work has waited on accounts only you can create, on two earlier products. The risk: you could do setup for a product that then fails box 3.",
+      "when": "Worth deciding by box 3",
+      "source": { "file": "docs/CURRENT.md", "section": "How this checklist changes" }
+    }
+  ]
+}
