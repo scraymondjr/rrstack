@@ -55,6 +55,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 | [eval-skill](core/skills/eval-skill/SKILL.md) | Evaluates a skill or a change to one with blind runs, an A/A noise floor, swapped-order A/B, and a held-out set. |
 | [agent-history](core/skills/agent-history/SKILL.md) | Ingests Claude Code and Codex session logs into SQLite, redacts secrets, and reports repeated commands, token cost, and runaway sessions. [Details](#agent-session-history). |
 | [artifact-source-map](core/skills/artifact-source-map/SKILL.md) | Records where each extracted field in an artifact came from. |
+| [layered-architecture](core/skills/layered-architecture/SKILL.md) | Puts every package in a numbered layer and fails on upward dependencies, package cycles, and unassigned packages, checked against the real import graph. |
 
 ### Review and verify
 
