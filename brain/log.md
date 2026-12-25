@@ -11,3 +11,4 @@ Append-only. Add a dated entry when a page is seeded or revised. Do not rewrite 
 - **2026-12-24:** Added `ideas/` for seeds meant to be expanded. First seed: [[ideas/proof-of-work-and-ai]].
 - **2026-12-24:** Revised [[principles/product-ux-pillars]]: added "Feeling" under delight (honest framing that leaves people reassured or able to act, not anxious).
 - **2026-12-24:** Added [[patterns/system-one-model-selection]], a rubric for routing a pipeline step to code, an extraction model, a decision model, or a System Two LLM.
+- **2026-12-24:** Added worked examples to [[principles/empirical-behavioral-proxies]]: docs search, coding agent, and incident runbooks, each sorting causal from correlated proxy signals and validating against ground truth.
