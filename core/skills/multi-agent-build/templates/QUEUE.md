@@ -21,7 +21,7 @@ Copy the block below for each new task. Delete the `T-00` copy once a real task 
 
 - Status: todo
 - Use case: UC-00
-- From: <!-- coordinator or orchestrator -->, YYYY-MM-DD
+- From: <!-- lead, coordinator, or orchestrator -->, YYYY-MM-DD
 - Outcome: <!-- one sentence: the result, not the implementation -->
 - Acceptance:
   - <!-- testable criterion copied from the spec -->

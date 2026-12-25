@@ -7,3 +7,5 @@ This folder is not Claude Code plugin skills. Those live in `core/`. It is not r
 Organize one folder per stack, such as `tooling/react/` or `tooling/cloudflare/`. Put a framework-agnostic UI check in `tooling/ui/`.
 
 [`react/no-use-effect/`](react/no-use-effect/README.md) fails a React project that imports, reads, destructures, or calls `useEffect`.
+
+[`layer-check.py`](../core/skills/layered-architecture/scripts/layer-check.py) fails a TypeScript, JavaScript, or Python project when a package imports from a higher layer, joins a package cycle, or has no layer. It lives with the [`layered-architecture`](../core/skills/layered-architecture/SKILL.md) skill; copy it from there.

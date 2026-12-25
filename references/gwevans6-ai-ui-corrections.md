@@ -22,7 +22,7 @@ Grant, founding engineer at Gauge, on X.
 
 ## How we use it
 
-We adopted the general rules into [`core/skills/ui-craft`](../core/skills/ui-craft/SKILL.md), applied at build time, and linked it from [`ux-review`](../core/skills/ux-review/SKILL.md), which covers the review after building.
+We restated the general observations, in our own words and order, in [`core/skills/ui-craft`](../core/skills/ui-craft/SKILL.md), applied at build time, and linked it from [`ux-review`](../core/skills/ux-review/SKILL.md), which covers the review after building.
 
 We intentionally left out three taste-specific items. A project can still adopt them in its own `USER_EXPERIENCE.md`.
 

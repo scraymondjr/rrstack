@@ -13,6 +13,8 @@ Use this when you build an MCP server or when you change the tools an existing s
 
 The aim is that a model picks the right tool, with the right arguments, on the first call. A shorter tool list helps clients that load every tool into the prompt. It can hurt clients that search tools or call them from code. Step 0 picks the clients. That pick decides whether to merge tools or keep them fine-grained.
 
+Aim for agent delight too: tools that are straightforward, predictable, and accessible, covering all the jobs the server's tools are meant to do in its domain, so it never has to fight the tool surface or use awkward workarounds. This is the agent side of delight in the rrstack repo, [product UX pillars](https://github.com/scraymondjr/rrstack/blob/main/brain/principles/product-ux-pillars.md).
+
 Client config examples live in `core/mcp/`. This skill is about the server.
 
 ## Step 0 — Client model
@@ -26,6 +28,15 @@ Name the clients this server must work with, and how each one loads tools.
 | Code mode | The model writes code that calls tools and reads schemas on demand | Fine-grained tools, each with a strict `outputSchema` |
 
 Write down which row you are designing for.
+
+For each target client, also record whether it supports:
+
+- resources the model can read by itself
+- server `instructions`
+- Skills over MCP (SEP-2640)
+- Events (SEP-3415)
+
+Nothing outside Tools is load-bearing unless every target client supports it. Every required capability must work in a tools-only client.
 
 - When every target client searches tools or calls them from code, keep one tool per operation and give each an output schema. The size of `tools/list` matters less, because the model does not read every definition on every turn.
 - When any target client loads the full list into the prompt, design the shorter surface. A long list crowds out the task. Still attach output schemas so a code-mode client can use the same server.
@@ -48,7 +59,7 @@ Call `tools/list` and record the following from the serialized `tools` array. St
 
 When call logs exist, rank tools over the last 30 days by call count, error rate, and retries. If the logs cover a shorter window, record the window you have. If retries are not logged, say so and rank by call count and error rate. Call out tools nobody calls, tools that fail often, and tools the model retries because the first call had the wrong shape.
 
-For a new server, list the workflows the server must support. Map each workflow to the smallest set of tools that covers it under the client model from step 0. For an all-tools-loaded client, smallest means merging operations the checklist allows you to merge. For tool search or code mode, smallest means a tool for each operation and no tool that no workflow uses. Every workflow has a tool. That map is the audit.
+For a new server, list the workflows the server must support. Tag each one as a *fixed sequence* (the server does it in one tool, which counts as one operation under every client model and as a write if any step writes) or *judgment* (a skill or prompt, shipped outside the server for now). Map each workflow to the smallest set of tools that covers it under the client model from step 0. For an all-tools-loaded client, smallest means merging operations the checklist allows you to merge. For tool search or code mode, smallest means a tool for each operation and no tool that no workflow uses. Every workflow, including a judgment one, is covered by tools. That map is the audit.
 
 ## Step 2 — Selection eval
 
