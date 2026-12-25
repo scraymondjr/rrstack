@@ -79,6 +79,8 @@ This repository is public. Do not commit secrets, `.env` files, logs, runtime `d
 
 ## Next milestones
 
+Read [`CHARTER.md`](CHARTER.md) and [`ONTOLOGY.md`](ONTOLOGY.md) first. They are proposed, and they differ from this page in two places: [`DISCOVERY.md`](DISCOVERY.md) builds the activity log and file contract before the layout, and the charter puts hard gates in each project's charter instead of an ADE default. Ask the owner before starting work that depends on either.
+
 Upgrade the single-project server to Direction B v2 without losing the safety tests:
 
 1. Multi-project Focus Rail, with a WIP cap and Park inside the `⋯` header menu.

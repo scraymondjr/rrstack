@@ -4,6 +4,8 @@ ADE is the project workbench: a local page for following one project, asking que
 
 Read [`AGENTS.md`](AGENTS.md) before changing the app. Design decisions live in [`DESIGN.md`](DESIGN.md).
 
+What the ADE is for is in [`CHARTER.md`](CHARTER.md), its terms are in [`ONTOLOGY.md`](ONTOLOGY.md), and the evidence and build order are in [`DISCOVERY.md`](DISCOVERY.md).
+
 ## Run locally
 
 Needs Node 24. Nothing to install.
