@@ -25,6 +25,9 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/go-faster/` | Make an app or website faster on every path users wait on, proven by benchmarks. Adapted from sorrycc/skills (MIT) |
 | `skills/eval-skill/` | Evaluate a skill or a change to a skill with blind runs, an A/A noise floor, swapped-order A/B, and a held-out set. Adapted from sorrycc/skills (MIT) |
 | `skills/first-principles/` | Solve a stuck or hard-to-reverse problem from checked facts instead of copied answers. Adapted from sorrycc/skills (MIT) |
+| `skills/ux-review/` | Review a UI change the way a UX researcher would: users and goals first, then the rendered result, with heuristics as a last check |
+| `skills/pr-description/` | Write a pull request title and description that can be reviewed on a phone in about a minute |
+| `skills/catch-me-up/` | Catch the user up after time away: what was done, decided, and left open, checked against live state |
 | `commands/` | Claude Code slash commands. `open.md` opens the most recently mentioned PR, issue, file, or URL (macOS). `next-uc.md` and `update-model.md` are symlinks into the product-model skill templates |
 | `agents/` | Subagents for keeping a product model and for writing skills |
 | `mcp/` | Example MCP configs. Not installed by `bin/sync` and not loaded by the plugin |

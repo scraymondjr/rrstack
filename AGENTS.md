@@ -63,7 +63,7 @@ Do not set `version` in `.claude-plugin/marketplace.json` or `core/.claude-plugi
 
 ## Pull request review
 
-`REVIEW.md` is the rubric. `.github/workflows/claude-review.yml` runs only when `scraymondjr` or `scjr-grok-bot[bot]` comments `@claude` on a pull request. Claude reviews and does not merge. Auto-merge happens outside this repo, and only when the verdict is `approve`, the risk is not `high`, CI is green, the author is one of those two logins, and the pull request has no `no-automerge` label. The README lists the one-time secret and app setup.
+`REVIEW.md` is the rubric. `.github/workflows/claude-review.yml` runs only when `scraymondjr` or `scjr-grok-bot[bot]` comments `@claude` on a pull request. Claude reviews and does not merge. Auto-merge happens outside this repo, and only when the verdict is `approve`, the risk is not `high`, CI is green, the author is one of those two logins, and the pull request has no `no-automerge` label. `CONTRIBUTING.md` lists the one-time secret and app setup.
 
 ## Sync behavior
 
