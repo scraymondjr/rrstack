@@ -12,6 +12,7 @@ Catalog of pages in `brain/`. Query this file first.
 | [[principles/empirical-behavioral-proxies]] | active | measurement, quality, evals |
 | [[principles/feature-value-hierarchy]] | active | prioritization, value, risk |
 | [[principles/planner-vs-builder-separation]] | active | agents, planning, execution |
+| [[principles/product-ux-pillars]] | active | ux, product, delight, retention |
 | [[principles/risk-first-discovery]] | active | discovery, risk, evals |
 | [[principles/swarm-shaped-problems]] | active | agents, swarms, multi-agent |
 | [[principles/visual-first-communication]] | active | communication, diagrams, presentation |

@@ -4,6 +4,8 @@ Copy to `product/discovery/brief.md`. Write what you were told. Leave gaps as op
 
 - Who it's for: <!-- the people this is for -->
 - Problem: <!-- the problem in their words, or an open question -->
+- Problem worth solving: <!-- pain intensity x value of solving it x frequency; evidence, not opinion -->
+- Return pull: <!-- what brings users back often: functional need, habit/reward loop, companion mechanics, or intentionally infrequent -->
 - Job they hire it for: <!-- the job, not the feature list -->
 - Current alternatives, and why they fall short: <!-- cite URLs; label unchecked claims unverified -->
 - Why now:
