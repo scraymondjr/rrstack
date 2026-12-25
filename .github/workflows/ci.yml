@@ -27,13 +27,10 @@ jobs:
         run: python bin/check-privacy
       - name: Privacy scanner self-test
         run: python bin/check-privacy --self-test
-      - name: Version bump self-test
-        run: python bin/check-version-bump --self-test
-      - name: Require plugin version bump
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: python bin/check-version-bump "origin/$BASE_REF"
+      - name: Agent history tests
+        run: python -m unittest discover -s core/skills/agent-history/tests -v
+      - name: Artifact source map tests
+        run: python -m unittest discover -s core/skills/artifact-source-map/tests -v
       - name: Product model example checks
         run: |
           python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app

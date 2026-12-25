@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Source map</title>
+<style>
+:root { color-scheme: light dark; --bg: light-dark(#f4f5f7, #15171a); --card: light-dark(#fff, #1e2125); --ink: light-dark(#1b1e22, #e8eaed); --muted: light-dark(#5d646d, #a0a7b0); --rule: light-dark(#d9dde2, #363b42); }
+* { box-sizing: border-box; }
+body { margin: 0; padding: 24px; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+nav { display: flex; gap: 12px; align-items: center; justify-content: center; margin-bottom: 16px; }
+nav[hidden] { display: none; }
+#map { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 96px; max-width: 1200px; margin: auto; align-items: start; }
+section { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; }
+header { padding: 14px 18px; border-bottom: 1px solid var(--rule); }
+h1, h2 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
+.muted { color: var(--muted); font-size: 13px; }
+#count { float: right; border: 1px solid var(--rule); border-radius: 99px; padding: 1px 10px; }
+#text { margin: 0; padding: 18px; max-height: 70vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.8 ui-monospace, monospace; }
+mark { color: inherit; border-radius: 3px; padding: 2px 0; background: color-mix(in srgb, var(--c) 24%, transparent); border-bottom: 2px solid var(--c); cursor: pointer; }
+.field { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 2px 12px; width: 100%; padding: 11px 18px; border: 0; border-bottom: 1px solid var(--rule); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.field:last-child { border-bottom: 0; }
+.key { width: 12px; height: 12px; margin-top: 5px; border-radius: 3px; background: var(--c); }
+.missing .key { background: none; border: 1px dashed var(--muted); }
+.value { grid-column: 2 / -1; font-weight: 600; overflow-wrap: anywhere; }
+.missing .value { color: var(--muted); font-weight: 400; font-style: italic; }
+svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+path { fill: none; stroke: var(--c); stroke-width: 2; opacity: .7; }
+circle { fill: var(--c); }
+.dim { opacity: .25; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+@media (max-width: 640px) { body { padding: 12px; } #map { grid-template-columns: minmax(0, 1fr); gap: 16px; } svg { display: none; } #text { max-height: 45vh; } }
+</style>
+</head>
+<body>
+<nav hidden><button id="prev">Previous</button><span id="position" aria-live="polite"></span><button id="next">Next</button></nav>
+<main id="map">
+  <section aria-label="Input"><header><div class="muted" id="source"></div><h1 id="title"></h1><div class="muted" id="meta"></div></header><div id="text" tabindex="0" role="region" aria-label="Source text"></div></section>
+  <section aria-label="Typed output"><header><span class="muted" id="count"></span><h2 id="model"></h2><div class="muted" id="subtitle"></div></header><div id="fields"></div></section>
+  <svg aria-hidden="true"></svg>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const data = JSON.parse(document.getElementById("data").textContent);
+const $ = id => document.getElementById(id);
+const svg = document.querySelector("svg");
+let index = 0, links = [];
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function locatorText(locator) {
+  return Object.entries(locator || {}).map(([k, v]) => `${k} ${v}`).join(", ");
+}
+
+function show() {
+  const doc = data.docs[index], model = data.model || {};
+  const found = doc.fields.filter(f => f.start !== undefined);
+  document.title = `${doc.title || "Source map"} · source map`;
+  $("source").textContent = doc.source?.name || "Input";
+  $("title").textContent = doc.title || "Untitled";
+  $("meta").textContent = doc.meta || "";
+  $("model").textContent = model.name || "Field extractor";
+  $("subtitle").textContent = model.subtitle || "Typed output";
+  $("count").textContent = `${found.length}/${doc.fields.length} from input`;
+  $("position").textContent = `${index + 1} of ${data.docs.length}`;
+  document.querySelector("nav").hidden = data.docs.length < 2;
+  $("prev").disabled = index === 0;
+  $("next").disabled = index === data.docs.length - 1;
+
+  const color = new Map(found.map((f, i) => [f.id, `hsl(${Math.round(i * 360 / found.length + 210) % 360} 65% 50%)`]));
+  // Python counts code points and JavaScript counts UTF-16 units, so slice an array of code points.
+  const chars = Array.from(doc.text);
+  const end = f => f.start + Array.from(f.quote).length;
+  const cuts = [...new Set([0, chars.length, ...found.flatMap(f => [f.start, end(f)])])].sort((a, b) => a - b);
+  $("text").replaceChildren(...cuts.slice(0, -1).map((from, i) => {
+    const part = chars.slice(from, cuts[i + 1]).join("");
+    const owners = found.filter(f => f.start <= from && from < end(f));
+    if (!owners.length) return document.createTextNode(part);
+    const mark = el("mark", "", part);
+    mark.dataset.fields = JSON.stringify(owners.map(f => f.id));
+    mark.style.setProperty("--c", color.get(owners[0].id));
+    mark.onmouseenter = () => focusOn(owners.map(f => f.id));
+    mark.onmouseleave = () => focusOn();
+    mark.onclick = () => links.find(l => l.id === owners[0].id).row.focus();
+    return mark;
+  }));
+  const marks = [...$("text").querySelectorAll("mark")];
+
+  links = [];
+  svg.replaceChildren();
+  $("fields").replaceChildren(...doc.fields.map(f => {
+    const grounded = color.has(f.id);
+    const value = grounded ? String(f.value) : "Not in input";
+    const row = el("button", grounded ? "field" : "field missing");
+    row.setAttribute("aria-label", grounded ? `${f.label}: ${value}` : `${f.label}: not in input`);
+    const where = locatorText(f.locator);
+    row.append(el("span", "key"), el("span", "", f.label), el("span", "muted", where ? `${f.type} · ${where}` : f.type), el("span", "value", value));
+    if (grounded) {
+      const ns = "http://www.w3.org/2000/svg", group = document.createElementNS(ns, "g");
+      const parts = ["path", "circle", "circle"].map(tag => document.createElementNS(ns, tag));
+      group.append(...parts);
+      svg.append(group);
+      for (const node of [row, group]) node.style.setProperty("--c", color.get(f.id));
+      links.push({ id: f.id, row, group, parts, marks: marks.filter(m => JSON.parse(m.dataset.fields).includes(f.id)) });
+      row.onmouseenter = row.onfocus = () => { focusOn([f.id]); reveal(f.id); };
+      row.onmouseleave = row.onblur = () => focusOn();
+    }
+    return row;
+  }));
+  $("text").scrollTop = 0;
+  draw();
+}
+
+function focusOn(ids) {
+  for (const l of links) {
+    const dim = Boolean(ids) && !ids.includes(l.id);
+    l.row.classList.toggle("dim", dim);
+    l.group.classList.toggle("dim", dim);
+  }
+  for (const m of $("text").querySelectorAll("mark"))
+    m.classList.toggle("dim", Boolean(ids) && !JSON.parse(m.dataset.fields).some(id => ids.includes(id)));
+}
+
+function reveal(id) {
+  const pane = $("text"), box = pane.getBoundingClientRect();
+  const mark = links.find(l => l.id === id).marks[0].getBoundingClientRect();
+  if (mark.top < box.top || mark.bottom > box.bottom) pane.scrollTop += mark.top - box.top - box.height / 2;
+}
+
+function draw() {
+  const map = $("map").getBoundingClientRect(), pane = $("text").getBoundingClientRect();
+  for (const { row, parts: [path, from, to], marks } of links) {
+    const rects = marks.at(-1).getClientRects(), a = rects[rects.length - 1], b = row.getBoundingClientRect();
+    // A quote scrolled out of view keeps its line, pinned to the pane edge.
+    const x1 = Math.min(a.right, pane.right) - map.left, x2 = b.left - map.left;
+    const y1 = Math.max(pane.top, Math.min(pane.bottom, (a.top + a.bottom) / 2)) - map.top, y2 = (b.top + b.bottom) / 2 - map.top;
+    const bend = Math.max(40, (x2 - x1) / 2);
+    path.setAttribute("d", `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`);
+    for (const [dot, x, y] of [[from, x1, y1], [to, x2, y2]]) { dot.setAttribute("cx", x); dot.setAttribute("cy", y); dot.setAttribute("r", 4); }
+  }
+}
+
+$("prev").onclick = () => { index--; show(); };
+$("next").onclick = () => { index++; show(); };
+$("text").addEventListener("scroll", draw);
+new ResizeObserver(draw).observe($("map"));
+show();
+</script>
+</body>
+</html>

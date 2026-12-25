@@ -24,6 +24,14 @@ Catalog of pages in `brain/`. Query this file first.
 
 `[[patterns/three-zone-autonomous-codebase]]` is `status: draft`.
 
+## Ideas
+
+Seeds meant to be expanded. Not settled practice.
+
+| Page | Status | Tags |
+| --- | --- | --- |
+| [[ideas/proof-of-work-and-ai]] | seed | bitcoin, proof-of-work, verification, humans-and-ai |
+
 ## Sources
 
 | Page | Tags |
