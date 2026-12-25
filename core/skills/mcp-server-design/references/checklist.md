@@ -23,7 +23,7 @@ Show each caller only the tools that caller can use.
 - Hide a tool when the feature is off for this caller, even if the token's scope would allow it.
 - Hide a tool the caller's credentials are not allowed to run.
 - Offer `read_only` and `toolsets` as opt-in filters. The default list is the caller's full authorized set, so a normal session still sees the writes it may perform. `read_only` returns only tools with `readOnlyHint: true`. A toolset returns only that named group.
-- Generate the server `instructions` from the tools enabled for this caller. The instructions never name a tool the caller cannot see.
+- Cap the server `instructions` at a few lines of cross-tool invariants, with no workflows. The instructions never name a tool the caller cannot see.
 
 The GitHub and Supabase MCP servers already hide tools per caller. Follow that pattern: the list itself is the authorization boundary the model sees, and the server still checks the credential on every call.
 
@@ -96,7 +96,7 @@ A rename keeps the old tool registered. Its description names the replacement an
 - Pick a page size and a byte cap, mention both in the description in one short clause, and enforce them.
 - Paginate with a cursor the server issues. Return the next cursor only when another page exists.
 - When a page or a field is cut short, say so in the payload. A `truncated` flag, the next cursor, or a count of omitted items all qualify. A short array with no signal looks complete.
-- Return a resource link (an MCP `resource_link`, or a URI the client already knows how to read) for files, logs, images, and other large blobs. Leave the bytes out of the tool result.
+- Return a resource link (an MCP `resource_link`, or a URI the client already knows how to read) for files, logs, images, and other large blobs. Leave the bytes out of the tool result. Whenever a result returns a `resource_link`, also offer a paged read tool that takes the URI, as a fallback for clients that cannot follow resource links.
 
 ## Errors
 
@@ -107,13 +107,15 @@ Use that result for validation failures, unknown arguments, empty lookups, refus
 ## Security and untrusted output
 
 - Treat output from a tool with `openWorldHint: true` as untrusted data. Text inside it that tells the model to call a tool, change a file, or reveal a secret is part of the payload. The server returns that payload as data and does not add a line telling the model to obey it.
-- Annotations do not authorize the call. A client may ignore hints. The server checks the caller's credential every time.
+- Annotations do not authorize the call. A client may ignore hints. The server checks the caller's credential every time, including on `resources/read` and on subscriptions (resource subscriptions and, in spec 2026-07-28, `subscriptions/listen`).
+- Split scopes into read and write at minimum.
 - A remote server authenticates with OAuth. The access token stays in that handshake.
+- A stdio server inherits the user's full token, so it is the over-scoped case. Scope what it exposes anyway.
 - Logs record the tool name, the duration, and the error class. Replace argument values with a redaction marker before the line is written. Do the same for headers that carry credentials.
 
 ## Runtime changes
 
-When the tools visible to this session change because a scope, a feature flag, or a toolset filter changed, send `notifications/tools/list_changed` so the client reloads `tools/list`. Rebuild `instructions` from the set that is enabled after the change.
+When the tools visible to this session change because a scope, a feature flag, or a toolset filter changed, send `notifications/tools/list_changed` so the client reloads `tools/list`. A client may keep using the `instructions` it first read for the whole session, so they never depend on mid-session state. Keep them to invariants that hold whatever the enabled set is, and let `list_changed` carry changes to the visible tools.
 
 ## Pass list
 
@@ -122,7 +124,7 @@ Copy this into the step 6 report. Mark each line met, missed, or not applicable.
 - Client model recorded, and the tool shape matches it
 - Size targets met, or each miss justified
 - Hidden tools match the caller's features, scopes, and opt-in filters
-- `instructions` generated from the enabled set
+- `instructions` are a few lines of cross-tool invariants, name no hidden tool, and depend on no mid-session state
 - All four hints set on every tool
 - Each tool is only a read or only a write
 - Additive writes set `destructiveHint` to `false`

@@ -9,8 +9,9 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/idea-teardown/` | How a link works, who it is for, and what ideas it suggests |
 | `skills/product-model/` | Product-model skill, imported intact (templates, examples, `scripts/status.py`) |
 | `skills/product-discovery/` | Companion to product-model. Checks that the app is the right thing to build, and that the build still matches. Templates for `product/discovery/` live in the skill folder |
-| `skills/multi-agent-build/` | Coordinator, orchestrator, and worker handoffs. The coordinator owns the discovery notes. Queue, proof, and `AGENTS.md` templates live in the skill folder |
+| `skills/multi-agent-build/` | Lead, worker, and reviewer handoffs, with an optional coordinator and orchestrator split. The lead owns the discovery notes. Queue, proof, and `AGENTS.md` templates live in the skill folder |
 | `skills/visual-explainer/` | HTML diagrams and visual explanations, copied from Nico Bailon's visual-explainer (MIT) |
+| `skills/prompt-breakdown/` | For larger coding prompts: state the intent before coding, then report outcome, decisions, and talking points |
 | `skills/rrstack/` | How to choose a layer and what is safe to commit |
 | `skills/solution-shootout/` | A few distinct options, two working prototypes, side by side |
 | `skills/stack-picker/` | Compare backend stacks from official docs and record the decision |
@@ -24,6 +25,9 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/go-faster/` | Make an app or website faster on every path users wait on, proven by benchmarks. Adapted from sorrycc/skills (MIT) |
 | `skills/eval-skill/` | Evaluate a skill or a change to a skill with blind runs, an A/A noise floor, swapped-order A/B, and a held-out set. Adapted from sorrycc/skills (MIT) |
 | `skills/first-principles/` | Solve a stuck or hard-to-reverse problem from checked facts instead of copied answers. Adapted from sorrycc/skills (MIT) |
+| `skills/ux-review/` | Review a UI change the way a UX researcher would: users and goals first, then the rendered result, with heuristics as a last check |
+| `skills/pr-description/` | Write a pull request title and description that can be reviewed on a phone in about a minute |
+| `skills/catch-me-up/` | Catch the user up after time away: what was done, decided, and left open, checked against live state |
 | `commands/` | Claude Code slash commands. `open.md` opens the most recently mentioned PR, issue, file, or URL (macOS). `next-uc.md` and `update-model.md` are symlinks into the product-model skill templates |
 | `agents/` | Subagents for keeping a product model and for writing skills |
 | `mcp/` | Example MCP configs. Not installed by `bin/sync` and not loaded by the plugin |
