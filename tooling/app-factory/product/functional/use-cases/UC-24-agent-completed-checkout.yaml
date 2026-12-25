@@ -1,0 +1,25 @@
+id: UC-24
+title: Agent completes checkout through a merchant protocol within limits
+statement: As a person, I get purchases completed by my agent through UCP, Shopify Shop MCP or ACP merchants within my spend limit and approval rules, so that buying from my lists takes one approval.
+status: planned
+milestone: backlog
+roles:
+  - person
+  - agent
+traceability:
+  channels:
+    - agentic-checkout-adapters
+  entities:
+    - PurchaseIntent
+    - Order
+    - ApprovalRequest
+  workflows:
+    - purchase-intent
+  policies:
+    - spend-limits
+    - approval-thresholds
+    - never-hold-payment-credentials
+notes: >
+  Optional commerce module. Needs a new decision replacing
+  `no-autonomous-order-v1`. Shop MCP is the likeliest first path (research
+  section 3). Proposed 2026-12-06; not confirmed by Stephen.

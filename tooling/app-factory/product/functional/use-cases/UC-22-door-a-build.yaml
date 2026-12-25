@@ -1,0 +1,18 @@
+id: UC-22
+title: Build a custom app from a model with Claude Code and rrstack
+statement: As Stephen, I can start from a model or a code export and extend it with Claude Code using the product-model, stack-picker and multi-agent-build skills, so that the Factory speeds up my own apps.
+status: planned
+milestone: M5
+roles:
+  - builder
+traceability:
+  entities:
+    - CodeExport
+    - AppModel
+  workflows:
+    - door-a-build
+  policies:
+    - model-is-source-of-truth
+    - proposed-until-confirmed
+notes: >
+  Proposed 2026-12-06; not confirmed by Stephen.

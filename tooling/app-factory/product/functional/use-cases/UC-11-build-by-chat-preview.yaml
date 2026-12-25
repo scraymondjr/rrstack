@@ -1,0 +1,27 @@
+id: UC-11
+title: Describe an app in chat and get a working preview
+statement: As a non-technical person, I can describe the app I want in my AI chat and get a working preview link on my phone, so that I have a real app without learning a builder.
+status: planned
+milestone: M2
+roles:
+  - person
+  - agent
+traceability:
+  screens:
+    - app-preview
+  tools:
+    - factory_create_app
+    - factory_get_model
+    - factory_preview_link
+  entities:
+    - AppModel
+    - ModelVersion
+    - App
+  workflows:
+    - model-change
+    - model-validate
+  policies:
+    - model-is-source-of-truth
+notes: >
+  The M2 headline. The agent drafts a model; the Factory validates and runs
+  it. Proposed 2026-12-06; not confirmed by Stephen.

@@ -1,0 +1,27 @@
+id: UC-03
+title: Run a list app straight from its model
+statement: As a person, I can use an app (records, fields, views, statuses) that the runtime builds from its model with no deploy, so that a new app works the moment it is valid.
+status: planned
+milestone: M1
+roles:
+  - person
+traceability:
+  screens:
+    - app-view
+    - record-detail
+  channels:
+    - web-pwa
+  entities:
+    - App
+    - Record
+    - RecordEvent
+    - ViewDef
+    - StatusSet
+  workflows:
+    - runtime-render
+  policies:
+    - model-is-source-of-truth
+    - read-time-visibility
+notes: >
+  First app type is lists. List, table and board views first; calendar and
+  gallery after. Proposed 2026-12-06; not confirmed by Stephen.

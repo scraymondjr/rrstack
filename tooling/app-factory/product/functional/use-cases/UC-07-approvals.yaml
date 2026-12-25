@@ -1,0 +1,24 @@
+id: UC-07
+title: Approve agent actions above a threshold
+statement: As a person, I get a clear approval request when an agent wants to do something it may not do alone, and I decide it, so that agents can do more without surprising me.
+status: planned
+milestone: M1
+roles:
+  - person
+  - agent
+traceability:
+  screens:
+    - approvals-inbox
+  tools:
+    - app_request_approval
+  channels:
+    - email-notifications
+  entities:
+    - ApprovalRequest
+  workflows:
+    - approval-decision
+  policies:
+    - approval-thresholds
+    - no-agent-self-approval
+notes: >
+  Proposed 2026-12-06; not confirmed by Stephen.

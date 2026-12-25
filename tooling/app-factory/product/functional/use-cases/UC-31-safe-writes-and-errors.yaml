@@ -1,0 +1,26 @@
+id: UC-31
+title: Agents can write safely: idempotency, limits, clear errors, scoped tokens
+statement: As an agent, I can retry a write without making a duplicate, learn from a clear error how to fix a call, and see my limits, so that I operate an app reliably; as a person, I know that retries and mistakes cannot double-book or double-pay.
+status: planned
+milestone: M1
+roles:
+  - agent
+  - person
+traceability:
+  channels:
+    - app-rest
+    - app-mcp
+  entities:
+    - IdempotencyRecord
+    - RateLimitPolicy
+    - Principal
+    - AgentGrant
+  workflows:
+    - agent-action
+  policies:
+    - safe-retries
+    - agent-ready-conformance
+    - least-privilege-grants
+notes: >
+  Pillar 1 items AR-08, AR-09, AR-11, AR-12, AR-13, AR-14, AR-17 and AR-18.
+  Proposed 2026-12-06; not confirmed by Stephen.

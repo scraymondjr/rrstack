@@ -1,0 +1,24 @@
+id: UC-37
+title: Sign off an agreement and track what each side owes
+statement: As a person, I see the exact final terms, how they differ from today's, and who I am dealing with, and my sign-off is what makes my agent accept, so that nothing binds me without my say.
+status: planned
+milestone: M4
+roles:
+  - person
+traceability:
+  screens:
+    - agreement-ledger
+  tools:
+    - app_get_agreement
+  entities:
+    - Agreement
+    - Commitment
+  workflows:
+    - agreement-signoff
+  policies:
+    - human-signoff-agreements
+    - interaction-log-immutable
+notes: >
+  Default human sign-off. Provenance chain links every proposal and
+  verification to the agreement. Proposed 2026-12-06; not confirmed by
+  Stephen.

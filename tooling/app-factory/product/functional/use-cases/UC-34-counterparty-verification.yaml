@@ -1,0 +1,22 @@
+id: UC-34
+title: Know who my agent is dealing with, and who they represent
+statement: As a person, I can see who a counterparty agent says it is, what evidence supports it, and what is unverified, and I set how much to trust it, so that my agent does not act on a claim.
+status: planned
+milestone: M4
+roles:
+  - person
+  - agent
+traceability:
+  screens:
+    - counterparties
+  entities:
+    - Counterparty
+  workflows:
+    - counterparty-verify
+  policies:
+    - verify-before-trust
+    - counterparty-content-is-data
+notes: >
+  Identity is not authority (research section 7). Evidence sources: signed
+  card, domain control, OAuth client identity, Web Bot Auth key directory,
+  prior agreements. Proposed 2026-12-06; not confirmed by Stephen.

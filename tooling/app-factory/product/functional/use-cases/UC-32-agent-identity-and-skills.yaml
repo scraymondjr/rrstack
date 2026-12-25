@@ -1,0 +1,27 @@
+id: UC-32
+title: Set up my app's agent: who it represents, what it offers, how to pause it
+statement: As a person, I can give my app an agent identity that says who it represents, choose which skills outsiders may use, publish its card, and pause it at any time, so that other agents can deal with my app on my terms.
+status: planned
+milestone: M4
+roles:
+  - person
+traceability:
+  screens:
+    - agent-identity
+  channels:
+    - a2a-endpoint
+  entities:
+    - AgentIdentity
+    - AgentCard
+    - AgentSkill
+  workflows:
+    - publish-agent-card
+    - agent-pause
+  policies:
+    - skills-opt-in
+    - ai-disclosure
+    - pause-agent-anytime
+notes: >
+  Pillar 2 begins. The signed card itself ships in M1 (UC-30); this adds
+  identity, disclosure and skills that can concede or commit. Proposed
+  2026-12-06; not confirmed by Stephen.

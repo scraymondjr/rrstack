@@ -1,0 +1,16 @@
+id: UC-25
+title: See and use app views inside Claude or ChatGPT
+statement: As a person, I can see a board or form from my app inside my AI chat, so that I rarely need to open the web app.
+status: planned
+milestone: backlog
+roles:
+  - person
+traceability:
+  channels:
+    - app-mcp
+    - factory-mcp
+  entities:
+    - ViewDef
+notes: >
+  MCP Apps extension (research section 4). Proposed 2026-12-06; not
+  confirmed by Stephen.

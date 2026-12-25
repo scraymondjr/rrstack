@@ -1,0 +1,23 @@
+id: UC-21
+title: Export an app to a code repository with its product model
+statement: As a technical person, I can export any app as a code repository that includes its product-model tree and contract tests, so that I can take it anywhere and keep building in code.
+status: planned
+milestone: M5
+roles:
+  - builder
+traceability:
+  screens:
+    - export-center
+  tools:
+    - factory_export
+  entities:
+    - CodeExport
+    - AppModel
+  workflows:
+    - export-code
+  policies:
+    - export-always-available
+    - model-is-source-of-truth
+notes: >
+  Target stack profile decided at M5 start (Q7). Proposed 2026-12-06; not
+  confirmed by Stephen.

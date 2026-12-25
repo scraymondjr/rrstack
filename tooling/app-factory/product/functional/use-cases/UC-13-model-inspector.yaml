@@ -1,0 +1,17 @@
+id: UC-13
+title: Understand my app without reading code
+statement: As a non-technical person, I can read what my app is, what it does and what agents may do in it in plain words, so that I stay in control of an app my AI built.
+status: planned
+milestone: M2
+roles:
+  - person
+traceability:
+  screens:
+    - model-inspector
+  entities:
+    - AppModel
+    - SpecDef
+    - PolicyDef
+notes: >
+  This is also the 'model-first apps stay editable' proof for marketing.
+  Proposed 2026-12-06; not confirmed by Stephen.
