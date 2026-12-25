@@ -51,7 +51,6 @@ python bin/validate
 python bin/validate --self-test
 python bin/check-privacy
 python bin/check-privacy --self-test
-python bin/check-version-bump --self-test
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/inbox-triage-agent
 ```
@@ -60,7 +59,7 @@ Run `bin/smoke-sync` if you changed `bin/sync`. It uses a temporary `HOME` and m
 
 ## Plugin versions
 
-Claude Code caches plugins by version, so any change under `core/` or `.claude-plugin/` must bump the plugin version, or `claude plugin update` will not pick it up. Bump all three together: `version` at the top of `.claude-plugin/marketplace.json`, the `rrstack` entry in it, and `core/.claude-plugin/plugin.json`. CI runs `python bin/check-version-bump origin/main` on pull requests and fails if the version is not greater than the base branch's or the three disagree.
+Do not set `version` in `.claude-plugin/marketplace.json` or `core/.claude-plugin/plugin.json`. Without one, Claude Code uses the git commit as the version, so `claude plugin update` picks up every merge and pull requests do not compete for a number. `bin/validate` fails if a `version` is added.
 
 ## Pull request review
 
