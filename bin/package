@@ -4,8 +4,13 @@
 #   bin/package                 # skills changed vs origin/main
 #   bin/package --base <ref>    # skills changed vs another ref
 #   bin/package --all           # every skill under core/skills and personal/skills
+#   bin/package --out <dir>     # write the zips to <dir> instead of dist/skills
 #
 # Writes dist/skills/<name>.zip. dist/ is gitignored.
+#
+# A zip holds only the files git lists for the skill folder: tracked files,
+# plus untracked files that are not ignored. Ignored files (.env and the
+# like) and .git never go in. A symlink inside a skill folder is an error.
 #
 # Claude's packaging guide says the zip's top entry is the skill folder,
 # not SKILL.md loose at the archive root:
@@ -29,14 +34,16 @@ PY=${PYTHON:-python3}
 
 usage() {
   cat <<'EOF'
-usage: bin/package [--all | --base <ref>]
+usage: bin/package [--all | --base <ref>] [--out <dir>]
 
   default     zip skills changed vs origin/main (committed, staged,
               unstaged, and untracked)
   --base REF  zip skills changed vs REF
   --all       zip every skill under core/skills and personal/skills
+  --out DIR   write the zips to DIR instead of dist/skills
 
 Writes dist/skills/<name>.zip. The archive's top entry is <name>/SKILL.md.
+Only files git tracks, or untracked files it does not ignore, are zipped.
 EOF
 }
 
@@ -49,7 +56,7 @@ fail() {
 # python fallback put the same files in the archive.
 zip_py() {
   "$PY" - "$@" <<'PY'
-import os
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -61,27 +68,39 @@ def fail(message: str) -> None:
     sys.exit(1)
 
 def iter_files(root: Path):
+    """Files git lists for the skill folder: tracked, plus untracked and not ignored."""
     if not root.is_dir():
         fail(f"skill directory does not exist: {root}")
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        kept = []
-        for dirname in sorted(dirnames):
-            child = Path(dirpath) / dirname
-            if dirname == "__pycache__" or ".rrstack-backup" in dirname:
-                continue
-            if child.is_symlink():
-                fail(f"refusing to zip directory symlink {child}")
-            kept.append(dirname)
-        dirnames[:] = kept
-        for filename in sorted(filenames):
-            path = Path(dirpath) / filename
-            if filename == ".DS_Store" or filename.endswith(".pyc") or ".rrstack-backup" in filename:
-                continue
-            if path.is_symlink() and not path.exists():
-                fail(f"dangling symlink {path}")
-            if "\n" in path.as_posix():
-                fail(f"refusing to zip a path that contains a newline: {path}")
-            yield path
+    if root.is_symlink():
+        fail(f"refusing to zip symlink {root}")
+    parent = root.parent
+    try:
+        listing = subprocess.run(
+            ["git", "--literal-pathspecs", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", root.name],
+            cwd=parent,
+            check=True,
+            capture_output=True,
+        ).stdout.decode("utf-8")
+    except (OSError, subprocess.CalledProcessError):
+        fail(f"git could not list {root}; bin/package needs a git checkout")
+    for name in sorted(set(filter(None, listing.split("\0")))):
+        path = parent / name
+        parts = path.relative_to(parent).parts
+        for depth in range(1, len(parts) + 1):
+            if parent.joinpath(*parts[:depth]).is_symlink():
+                fail(f"refusing to zip symlink {parent.joinpath(*parts[:depth])}")
+        if not path.exists():
+            # Tracked, but deleted in the working tree.
+            continue
+        if path.is_dir():
+            fail(f"refusing to zip nested git checkout {path}")
+        if ".git" in parts or "__pycache__" in parts or any(".rrstack-backup" in part for part in parts):
+            continue
+        if path.name == ".DS_Store" or path.name.endswith(".pyc"):
+            continue
+        if "\n" in path.as_posix():
+            fail(f"refusing to zip a path that contains a newline: {path}")
+        yield path
 
 if mode == "list":
     root = Path(sys.argv[2])
@@ -121,7 +140,7 @@ elif mode == "check":
             fail(f"{dest.name} entry {name} is outside {folder}/")
         base = name.rsplit("/", 1)[-1]
         parts = name.split("/")
-        if base == ".DS_Store" or base.endswith(".pyc") or "__pycache__" in parts or ".rrstack-backup" in base:
+        if base == ".DS_Store" or base.endswith(".pyc") or "__pycache__" in parts or ".git" in parts or ".rrstack-backup" in base:
             fail(f"{dest.name} contains excluded file {name}")
 else:
     fail(f"unknown zip mode {mode}")
@@ -168,6 +187,8 @@ PY
 all=0
 base_set=0
 base=origin/main
+out=$ROOT/dist/skills
+out_shown=dist/skills
 
 while [ $# -gt 0 ]; do
   case $1 in
@@ -188,6 +209,18 @@ while [ $# -gt 0 ]; do
       esac
       base=$2
       base_set=1
+      shift 2
+      ;;
+    --out)
+      if [ $# -lt 2 ]; then
+        fail "--out needs a directory"
+      fi
+      case $2 in
+        -*|"") fail "--out needs a directory" ;;
+        /*) out=$2 ;;
+        *) out=$PWD/$2 ;;
+      esac
+      out_shown=$out
       shift 2
       ;;
     *)
@@ -266,8 +299,8 @@ else
   fi
   diff_file=$(mktemp)
   trap 'rm -f "$skills_file" "$diff_file"' EXIT
-  git -C "$ROOT" diff --name-only --diff-filter=ACMRT "$base"...HEAD > "$diff_file"
-  git -C "$ROOT" diff --name-only --diff-filter=ACMRT HEAD >> "$diff_file"
+  git -C "$ROOT" diff --name-only --diff-filter=ACDMRT "$base"...HEAD > "$diff_file"
+  git -C "$ROOT" diff --name-only --diff-filter=ACDMRT HEAD >> "$diff_file"
   git -C "$ROOT" ls-files --others --exclude-standard >> "$diff_file"
   while IFS= read -r file; do
     if [ -z "$file" ]; then
@@ -291,9 +324,9 @@ if [ -s "$skills_file" ]; then
   sort -o "$skills_file" "$skills_file"
 fi
 
-# This run's output is exactly the zips it writes. Drop a previous dist/skills
+# This run's output is exactly the zips it writes. Drop the previous zips
 # so a changed-only run cannot leave an earlier --all archive behind.
-rm -rf "$ROOT/dist/skills"
+rm -f "$out"/*.zip
 
 if [ ! -s "$skills_file" ]; then
   echo "no skills to package"
@@ -323,14 +356,14 @@ if [ -n "$dups" ]; then
   exit 1
 fi
 
-mkdir -p "$ROOT/dist/skills"
+mkdir -p "$out"
 
 write_zip() {
   rel=$1
   folder=${rel##*/}
   skill_dir=$ROOT/$rel
   parent=$(dirname "$skill_dir")
-  outfile=$ROOT/dist/skills/$folder.zip
+  outfile=$out/$folder.zip
   rm -f "$outfile"
   if [ "$impl" = "zip" ]; then
     list=$(mktemp)
@@ -344,10 +377,13 @@ write_zip() {
     fi
     rm -f "$list"
   else
-    zip_py write "$skill_dir" "$outfile"
+    if ! zip_py write "$skill_dir" "$outfile"; then
+      rm -f "$outfile"
+      exit 1
+    fi
   fi
   zip_py check "$outfile" "$folder"
-  echo "dist/skills/$folder.zip"
+  echo "$out_shown/$folder.zip"
 }
 
 count=0

@@ -21,5 +21,8 @@ id_ecdsa
 *.rrstack-backup
 *.rrstack-backup.*
 .tmp/
+.agent-history/
 
-dist/
+.privacy-denylist.local
+
+/dist/

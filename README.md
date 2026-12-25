@@ -2,11 +2,141 @@
 
 [![ci](https://github.com/scraymondjr/rrstack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/scraymondjr/rrstack/actions/workflows/ci.yml?query=branch%3Amain)
 
-Stephen Raymond Jr's public library of agent skills and configs. It is shared across Claude Code, Codex, Cursor, and other clients, and across personal and work machines. Most of it is for coding. Some of it is not.
+The skills and working knowledge I, Stephen Raymond Jr, use to build products and businesses with AI agents. It covers the whole loop: deciding what to build, modeling the product, running several agents on one repo, and verifying what they made.
 
-The repository is **public**. Do not commit secrets, tokens, credentials, private notes, or employer content. MCP examples use environment variables or `op://` 1Password references only.
+It has two parts:
 
-## Layer model
+- **Skills** an agent can run, in the open [Agent Skills](https://agentskills.io) format, so the same folder works in Claude Code, Codex, Cursor, and any other client that reads `SKILL.md`.
+- **A brain**: short pages on how I think about building with AI. Read it if you want the reasoning and not the tooling.
+
+## Quick start
+
+Claude Code, as a plugin:
+
+```text
+/plugin marketplace add scraymondjr/rrstack
+/plugin install rrstack@rrstack
+```
+
+Claude Code, Codex, and Cursor together, as symlinks:
+
+```bash
+git clone https://github.com/scraymondjr/rrstack.git && cd rrstack && bin/sync
+```
+
+Any other agent: every skill is a self-contained folder under [`core/skills/`](core/skills/). Copy or symlink the folder into the directory your client reads skills from, or point the agent at the `SKILL.md` directly.
+
+Just reading: start at [How I think](#how-i-think).
+
+## Skills
+
+Each links to its `SKILL.md`. The frontmatter `description` says when an agent should load it.
+
+### Decide what to build
+
+| Skill | What it does |
+| --- | --- |
+| [product-discovery](core/skills/product-discovery/SKILL.md) | Checks that an app, agent, or feature is the right thing to build, and that the build still matches: who it is for, the riskiest assumptions, success measures, keep/change/kill calls. |
+| [product-model](core/skills/product-model/SKILL.md) | Keeps a lightweight model of the product (data, interface, workflow, use cases, specs, milestones) above the code so people and agents share one view of what exists and what is left. |
+| [first-principles](core/skills/first-principles/SKILL.md) | Solves a stuck or hard-to-reverse problem from checked facts instead of copied answers or the question's default framing. |
+| [solution-shootout](core/skills/solution-shootout/SKILL.md) | Lays out a few distinct options side by side before one is chosen. |
+| [stack-picker](core/skills/stack-picker/SKILL.md) | Makes a sourced stack decision, with a free-to-paid path and an exit plan. |
+| [idea-teardown](core/skills/idea-teardown/SKILL.md) | Works out how a linked product or idea functions, and what it suggests building. |
+| [be-unreasonable](core/skills/be-unreasonable/SKILL.md) | Pushes a brief further: proof, variations, and ambition. |
+
+### Build with agents
+
+| Skill | What it does |
+| --- | --- |
+| [multi-agent-build](core/skills/multi-agent-build/SKILL.md) | Runs several agents on one repo: a lead owns the product model, writes specs, and queues tasks, workers build one task each, and a fresh reviewer checks each result. |
+| [prompt-breakdown](core/skills/prompt-breakdown/SKILL.md) | Breaks down a larger coding prompt: intent before coding, then the outcome, decisions, and talking points. Needs [one line in your agent instructions](#prompt-breakdown). |
+| [mcp-server-design](core/skills/mcp-server-design/SKILL.md) | Builds or audits an MCP server's tools: measure the live tool list, check that a model picks the right tool, then apply the design checklist. |
+| [eval-skill](core/skills/eval-skill/SKILL.md) | Evaluates a skill or a change to one with blind runs, an A/A noise floor, swapped-order A/B, and a held-out set. |
+| [agent-history](core/skills/agent-history/SKILL.md) | Ingests Claude Code and Codex session logs into SQLite, redacts secrets, and reports repeated commands, token cost, and runaway sessions. [Details](#agent-session-history). |
+| [artifact-source-map](core/skills/artifact-source-map/SKILL.md) | Records where each extracted field in an artifact came from. |
+
+### Review and verify
+
+| Skill | What it does |
+| --- | --- |
+| [ux-review](core/skills/ux-review/SKILL.md) | Reviews a UI change the way a UX researcher would: users and goals first, then the rendered result, with heuristics as a last check. |
+| [prune-tests](core/skills/prune-tests/SKILL.md) | Cuts a test suite to the smallest set that still kills every mutant it kills today. |
+| [prune-complexity](core/skills/prune-complexity/SKILL.md) | Cuts accidental complexity with strict types, exhaustive unions, and behavior-preserving refactors. |
+| [prune-dead](core/skills/prune-dead/SKILL.md) | Deletes code and files that have no live path from a real entry point. |
+| [go-faster](core/skills/go-faster/SKILL.md) | Makes an app faster on every path users wait on, proven by benchmarks. |
+
+### Communicate
+
+| Skill | What it does |
+| --- | --- |
+| [visual-first](core/skills/visual-first/SKILL.md) | Presents information in the densest medium (diagram, chart, table, image) and keeps words in a supporting role. |
+| [visual-explainer](core/skills/visual-explainer/SKILL.md) | Turns an architecture, a diff, a plan, or a comparison into an HTML page. |
+| [diagram-design](core/skills/diagram-design/SKILL.md) | Draws editorial HTML and SVG diagrams. |
+| [pr-description](core/skills/pr-description/SKILL.md) | Writes a pull request title and description that can be reviewed on a phone in about a minute. |
+| [catch-me-up](core/skills/catch-me-up/SKILL.md) | Catches you up after time away: what was done, decided, and left open, checked against live state. |
+
+Also in `core/`: the [rrstack](core/skills/rrstack/SKILL.md) skill for working in this repo, three Claude Code commands (`/open`, `/next-uc`, `/update-model`), two subagents (`product-model-keeper`, `skill-author`), and [example MCP configs](core/mcp/README.md).
+
+### Credits
+
+- `prune-tests`, `prune-complexity`, `prune-dead`, `go-faster`, `eval-skill`, and `first-principles` are adapted from [sorrycc/skills](https://github.com/sorrycc/skills/tree/46dcafce7ec7a8a0ba3524a4647b370661a09465) ([MIT](https://github.com/sorrycc/skills/blob/46dcafce7ec7a8a0ba3524a4647b370661a09465/LICENSE), Copyright (c) 2026 sorrycc).
+- `diagram-design` is Cathryn Lavery's [diagram-design](https://github.com/cathrynlavery/diagram-design/tree/bba73a8115d619bf7b48256b1bf81d5351f26463) skill, copied under the [MIT license](https://github.com/cathrynlavery/diagram-design/blob/bba73a8115d619bf7b48256b1bf81d5351f26463/LICENSE).
+- `visual-explainer` is by Nico Bailon (MIT).
+- `agent-history` is inspired by [Atel](https://github.com/grahamhelton/atel/tree/33cec48b66efe43659087c74a75d5e0455596f25) and does not include Atel's code.
+
+Each imported folder carries its license.
+
+### prompt-breakdown
+
+Agents rarely load this skill from its description alone. Add this line to your global `AGENTS.md` or `CLAUDE.md`, or to a repo's:
+
+```text
+Before coding a prompt that adds a feature or has several requirements, load the prompt-breakdown skill. Skip it for questions, small fixes, and follow-ups.
+```
+
+## How I think
+
+[`brain/`](brain/README.md) is where the reasoning lives. Each page is current best thinking above a line and a dated timeline below it. Start at [`brain/index.md`](brain/index.md).
+
+| Page | The claim |
+| --- | --- |
+| [Risk-first discovery](brain/principles/risk-first-discovery.md) | Discovery retires risk before building. Give it a budget and stop when the next question costs more to answer than to absorb. |
+| [Feature value hierarchy](brain/principles/feature-value-hierarchy.md) | Rank work by the lever it moves: revenue, then cost (risk reduction is a cost), then quality. |
+| [Planner vs builder separation](brain/principles/planner-vs-builder-separation.md) | Keep research, specs, and coordination away from the agent that writes the code. |
+| [Swarm-shaped problems](brain/principles/swarm-shaped-problems.md) | Check the shape of a problem before adding agents. Default to one agent; most "swarms" are map-reduce. |
+| [Empirical behavioral proxies](brain/principles/empirical-behavioral-proxies.md) | Measure subjective quality with three behaviors: an immediate positive action, immediate friction, and return. |
+| [Dependencies as first-class risks](brain/principles/dependencies-as-first-class-risks.md) | No plan is delivery-ready with an unconfirmed critical dependency. |
+| [Acyclic layered dependencies](brain/principles/acyclic-layered-dependencies.md) | Dependencies form a DAG that points toward lower layers. Check for inversions and for cycles; one does not imply the other. |
+| [Visual-first communication](brain/principles/visual-first-communication.md) | Default to the densest visual medium. Prose supports it. |
+| [Verification ladder and banned patterns](brain/patterns/verification-ladder-and-banned-patterns.md) | When generating code is cheap, verification is the product. |
+| [Deterministic risk floors](brain/patterns/deterministic-risk-floors.md) | In automated review, path rules set a minimum risk. A model can raise it and cannot lower it. |
+| [Agent tool feedback](brain/patterns/agent-tool-feedback.md) | Give agents a tool for reporting friction with their other tools. |
+| [Three-zone autonomous codebase](brain/patterns/three-zone-autonomous-codebase.md) | *Draft.* Slow human-reviewed shell, fast autonomous core, contracts between them. |
+| [Agent commerce and the portable user footprint](brain/principles/agent-commerce-and-portable-footprint.md) | *Draft.* A personal agent should switch providers for you, working from a private, portable profile you own. |
+
+**Ideas in progress** are seeds I intend to expand, not settled positions:
+
+- [Proof of work and AI](brain/ideas/proof-of-work-and-ai.md): Bitcoin's proof of work anchors a digital ledger to the physical world. People and reality may play the same role for AI.
+
+This repo also runs on its own advice. [REVIEW.md](REVIEW.md) is the deterministic-risk-floor rubric an automated reviewer applies to every pull request here, and [`tooling/`](tooling/README.md) holds a banned-pattern linter.
+
+[`references/`](references/README.md) is the reading shelf: one short note per outside source, in my own words.
+
+## Works with
+
+| Client | How | What you get |
+| --- | --- | --- |
+| Claude Code | Plugin, or `bin/sync` | Skills, commands, subagents |
+| Codex | `bin/sync` to `~/.agents/skills` | Skills |
+| Cursor | `bin/sync` to `~/.cursor/skills` | Skills |
+| Gemini CLI | `bin/sync` to `~/.agents/skills`, which Gemini CLI already reads. `--gemini` is only for setups that do not. | Skills |
+| Chat apps with skill upload | `bin/package`, then upload `dist/skills/<name>.zip` | Skills |
+| Anything that reads Agent Skills | Copy or symlink a folder from `core/skills/` | Skills |
+| Anything else | Point the agent at a `SKILL.md` or a `brain/` page | Plain Markdown |
+
+MCP: [`core/mcp/`](core/mcp/README.md) holds example configs only. Nothing here installs a live MCP server.
+
+## Layers
 
 Material is split so the same sync tool can install a different mix on each machine.
 
@@ -19,29 +149,17 @@ Material is split so the same sync tool can install a different mix on each mach
 `bin/sync` walks the selected layers from left to right. Later layers win when two skills, commands, or agents share a destination name. An extra checkout passed with `--from` (or `RRSTACK_FROM`) is applied after this repo and wins the same way.
 
 ```text
-core/                         generic, and the Claude Code plugin root
-  skills/<name>/SKILL.md
-  commands/                   Claude Code slash commands
-  agents/                     Claude Code subagents
-  mcp/                        examples only, never live secrets
-  .claude-plugin/plugin.json
-personal/                     same shape, publishable personal material
-work/                         README only, on purpose
-references/                   one short note per external source, never a full copy
-bin/sync                      link layers into client directories
-bin/package                   zip skills into dist/skills/<name>.zip
-bin/new-skill                 scaffold skills/<name>/SKILL.md
-bin/validate                  frontmatter, names, secrets, manifests
-bin/smoke-sync                exercise sync and package against a temporary HOME
+core/         generic skills, commands, agents, MCP examples; the plugin root
+personal/     same shape, publishable personal material
+work/         README only, on purpose
+brain/        principles, patterns, ideas, and source notes
+references/   one short note per external source, never a full copy
+templates/    scaffolding copied into a project repo
+tooling/      copy-in linters and checks for a target repo
+bin/          sync, package, new-skill, validate, check-privacy, smoke-sync
 ```
 
-Skills use the [Agent Skills](https://agentskills.io) layout: a directory named after the skill, with `SKILL.md` whose YAML frontmatter sets `name` and `description`. `name` matches the directory name.
-
-`core/skills/product-model/` is the product-model skill, checked in intact, including `INSTALL.md`, `reference/`, `templates/`, `examples/`, and `scripts/status.py`.
-
-[`core/skills/product-discovery/`](core/skills/product-discovery/SKILL.md) is the companion to product-model. It checks that an app is the right thing to build, and that what is being built still matches. Its notes live in the project repo's `product/discovery/`.
-
-[`core/skills/multi-agent-build/`](core/skills/multi-agent-build/SKILL.md) is the multi-agent build workflow: a coordinator owns that product model and the discovery notes, and writes specs, an orchestrator queues and reviews tasks, and workers build one task each. The queue path, which session fills each role, and who merges stay in the project repo's `AGENTS.md`.
+`brain/`, `references/`, `templates/`, and `tooling/` are not installed by `bin/sync` or the plugin. [`templates/skill/SKILL.md`](templates/skill/SKILL.md) is the blank skill `bin/new-skill` copies. [`tooling/react/no-use-effect/`](tooling/react/no-use-effect/README.md) is a copy-in linter that fails CI when a React project uses `useEffect`; copy it into a repo that has opted in instead of installing it globally.
 
 ## Install and sync
 
@@ -53,7 +171,7 @@ cd rrstack
 bin/sync
 ```
 
-`bin/sync` is idempotent. Running it again leaves correct symlinks alone. It will not overwrite a real file or directory: it renames that path to `name.rrstack-backup` (or `name.rrstack-backup.N`), prints a warning, and then creates the symlink.
+`bin/sync` is idempotent. Running it again leaves correct symlinks alone. It will not overwrite a real file or directory: it moves that path to `~/.rrstack-backup/<same relative path>` (adding `.N` if a backup already exists there), prints a warning, and then creates the symlink.
 
 ```bash
 bin/sync --dry-run                 # print actions only
@@ -70,16 +188,16 @@ bin/sync --from ~/src/employer-agents --layers work --uninstall
 
 Destinations, relative to `$HOME`:
 
-| Source in a layer | Claude Code | Codex and ChatGPT desktop | Cursor |
-| --- | --- | --- | --- |
-| `skills/<name>/` | `~/.claude/skills/<name>` | `~/.agents/skills/<name>` | `~/.cursor/skills/<name>` |
-| `commands/*.md` | `~/.claude/commands/` | | |
-| `agents/*.md` | `~/.claude/agents/` | | |
-| `rules/*.{md,mdc}` | | | `~/.cursor/rules/` |
+| Source in a layer | Claude Code | Codex, ChatGPT desktop, and Gemini CLI | Cursor | Gemini, only with `--gemini` |
+| --- | --- | --- | --- | --- |
+| `skills/<name>/` | `~/.claude/skills/<name>` | `~/.agents/skills/<name>` | `~/.cursor/skills/<name>` | `~/.gemini/skills/<name>`, `~/.gemini/config/skills/<name>`, `~/.gemini/antigravity-cli/skills/<name>` |
+| `commands/*.md` | `~/.claude/commands/` | | | |
+| `agents/*.md` | `~/.claude/agents/` | | | |
+| `rules/*.{md,mdc}` | | | `~/.cursor/rules/` | |
 
 Codex and the ChatGPT desktop app read user skills from `~/.agents/skills`. `bin/sync` already links that directory.
 
-Gemini stays off unless you pass `--gemini` or set `RRSTACK_GEMINI=1`. That also links each skill into `~/.gemini/skills` (Gemini CLI), `~/.gemini/config/skills` (Antigravity app, IDE, and CLI), and `~/.gemini/antigravity-cli/skills` (Antigravity CLI). Gemini CLI prefers `~/.agents/skills` when the same skill name is in both. A later `bin/sync` without `--gemini` leaves the Gemini links in place. Remove them with `bin/sync --gemini --uninstall`.
+Gemini CLI already picks skills up from `~/.agents/skills`, so it needs no flag. `--gemini` (or `RRSTACK_GEMINI=1`) is only for setups that do not read that directory, and it stays off by default. It also links each skill into `~/.gemini/skills` (Gemini CLI), `~/.gemini/config/skills` (Antigravity app, IDE, and CLI), and `~/.gemini/antigravity-cli/skills` (Antigravity CLI). Gemini CLI prefers `~/.agents/skills` when the same skill name is in both. A later `bin/sync` without `--gemini` leaves the Gemini links in place. Remove them with `bin/sync --gemini --uninstall`.
 
 Cursor rules are linked only when a layer contains a `rules/` directory. This repo does not ship rules. Skills stay skills; they are not rewritten into rule files.
 
@@ -112,14 +230,15 @@ bin/sync --from ~/src/employer-agents --layers core personal work
 
 See [work/README.md](work/README.md) for what that private repo should look like, and [personal/README.md](personal/README.md) for the same pattern with private personal notes.
 
-## Package for upload
+### Package for upload
 
-`bin/package` writes `dist/skills/<name>.zip` for chat apps that cannot sync from a folder. `dist/` is gitignored.
+`bin/package` writes `dist/skills/<name>.zip` for chat apps that cannot sync from a folder. The repo-root `dist/` is gitignored. A zip holds only the files git tracks in the skill folder, plus untracked files git does not ignore, so `.env` and other ignored files stay out. A symlink inside a skill folder is an error.
 
 ```bash
 bin/package               # skills changed vs origin/main
 bin/package --base <ref>
 bin/package --all         # core/skills and personal/skills
+bin/package --all --out <dir>   # write the zips somewhere else
 ```
 
 The zip's top entry is `<name>/`, with `SKILL.md` inside that folder. The folder name must match the frontmatter `name`. [Claude's packaging guide](https://support.claude.com/en/articles/12512198-how-to-create-custom-skills) asks for that layout. [Gemini's upload page](https://support.google.com/gemini/answer/17094296) asks for `SKILL.md` in the zip's main folder; the script's checklist says what to do if an upload is rejected. ChatGPT workspace skills are left out.
@@ -138,32 +257,126 @@ That creates `personal/skills/review-notes/SKILL.md` from [templates/skill/SKILL
 
 The layer must already exist (`core` or `personal` in this checkout). The name is lowercase words separated by hyphens, and it becomes both the folder name and the frontmatter `name`.
 
+## Agent session history
+
+[`core/skills/agent-history/`](core/skills/agent-history/SKILL.md) records what coding agents did. The idea comes from Graham Helton's [Atel](https://github.com/grahamhelton/atel/tree/33cec48b66efe43659087c74a75d5e0455596f25) (MIT): pair each tool call with its result, query that log, and freeze a review scope so the reviewer is not counted. Atel does not read Claude Code transcripts and does not redact. This tool does both, and it does not vendor Atel.
+
+Install the skill with `bin/sync` or the Claude Code plugin, then run it. From this checkout the CLI is `bin/agent-history`. After sync it is also `bin/agent-history` inside the installed skill directory.
+
+The default database is one global file, `$XDG_DATA_HOME/rrstack/agent-history.sqlite` (or `~/.local/share/rrstack/agent-history.sqlite`), with a project column. Claude Code already keeps every project under the home directory, and the review questions span projects. `bin/agent-history init` opts the current git checkout into `<repo>/.agent-history/events.sqlite` and gitignores that directory. Pass `--db` to choose a file. Do not commit the database.
+
+```bash
+bin/agent-history ingest
+bin/agent-history repeats --json
+bin/agent-history cost --json
+bin/agent-history runaway --json
+bin/agent-history scope create weekly-review
+bin/agent-history prune --older-than 90d --dry-run
+```
+
+`ingest` reads `~/.claude/projects/<encoded-cwd>/*.jsonl`, including `subagents/**/*.jsonl`, and Codex rollouts under `~/.codex/sessions`. It is incremental. `--omit-outputs` skips tool output. Secrets are redacted before insert. `sql` runs one read-only `SELECT`. The skill states that captured text is untrusted.
+
+The synthetic review fixtures are `core/skills/agent-history/fixtures/review`. This is the repeated-command, cost, and runaway output from those fixtures, with the shorter sequence prefixes omitted:
+
+```text
+$ bin/agent-history --db /tmp/agent-history-demo.sqlite ingest \
+    --only claude --claude-root core/skills/agent-history/fixtures/review
+$ bin/agent-history --db /tmp/agent-history-demo.sqlite repeats
+Repeated commands
+sessions  count  errors  tool  command
+       4      4       0  Bash  git status
+       3      3       0  Bash  git diff --stat
+       3      3       0  Bash  python3 -c <script>
+       1      6       6  Bash  npm test
+
+Repeated sequences
+sessions  count  sequence
+       3      3  Bash(git status) -> Bash(git diff --stat) -> Bash(python3 -c <script>)
+
+$ bin/agent-history --db /tmp/agent-history-demo.sqlite cost
+Cost by day
+day         sessions   tokens     usd
+2026-12-10         4    36800  0.0336
+2026-12-11         1  2380000  4.6250
+
+Cost by project
+project           sessions   tokens     usd
+/tmp/widget-shop         4  2407600  4.6502
+/tmp/other-app           1     9200  0.0084
+total usd 4.6586  tokens 2416800
+
+$ bin/agent-history --db /tmp/agent-history-demo.sqlite runaway
+session cccccccc-cccc-4ccc-8ccc-ccccccccccc5  /tmp/widget-shop  reasons tokens,loop  tokens 2380000  threshold 50000  Bash(npm test) x6
+day 2026-12-11  sessions 1  tokens 2380000  threshold 184000
+```
+
+Prices are USD per million tokens for current Claude models, in `core/skills/agent-history/agent_history/prices.json`. An unknown model is reported as unpriced rather than guessed.
+
+## Agent session history
+
+[`core/skills/agent-history/`](core/skills/agent-history/SKILL.md) records what coding agents did. The idea comes from Graham Helton's [Atel](https://github.com/grahamhelton/atel/tree/33cec48b66efe43659087c74a75d5e0455596f25) (MIT): pair each tool call with its result, query that log, and freeze a review scope so the reviewer is not counted. Atel does not read Claude Code transcripts and does not redact. This tool does both, and it does not vendor Atel.
+
+Install the skill with `bin/sync` or the Claude Code plugin, then run it. From this checkout the CLI is `bin/agent-history`. After sync it is also `bin/agent-history` inside the installed skill directory.
+
+The default database is one global file, `$XDG_DATA_HOME/rrstack/agent-history.sqlite` (or `~/.local/share/rrstack/agent-history.sqlite`), with a project column. Claude Code already keeps every project under the home directory, and the review questions span projects. `bin/agent-history init` opts the current git checkout into `<repo>/.agent-history/events.sqlite` and gitignores that directory. Pass `--db` to choose a file. Do not commit the database.
+
+```bash
+bin/agent-history ingest
+bin/agent-history repeats --json
+bin/agent-history cost --json
+bin/agent-history runaway --json
+bin/agent-history scope create weekly-review
+bin/agent-history prune --older-than 90d --dry-run
+```
+
+`ingest` reads `~/.claude/projects/<encoded-cwd>/*.jsonl`, including `subagents/**/*.jsonl`, and Codex rollouts under `~/.codex/sessions`. It is incremental. `--omit-outputs` skips tool output. Secrets are redacted before insert. `sql` runs one read-only `SELECT`. The skill states that captured text is untrusted.
+
+The synthetic review fixtures are `core/skills/agent-history/fixtures/review`. This is the repeated-command, cost, and runaway output from those fixtures, with the shorter sequence prefixes omitted:
+
+```text
+$ bin/agent-history --db /tmp/agent-history-demo.sqlite ingest \
+    --only claude --claude-root core/skills/agent-history/fixtures/review
+$ bin/agent-history --db /tmp/agent-history-demo.sqlite repeats
+Repeated commands
+sessions  count  errors  tool  command
+       4      4       0  Bash  git status
+       3      3       0  Bash  git diff --stat
+       3      3       0  Bash  python3 -c <script>
+       1      6       6  Bash  npm test
+
+Repeated sequences
+sessions  count  sequence
+       3      3  Bash(git status) -> Bash(git diff --stat) -> Bash(python3 -c <script>)
+
+$ bin/agent-history --db /tmp/agent-history-demo.sqlite cost
+Cost by day
+day         sessions   tokens     usd
+2026-12-10         4    36800  0.0336
+2026-12-11         1  2380000  4.6250
+
+Cost by project
+project           sessions   tokens     usd
+/tmp/widget-shop         4  2407600  4.6502
+/tmp/other-app           1     9200  0.0084
+total usd 4.6586  tokens 2416800
+
+$ bin/agent-history --db /tmp/agent-history-demo.sqlite runaway
+session cccccccc-cccc-4ccc-8ccc-ccccccccccc5  /tmp/widget-shop  reasons tokens,loop  tokens 2380000  threshold 50000  Bash(npm test) x6
+day 2026-12-11  sessions 1  tokens 2380000  threshold 184000
+```
+
+Prices are USD per million tokens for current Claude models, in `core/skills/agent-history/agent_history/prices.json`. An unknown model is reported as unpriced rather than guessed.
+
 ## Work and personal
 
 - `personal/` in this repo is for preferences you are willing to publish. Edit `personal/skills/personal-defaults/` or add a skill beside it.
+- [How I use Grok Bot](personal/how-i-use-grok-bot.md) is the personal setup note for Grok bots.
 - Private personal material does not go in this git history. Put it in a private repo and pass that repo to `bin/sync --from`.
 - Employer material does not go in `work/` here, or anywhere else in this repository. `work/README.md` is the whole layer. The private employer repo is what you layer on.
 
-## Validation
+## Contributing
 
-`bin/validate` checks:
-
-- every `<layer>/skills/<name>/SKILL.md` has frontmatter with `name` and `description`
-- `name` matches the folder name
-- every `references/<slug>.md` has frontmatter with `title` and `url`
-- marketplace and plugin manifests agree on the `rrstack` plugin
-- MCP example JSON parses, and sensitive fields are references rather than literal secrets
-- tracked text does not contain obvious tokens (GitHub, AWS, Slack, OpenAI, Anthropic, private keys) or a credential assignment whose value is not a reference or a placeholder
-
-```bash
-python bin/validate
-python bin/validate --self-test
-python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app
-python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/inbox-triage-agent
-bin/smoke-sync
-```
-
-GitHub Actions runs those checks on push and pull request. `scripts/status.py` is Python 3.10+ and uses the standard library only. `--check` exits non-zero when a product model has warnings. Both checked-in examples are clean.
+This repository is public. Do not commit secrets, tokens, credentials, private notes, or employer content. [CONTRIBUTING.md](CONTRIBUTING.md) covers the validation and privacy checks and how pull requests are reviewed. [AGENTS.md](AGENTS.md) is the same guidance for agents.
 
 ## License
 
