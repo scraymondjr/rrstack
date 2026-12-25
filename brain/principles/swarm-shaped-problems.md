@@ -20,8 +20,8 @@ Check the shape of a problem before adding agents to it. Default to a single age
 ## Three shapes
 
 1. **Single-agent task.** Most knowledge work: implement a feature, visualize a PR, review a doc.
-2. **Agentic map-reduce.** Do X for all N records in parallel. Often mislabeled a swarm.
-3. **Swarm.** Independent agents collaborating via some messaging protocol towards a shared or adversarial goal.
+2. **Agentic map-reduce.** The same job run over every record in parallel. Often mislabeled a swarm.
+3. **Swarm.** Independent agents that message each other while working toward a shared goal, or against each other.
 
 ## What a swarm buys
 

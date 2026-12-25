@@ -20,7 +20,7 @@ Good code and architecture adheres to an acyclic dependency graph. Dependencies 
 
 ## Why it matters
 
-- A module can be understood, tested, replaced, and built with only what is beneath it.
+- A module can be understood, tested, replaced, and built with only what is beneath it, or permitted beside it.
 - Blast radius is readable from the graph.
 - A cycle makes its members effectively one module.
 - Agents add whatever import makes the task pass, so structure decays quickly unless something checks it.

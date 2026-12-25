@@ -35,4 +35,4 @@ Write in plain, tight prose and tables (target ~500–750 words; no jargon or fi
 
 ## Attribution
 
-Adapted from [sorrycc/skills](https://github.com/sorrycc/skills) at commit `46dcafc` (`46dcafce7ec7a8a0ba3524a4647b370661a09465`). MIT License, Copyright (c) 2026 sorrycc. See [LICENSE](LICENSE). Improved against a blind eval: belief tables capped at 5–7 items, binary framing is not recycled as options, and pre-commitment tests require numeric pass/fail thresholds.
+Adapted from [sorrycc/skills](https://github.com/sorrycc/skills/tree/46dcafce7ec7a8a0ba3524a4647b370661a09465) at commit `46dcafc` (`46dcafce7ec7a8a0ba3524a4647b370661a09465`). [MIT License at that commit](https://github.com/sorrycc/skills/blob/46dcafce7ec7a8a0ba3524a4647b370661a09465/LICENSE), Copyright (c) 2026 sorrycc. See [LICENSE](LICENSE). Improved against a blind eval: belief tables capped at 5–7 items, binary framing is not recycled as options, and pre-commitment tests require numeric pass/fail thresholds.
