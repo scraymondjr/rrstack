@@ -1,6 +1,8 @@
 ---
 title: ICM Architect (Interpretable Context Methodology)
 url: https://github.com/RinDig/icm-architect
+commit: 8bc2f5610d3843b3ffa31a142effe6b6337fef3c
+license: https://github.com/RinDig/icm-architect/blob/8bc2f5610d3843b3ffa31a142effe6b6337fef3c/LICENSE
 author: Jake Van Clief
 saved: 2026-12-20
 tags: context-engineering, folder-architecture, agent-workflows
@@ -9,7 +11,7 @@ related_skills:
 
 # ICM Architect (Interpretable Context Methodology)
 
-Jake Van Clief. Agent skill at [RinDig/icm-architect](https://github.com/RinDig/icm-architect). Follows "Folder Structure as Agent Architecture" (Van Clief & McDermott, arXiv:2603.16021).
+Jake Van Clief. Agent skill at [RinDig/icm-architect](https://github.com/RinDig/icm-architect/tree/8bc2f5610d3843b3ffa31a142effe6b6337fef3c). Follows "Folder Structure as Agent Architecture" (Van Clief & McDermott, arXiv:2603.16021). The commit was added later: it is the latest one on the day this note was saved.
 
 ## Summary
 

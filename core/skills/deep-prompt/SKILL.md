@@ -18,7 +18,7 @@ Choose by stakes. Do **not** run all three passes on every task.
 | Stakes | Passes |
 | --- | --- |
 | Low risk or small | Skip this skill and do the task, or run Pass 1 only |
-| Medium or higher | Pass 1 + Pass 2, then pause for confirmation before executing |
+| Medium | Pass 1 + Pass 2, then pause for confirmation before executing |
 | High: complex analysis, architecture, or strategy | Pass 1 + Pass 2 + Pass 3 |
 
 ## Pass 1: Alignment and unstated assumptions
@@ -32,25 +32,27 @@ The list matters as much as the restatement. You can paraphrase the goal correct
 
 ## Pass 2: Deeper, not bigger
 
-Ask for a deeper version of the task, not a bigger one. Before rewriting the prompt, answer:
+The aim is more depth on the same task, not more scope. Work out four things, then rewrite the prompt around them:
 
-1. What would a top professional in this field do here that is not being asked for?
-2. What is the rawest source material they would start from, instead of what has already been digested? (Code, logs, data, primary documents, the people affected.)
-3. Which specific methods and tools would they use?
-4. What, other than the user or you, would independently show the result is right? (A test, a measurement, a primary source, an observed outcome.)
+| Question | What to write down |
+| --- | --- |
+| Expert moves | The steps a leading practitioner would take here without being told to |
+| Primary material | Where they would begin: code, logs, data, original documents, the people affected. Not a summary someone else already made |
+| Method | The named techniques and tools they would reach for |
+| Outside proof | A check that does not depend on your word or the user's: a test, a measurement, a primary source, an observed outcome |
 
-Rewrite the prompt to ask for exactly that. Then **stop and show the rewritten prompt** to the user. Run it only after they confirm, so a wrong turn does not burn a whole run.
+The rewritten prompt asks for those four things and nothing wider. **Show it to the user and wait.** Run it only once they confirm, so a wrong aim costs one message and not a whole run. When nobody is there to confirm, such as a scheduled or delegated run, state the rewritten prompt and the assumptions at the top of the result and continue.
 
 ## Pass 3: Decompose and blind critique
 
 1. Break the confirmed task into subproblems and solve each separately. Assemble a first answer.
-2. Spawn a fresh subagent. Give it the original brief only, and have it write acceptance tests **before it sees the first answer**.
-3. Then give it the first outputs. Have it critique them like a picky expert, looking for:
-   - naivete and lack of depth
-   - lack of situational understanding or context
-   - wishful thinking
-   - under-thinking and over-thinking
-4. Treat the criticisms and failed tests as a second layer of problems. Solve them and return the revised version.
+2. Spawn a fresh subagent. Give it only the brief the user confirmed in Pass 2, and have it write acceptance tests **before it sees the first answer**.
+3. Then give it the first answer and ask for a demanding specialist's review. It should mark where the answer:
+   - stays on the surface or misses what a practitioner would know
+   - ignores the actual situation and its constraints
+   - assumes things will go well without evidence
+   - spends too little thought on a hard part, or too much on an easy one
+4. Each criticism and each failed test is a new problem. Solve them and return the revised version.
 
 The order in steps 2 and 3 is the point: tests written after reading an answer tend to bend toward it. If you cannot spawn a subagent, say that the critique was not independent.
 
@@ -63,7 +65,7 @@ The order in steps 2 and 3 is the point: tests written after reading an answer t
 ## Related
 
 - [first-principles](../first-principles/SKILL.md): when the framing itself may be wrong or a problem is stuck.
-- `decision-tree`: the skill that sizes effort by risk.
+- [decision-tree](../decision-tree/SKILL.md): sizes effort by risk.
 
 ## Attribution
 

@@ -7,7 +7,9 @@
 A skill under <layer>/skills/<name>/SKILL.md must start with YAML
 frontmatter that sets `name` and `description`, and `name` must equal
 the folder name. Each source note in references/ must set `title` and
-`url`. The secret scan is a regex pass for well-known token
+`url`, and a note about a GitHub repo must pin `commit` and `license`.
+"Adapted from" and "copied from" GitHub links must point at a full
+commit SHA. The secret scan is a regex pass for well-known token
 shapes and for credential assignments whose value is not a reference
 (`op://`, `$VAR`, `${VAR}`) or an obvious placeholder.
 """
@@ -160,6 +162,58 @@ def check_skills() -> list[str]:
 REFERENCE_SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
+# A repo we cite can change its code or its license, so citations name a commit.
+# Git object ids are 40 hex characters (SHA-1) or 64 (SHA-256).
+FULL_SHA = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+GITHUB_REPO = re.compile(
+    r"https?://(?:www\.)?github\.com/([\w.-]+/[\w.-]*[\w-])(?:/(?:tree|blob|raw|commit)/([^/\s)>\"'`#?]+))?"
+)
+ATTRIBUTION = re.compile(r"(?i)\b(?:adapted|copied|derived|imported|ported|vendored) from\b")
+
+
+def source_pin_errors(meta: dict[str, str]) -> list[str]:
+    """Check that a source note about a GitHub repo pins its commit and license."""
+    repo = GITHUB_REPO.match(meta.get("url", "").strip())
+    if repo is None:
+        return []
+    errors: list[str] = []
+    commit = meta.get("commit", "").strip()
+    if not FULL_SHA.fullmatch(commit):
+        errors.append("frontmatter commit must be the full SHA of the source commit")
+    license_url = meta.get("license", "").strip()
+    pinned = GITHUB_REPO.match(license_url)
+    if license_url != "none" and (
+        pinned is None or pinned.group(1).lower() != repo.group(1).lower() or pinned.group(2) != commit
+    ):
+        errors.append("frontmatter license must link the license file at that commit, or be none")
+    return errors
+
+
+def unpinned_attributions(text: str) -> list[tuple[int, str]]:
+    """Return (line_number, repo) for attribution links that name no full SHA."""
+    return [
+        (number, match.group(1))
+        for number, line in enumerate(text.splitlines(), start=1)
+        if ATTRIBUTION.search(line)
+        for match in GITHUB_REPO.finditer(line)
+        if not FULL_SHA.fullmatch(match.group(2) or "")
+    ]
+
+
+def check_citations() -> list[str]:
+    errors: list[str] = []
+    for path in iter_text_files():
+        if path.suffix != ".md":
+            continue
+        rel = path.relative_to(REPO_ROOT)
+        text = path.read_text(encoding="utf-8")
+        if path.name != "README.md" and rel.parts[:-1] in {("references",), ("brain", "sources")}:
+            errors.extend(f"{rel}: {error}" for error in source_pin_errors(parse_frontmatter(text) or {}))
+        for number, repo in unpinned_attributions(text):
+            errors.append(f"{rel}:{number}: link {repo} at a full commit SHA (/tree/<sha>)")
+    return errors
+
+
 def check_references() -> list[str]:
     errors: list[str] = []
     folder = REPO_ROOT / "references"
@@ -237,12 +291,10 @@ def check_manifests() -> list[str]:
             "plugin.json: author.name is required",
             errors,
         )
-        if isinstance(rrstack, dict) and plugin.get("version") and rrstack.get("version"):
-            require(
-                plugin.get("version") == rrstack.get("version"),
-                "plugin.json version and marketplace entry version differ",
-                errors,
-            )
+    # Without a version, Claude Code detects updates by commit. A fixed version hides them.
+    for where, manifest in (("marketplace.json", marketplace), ("marketplace.json: rrstack", rrstack), ("plugin.json", plugin)):
+        if isinstance(manifest, dict):
+            require("version" not in manifest, f"{where}: remove version, see Plugin versions in AGENTS.md", errors)
     errors.extend(check_mcp_examples())
     return errors
 
@@ -361,6 +413,29 @@ def self_test() -> int:
     meta = parse_frontmatter("---\nname: demo\ndescription: >\n  Use when needed.\n---\n\n# Demo\n")
     if not meta or meta.get("name") != "demo" or "Use when needed." not in meta.get("description", ""):
         failures.append(f"frontmatter parser failed: {meta!r}")
+    repo, sha = "https://github.com/octo/demo", "a" * 40
+    pinned = {"url": repo, "commit": sha, "license": f"{repo}/blob/{sha}/LICENSE"}
+    for meta, count in (
+        (pinned, 0),
+        ({**pinned, "license": "none"}, 0),
+        ({"url": "https://example.com/post"}, 0),
+        ({"url": repo}, 2),
+        ({**pinned, "commit": sha[:7]}, 2),
+        ({**pinned, "license": f"{repo}/blob/main/LICENSE"}, 1),
+        ({**pinned, "license": f"https://github.com/octo/other/blob/{sha}/LICENSE"}, 1),
+    ):
+        if len(source_pin_errors(meta)) != count:
+            failures.append(f"source pin check expected {count} error(s): {meta!r}")
+    for line, count in (
+        (f"Adapted from [demo]({repo}/tree/{sha}).", 0),
+        (f"Adapted from [demo]({repo}/tree/{'b' * 64}).", 0),
+        (f"Uses [demo]({repo}).", 0),
+        (f"Adapted from [demo]({repo}).", 1),
+        (f"Copied from {repo}/blob/main/a.md", 1),
+        (f"Adapted from [demo]({repo}/tree/{sha[:7]}).", 1),
+    ):
+        if len(unpinned_attributions(line)) != count:
+            failures.append(f"attribution check expected {count} hit(s): {line!r}")
     if failures:
         for failure in failures:
             print(f"self-test failed: {failure}", file=sys.stderr)
@@ -375,7 +450,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
-    errors = check_skills() + check_references() + check_manifests() + scan_secrets()
+    errors = check_skills() + check_references() + check_citations() + check_manifests() + scan_secrets()
     privacy = subprocess.run(
         [sys.executable, str(REPO_ROOT / "bin" / "check-privacy")],
         cwd=REPO_ROOT,
