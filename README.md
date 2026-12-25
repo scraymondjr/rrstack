@@ -116,6 +116,7 @@ Before coding a prompt that adds a feature or has several requirements, load the
 | [Verification ladder and banned patterns](brain/patterns/verification-ladder-and-banned-patterns.md) | When generating code is cheap, verification is the product. |
 | [Deterministic risk floors](brain/patterns/deterministic-risk-floors.md) | In automated review, path rules set a minimum risk. A model can raise it and cannot lower it. |
 | [Risk-based decision tree](brain/patterns/risk-based-decision-tree.md) | Let the risk set the design effort. Low risk: act. High risk: confirm the value, then proceed in checkpointed chunks. |
+| [System One model selection](brain/patterns/system-one-model-selection.md) | Route each pipeline step by the shape of its answer: code for exact rules, an extraction model for typed values, a decision model for a pick among listed options, an LLM for open-ended work. |
 | [Agent tool feedback](brain/patterns/agent-tool-feedback.md) | Give agents a tool for reporting friction with their other tools. |
 | [Three-zone autonomous codebase](brain/patterns/three-zone-autonomous-codebase.md) | *Draft.* Slow human-reviewed shell, fast autonomous core, contracts between them. |
 | [Agent commerce and the portable user footprint](brain/principles/agent-commerce-and-portable-footprint.md) | *Draft.* A personal agent should switch providers for you, working from a private, portable profile you own. |
