@@ -1,16 +1,17 @@
 ---
 name: multi-agent-build
 description: >
-  Use when several agents build one repo: a coordinator owns the product
-  model and writes specs, an orchestrator queues and reviews tasks, and
-  workers implement one task each. Also use when writing the queue,
+  Use when several agents build one repo: a lead owns the product model,
+  writes specs, and queues tasks, workers implement one task each, and a
+  fresh reviewer checks each result. Larger projects can split the lead
+  into a coordinator and an orchestrator. Also use when writing the queue,
   handing off a ready spec, reviewing a worker result, or resuming a
   task stopped by a usage limit.
 ---
 
 # Multi-agent build
 
-Three roles share one repo. The product model is what the product is. The queue is the work still to do. A pull request is how a task leaves a worker.
+A lead and its workers share one repo. The product model is what the product is. The queue is the work still to do. A pull request is how a task leaves a worker.
 
 This skill is the handoff contract. It does not name a repo, a queue path, or which assistant, bot, or coding session fills a role. Those choices belong in the project repo's `AGENTS.md`. Copy [templates/AGENTS.md](templates/AGENTS.md) into that file and fill it in.
 
@@ -18,9 +19,23 @@ The coordinator keeps the model with the [product-model](../product-model/SKILL.
 
 ## Roles
 
+**Lead.** The default. One session that talks to the human owner and does both the coordinator's and the orchestrator's work below. It does not implement tasks. Wherever this skill names the coordinator or the orchestrator, that is the lead, and `blocked: coordinator` and `blocked: orchestrator` both wait on the lead. The queue, the [spec-ready](#spec-ready) checklist, and the review still apply.
+
+**Reviewer.** With a lead, a fresh agent reviews each pull request, because the lead wrote the spec and may review against what it meant instead of what it wrote. Give the reviewer only the task, the spec, the proof, and the pull request, not the lead's conversation. It follows [Review](#review) and reports accept or send back with the gaps. The lead records the result. The reviewer is never the worker who wrote the code.
+
+### When to split the lead
+
+Use a separate coordinator and orchestrator when at least one of these is true:
+
+- Tracking workers crowds out product discussion with the owner.
+- Several repos or queues run at once.
+- Work continues for hours without the owner.
+
+Otherwise keep one lead. Record the choice in `AGENTS.md`.
+
 **Coordinator.** The assistant that talks to the human owner. It owns the product model and the discovery notes, decides what is next, and writes specs. It does not implement tasks.
 
-**Orchestrator.** An assistant bot or a lead Claude Code session. It splits a ready spec into small tasks in the queue, dispatches one task to one worker, reviews the result against the spec, and updates the model. On a small project the coordinator and the orchestrator are the same session. Say so in `AGENTS.md`. The queue and the review still happen, and the reviewer is not the worker who wrote the code.
+**Orchestrator.** An assistant bot or a lead Claude Code session. It splits a ready spec into small tasks in the queue, dispatches one task to one worker, reviews the result against the spec, and updates the model. When it is separate from the coordinator, it is the second reader of the spec and can review results itself.
 
 **Worker.** A Claude Code or Codex session. Claude Code sessions stop when their usage limit hits, so every task must be resumable. A worker builds one task, attaches proof, opens a pull request, and stops.
 
@@ -117,7 +132,7 @@ The next worker checks out that branch and does the recorded next step. It does 
 
 ## Review
 
-The orchestrator reviews the pull request against the task's acceptance bullets and the spec. Taste is not a criterion.
+The orchestrator, or the fresh reviewer when there is a lead, reviews the pull request against the task's acceptance bullets and the spec. Taste is not a criterion.
 
 **Accept** when every acceptance bullet is met, the proof covers those bullets, failures are listed, `/update-model` was run, `scripts/status.py --check` exits 0, and the pull request stays inside the task. On the task branch, set the queue status to `done` and write the review note and the date in that same update. Update the model if the review changed a status. Run `scripts/status.py --check` again. Tell the merger the pull request is ready. Merging is the merger's step, unless `AGENTS.md` names the orchestrator.
 
@@ -139,7 +154,7 @@ The orchestrator reviews the pull request against the task's acceptance bullets 
 2. Reconcile the canonical queue with open task branches before adding or dispatching work.
 3. Split the spec into tasks one session can finish: one branch, one pull request, a few acceptance criteria. Append them with the next free IDs, status `todo`.
 4. Dispatch the oldest `released` task, otherwise the oldest `todo` task, to one worker. Give the worker the task ID, the use case ID, the queue path, and the two commands: start with `/next-uc`, finish with proof and `/update-model`.
-5. On a result, accept or send back as above.
+5. On a result, accept or send back as above. A lead dispatches a fresh reviewer first and records its result.
 
 ### Worker
 
@@ -149,7 +164,7 @@ The orchestrator reviews the pull request against the task's acceptance bullets 
 4. On a branch that was `released`, do the recorded next step. Keep the same branch.
 5. Implement the task's acceptance criteria and nothing else.
 6. Fill in the proof block. Run `/update-model`.
-7. Open a pull request. Put the proof and the model summary on it. Set the queue entry to `review` with the proof link and the pull request URL. Push. Stop.
+7. Open a pull request. Write the description with the [pr-description](../pr-description/SKILL.md) skill, and summarize the proof and the model there. Set the queue entry to `review` with the proof link and the pull request URL. Push. Stop.
 8. If the session must stop early, follow [Usage limit](#usage-limit). Leave the task `released`, not `doing`.
 
 ## Rules

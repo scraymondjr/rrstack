@@ -25,7 +25,7 @@ The companion skill is [product-discovery](../product-discovery/SKILL.md). It ch
 
 - **Data** — entities, fields, relationships, ownership and visibility. For an agent: memory and state it may read or write.
 - **Interface** — screens, endpoints, and integrations; each lists what it shows, actions, and entities read or written. For an agent: tools and channels (chat, email, API, other agents).
-- **Workflow** — triggers, steps, and side effects, including jobs and agent actions. For an agent: triggers, routines, and allowed steps — not a script of the model's thoughts.
+- **Workflow** — triggers, steps, and side effects, including jobs and agent actions. For an agent: triggers, routines, and allowed steps — not a script of the model's thoughts. Start steps on an LLM and move each toward a classifier, then code, as its behavior becomes clear (see `reference/agentic.md`).
 - **Policy** — required for agentic or mixed apps, optional for a classic click-path app. What may run autonomously, what needs approval, hard guardrails, and success metrics.
 
 **Functional** (in `product/functional/`):

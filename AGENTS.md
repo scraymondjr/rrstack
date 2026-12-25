@@ -26,17 +26,46 @@ bin/new-skill personal your-skill-name
 
 Frontmatter `name` must match the folder name. `description` says when to load the skill. `bin/new-skill work ...` is refused.
 
+## Cite another repo at a commit
+
+When you copy, adapt, summarize, or take an idea from another repository, record the exact commit you read. A repo's code and its license can both change later. The pinned commit shows what we used and the license it had then.
+
+1. Get the full commit SHA you read, not a branch, a tag, or a short SHA: `gh api repos/<owner>/<repo>/commits/HEAD --jq .sha`, or `git rev-parse HEAD` in a clone.
+2. Open the license at that commit: `https://github.com/<owner>/<repo>/blob/<sha>/LICENSE`. Check the file name, because it varies. If there is no license file, write `none`, summarize in your own words, and do not copy anything.
+3. Record both:
+
+| Where | What to write |
+| --- | --- |
+| `references/*.md` and `brain/sources/*.md` | Frontmatter `commit: <sha>` and `license: <license URL at that commit>`, or `license: none` |
+| A copied or adapted skill or tool | `Adapted from [owner/repo](https://github.com/<owner>/<repo>/tree/<sha>) at commit <sha>`, a link to the license at that commit, and a copy of the license file in the folder |
+| Any other "adapted from" or "copied from" line | Link to `/tree/<sha>`, not to the bare repo |
+
+If you update from the source later, change the SHA and check the license again. If you do not know which commit an older note used, say so instead of guessing. A link to a tool we only recommend or run is not a citation and can stay unpinned.
+
+`bin/validate` enforces this for GitHub links. Follow it by hand for other hosts.
+
 ## Before you finish
 
 ```bash
 python bin/validate
 python bin/validate --self-test
+python bin/check-privacy
+python bin/check-privacy --self-test
+python bin/check-version-bump --self-test
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/inbox-triage-agent
 ```
 
 Run `bin/smoke-sync` if you changed `bin/sync`. It uses a temporary `HOME` and must leave this working tree clean.
 
+## Plugin versions
+
+Claude Code caches plugins by version, so any change under `core/` or `.claude-plugin/` must bump the plugin version, or `claude plugin update` will not pick it up. Bump all three together: `version` at the top of `.claude-plugin/marketplace.json`, the `rrstack` entry in it, and `core/.claude-plugin/plugin.json`. CI runs `python bin/check-version-bump origin/main` on pull requests and fails if the version is not greater than the base branch's or the three disagree.
+
+## Pull request review
+
+`REVIEW.md` is the rubric. `.github/workflows/claude-review.yml` runs only when `scraymondjr` or `scjr-grok-bot[bot]` comments `@claude` on a pull request. Claude reviews and does not merge. Auto-merge happens outside this repo, and only when the verdict is `approve`, the risk is not `high`, CI is green, the author is one of those two logins, and the pull request has no `no-automerge` label. `CONTRIBUTING.md` lists the one-time secret and app setup.
+
 ## Sync behavior
 
-`bin/sync` symlinks layers into `~/.claude/skills`, `~/.claude/commands`, `~/.claude/agents`, `~/.agents/skills`, and `~/.cursor/skills`. A `rules/` directory, if one exists, links to `~/.cursor/rules`. Real files are renamed to `*.rrstack-backup` and a warning is printed. Symlinks may be retargeted. `--dry-run` prints the plan and writes nothing. `--uninstall` removes only symlinks whose target sits inside a selected layer.
+`bin/sync` symlinks layers into `~/.claude/skills`, `~/.claude/commands`, `~/.claude/agents`, `~/.agents/skills`, and `~/.cursor/skills`. A `rules/` directory, if one exists, links to `~/.cursor/rules`. Real files are moved to `~/.rrstack-backup/<relative path>`, outside the client directories, and a warning is printed. Symlinks may be retargeted. `--dry-run` prints the plan and writes nothing. `--uninstall` removes only symlinks whose target sits inside a selected layer.

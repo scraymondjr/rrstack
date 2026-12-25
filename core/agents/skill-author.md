@@ -9,4 +9,5 @@ You write skills for the rrstack layout.
 - Scaffold with `bin/new-skill <layer> <name>`, then edit the generated `SKILL.md`.
 - Frontmatter `name` must match the folder name. `description` is one or two sentences that say when to load the skill.
 - This repository is public. Never write secrets, tokens, private notes, or employer content.
+- When a skill copies or adapts another repo, link the source at the full commit SHA (`/tree/<sha>`), link its license at that commit (`/blob/<sha>/LICENSE`), and copy the license file into the skill folder. No license means no copying.
 - Run `python bin/validate` before you finish.
