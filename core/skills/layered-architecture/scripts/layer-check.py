@@ -63,6 +63,8 @@ DEFAULT_IGNORE = [
     "**/.git/**",
     "**/__pycache__/**",
 ]
+# Usually build output, so dropping one that holds source gets a warning.
+GENERATED_IGNORE = ["**/dist/**", "**/build/**"]
 # Never source, whatever the config says.
 ALWAYS_IGNORE = ["**/node_modules/**", "**/.git/**", "**/__pycache__/**"]
 CONFIG_KEYS = {
@@ -73,6 +75,9 @@ MAX_EXAMPLES = 5
 # Simple cycles grow exponentially. Past this many in one strongly connected
 # component, report each tangled edge instead.
 MAX_CYCLES = 200
+
+# The npx fallback pins a major version so a new release cannot change results.
+DEPCRUISE_PACKAGE = "dependency-cruiser@18"
 
 INSTALL_HELP = (
     "JavaScript/TypeScript needs dependency-cruiser and typescript. "
@@ -280,16 +285,30 @@ class CodeGraph:
 
 def walk_files(config: Config) -> list[str]:
     found: list[str] = []
-    prunable = [
-        glob_regex(p) for p in [*config.ignore, *ALWAYS_IGNORE] if p.endswith("/**")
-    ]
-    for directory, children, names in os.walk(config.root):
+    prunable = {
+        p: glob_regex(p) for p in [*config.ignore, *ALWAYS_IGNORE] if p.endswith("/**")
+    }
+
+    def unreadable(error: OSError) -> None:
+        shown = config.show(Path(error.filename))
+        print(f"WARNING: cannot read {shown} ({error.strerror}); its files are not checked",
+              file=sys.stderr)
+
+    for directory, children, names in os.walk(config.root, onerror=unreadable):
         kept = []
         for child in sorted(children):
             shown = config.show(Path(directory, child)) + "/"
             rel = config.in_root(shown) or shown
-            if not any(p.fullmatch(shown) or p.fullmatch(rel) for p in prunable):
+            hits = [p for p, r in prunable.items() if r.fullmatch(shown) or r.fullmatch(rel)]
+            if not hits:
                 kept.append(child)
+            elif set(hits) <= set(GENERATED_IGNORE) and hidden_source(config, shown, hits):
+                print(
+                    f"WARNING: ignore pattern {hits[0]} skips {shown}, which holds source files. "
+                    f"To check it, set \"ignore\" in the config without {hits[0]}. "
+                    f"To keep skipping it without this warning, ignore \"{shown}**\" instead.",
+                    file=sys.stderr,
+                )
         children[:] = kept
         for name in names:
             path = Path(directory, name)
@@ -297,6 +316,28 @@ def walk_files(config: Config) -> list[str]:
             if not path.is_symlink() and not config.ignored(shown):
                 found.append(shown)
     return sorted(found)
+
+
+def hidden_source(config: Config, shown: str, patterns: list[str]) -> bool:
+    """Whether only `patterns` keep a source file under this directory out of the scan."""
+    suffixes = (
+        *((".py",) if config.language in ("auto", "python") else ()),
+        *(JS_EXTENSIONS if config.language in ("auto", "ts") else ()),
+    )
+    others = [
+        glob_regex(p) for p in [*config.ignore, *ALWAYS_IGNORE] if p not in patterns
+    ]
+    for directory, _, names in os.walk(config.base / shown):
+        for name in names:
+            path = Path(directory, name)
+            file = config.show(path)
+            rel = config.in_root(file) or file
+            if (
+                name.endswith(suffixes) and not path.is_symlink()
+                and not any(p.fullmatch(file) or p.fullmatch(rel) for p in others)
+            ):
+                return True
+    return False
 
 
 def extract(config: Config, allow_empty: bool = False) -> CodeGraph:
@@ -437,7 +478,7 @@ def depcruise_command(config: Config) -> list[str]:
     if npx:
         # Without typescript beside it, dependency-cruiser skips every .ts file.
         return [
-            npx, "--yes", "--package", "dependency-cruiser", "--package", "typescript@5", "depcruise",
+            npx, "--yes", "--package", DEPCRUISE_PACKAGE, "--package", "typescript@5", "depcruise",
         ]
     raise LayerCheckError(f"dependency-cruiser not found. {INSTALL_HELP}")
 
@@ -1090,6 +1131,9 @@ def main(argv: list[str] | None = None) -> int:
     except LayerCheckError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
+    except Exception as error:  # an unexpected failure must not look like violations (exit 1)
+        print(f"ERROR: {type(error).__name__}: {error}", file=sys.stderr)
+        return 2
 
 
 # ---------------------------------------------------------------------------
@@ -1146,6 +1190,8 @@ def self_test(python: bool, ts: bool) -> int:
             test_clean, test_inversion, test_cross_layer_cycle, test_same_layer_cycle,
             test_unassigned, test_baseline, test_mermaid, test_python_imports, test_discover,
             test_config_errors, test_cycle_enumeration, test_tangle, test_depcruise_json,
+            test_unexpected_errors, test_ignored_source, test_unreadable_directory,
+            test_depcruise_pin,
         ]
     if ts:
         tests.append(test_typescript)
@@ -1426,6 +1472,104 @@ def test_depcruise_json(directory: str) -> None:
         expect("skipped 1 source file(s), such as packages/b/i.ts" in str(error), error)
     else:
         expect(False, "a skipped source file must be an error")
+
+
+def test_unexpected_errors(directory: str) -> None:
+    """unexpected errors exit 2 with one line, never 1"""
+    global run_check
+    fixture = Fixture(directory, CLEAN_FILES, layers=TEST_LAYERS)
+    fixture.write({"src/rules/limits.py": "import api.main\n"})
+    fixture.config.chmod(0o444)
+    try:
+        if not os.access(fixture.config, os.W_OK):  # root can still write
+            text = expect_run(fixture.run("--write-baseline"), 2, "ERROR: PermissionError")
+            expect("Traceback" not in text and text.count("\n") == 1, text)
+    finally:
+        fixture.config.chmod(0o644)
+
+    def fail(error: BaseException):
+        def raiser(args: argparse.Namespace) -> int:
+            raise error
+        return raiser
+
+    original = run_check
+    try:
+        run_check = fail(OSError("disk went away"))
+        expect_run(fixture.run(), 2, "ERROR: OSError: disk went away\n")
+        run_check = fail(RuntimeError("boom"))
+        expect_run(fixture.run(), 2, "ERROR: RuntimeError: boom\n")
+        for stop in (KeyboardInterrupt(), SystemExit(3)):
+            run_check = fail(stop)
+            try:
+                fixture.run()
+            except type(stop):
+                pass
+            else:
+                expect(False, f"{type(stop).__name__} must not be swallowed")
+    finally:
+        run_check = original
+    expect_run(fixture.run(), 1, "INVERSION: rules")
+
+
+def test_ignored_source(directory: str) -> None:
+    """a default-ignored build or dist directory that holds source warns, exit unchanged"""
+    fixture = Fixture(directory, CLEAN_FILES, layers=TEST_LAYERS)
+    fixture.write({"src/build/x.py": "import api.main\n", "src/api/dist/readme.txt": ""})
+    code, out, err = fixture.run()
+    expect(code == 0 and "OK: 0 new violation(s)" in out, out + err)
+    expect("WARNING: ignore pattern **/build/** skips src/build/, which holds source" in err, err)
+    expect('without **/build/**' in err and '"src/build/**"' in err, err)
+    expect("dist" not in err and "WARNING" not in out, out + err)
+
+    (fixture.dir / "src/build/x.py").unlink()
+    fixture.write({"src/build/x.test.py": "import api.main\n", "src/build/__pycache__/x.py": ""})
+    expect(fixture.run()[2] == "", "files that other patterns ignore are not hidden source")
+
+    fixture.write({"src/build/x.py": "import api.main\n"})
+    fixture.set_config(layers=TEST_LAYERS, ignore=["src/build/**", "**/*.test.*"])
+    code, _, err = fixture.run()
+    expect(code == 0 and err == "", "ignoring the directory by path is a recorded choice")
+    fixture.set_config(layers=TEST_LAYERS, ignore=["**/*.test.*"])
+    expect_run(fixture.run(), 1, "UNASSIGNED: package 'build'")
+
+
+def test_unreadable_directory(directory: str) -> None:
+    """an unreadable directory warns instead of passing on a partial graph in silence"""
+    fixture = Fixture(directory, CLEAN_FILES, layers=TEST_LAYERS)
+    fixture.write({"src/rules/deep/x.py": "import api.main\n"})
+    locked = fixture.dir / "src/rules/deep"
+    locked.chmod(0)
+    try:
+        if os.access(locked, os.R_OK):  # root, or a platform without directory modes
+            return
+        code, out, err = fixture.run()
+    finally:
+        locked.chmod(0o755)
+    expect(code == 0 and "OK: 0 new violation(s)" in out, out + err)
+    expect("WARNING: cannot read src/rules/deep (" in err and "not checked" in err, err)
+    expect_run(fixture.run(), 1, "INVERSION: rules")
+
+
+def test_depcruise_pin(directory: str) -> None:
+    """the npx fallback pins a dependency-cruiser major version"""
+    global shutil
+    fixture = Fixture(directory, {}, layers=TEST_LAYERS)
+    (fixture.dir / "src").mkdir()
+    config = load_config(fixture.config)
+
+    class OnlyNpx:
+        @staticmethod
+        def which(name: str, path: str | None = None) -> str | None:
+            return "npx" if name == "npx" and path is None else None
+
+    original = shutil
+    try:
+        shutil = OnlyNpx  # type: ignore[assignment]
+        command = depcruise_command(config)
+    finally:
+        shutil = original
+    expect(re.fullmatch(r"dependency-cruiser@\d+", DEPCRUISE_PACKAGE), DEPCRUISE_PACKAGE)
+    expect(command[:4] == ["npx", "--yes", "--package", DEPCRUISE_PACKAGE], command)
 
 
 def test_typescript(directory: str) -> None:

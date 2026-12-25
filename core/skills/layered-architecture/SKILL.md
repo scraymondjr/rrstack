@@ -19,7 +19,9 @@ Put every package in a numbered layer. Layer 0 is the foundation, at the bottom.
 curl -fsSL https://raw.githubusercontent.com/scraymondjr/rrstack/main/core/skills/layered-architecture/scripts/layer-check.py -o scripts/layer-check.py
 ```
 
-For TypeScript or JavaScript, install the graph extractor in the target repo. Without it the script falls back to `npx`, which is slower and does not pin a version.
+That URL follows the `main` branch, which can change. To pin the script, replace `main` in the URL with a commit SHA.
+
+For TypeScript or JavaScript, install the graph extractor in the target repo. Without it the script falls back to `npx`, which is slower and pins only the major version (`dependency-cruiser@18`).
 
 ```bash
 npm install --save-dev dependency-cruiser typescript
@@ -55,7 +57,7 @@ npm install --save-dev dependency-cruiser typescript
 }
 ```
 
-`packages` maps a package name to a directory under `root`, and the longest match wins. `ignore` takes globs and replaces the default list (tests, `dist`, `build`). Files directly under `root` belong to the package `.`.
+`packages` maps a package name to a directory under `root`, and the longest match wins. `ignore` takes globs and replaces the default list: `**/__tests__/**`, `**/*.test.*`, `**/*.spec.*`, `**/dist/**`, `**/build/**`, plus `node_modules`, `.git`, and `__pycache__`, which are always skipped. When the `dist` or `build` pattern skips a directory that holds source files, the script prints a `WARNING` on stderr that names the directory and how to un-ignore it. Files directly under `root` belong to the package `.`.
 
 ## Guards
 
@@ -81,6 +83,7 @@ Not covered:
 - Runtime dependency injection, reflection, and RPC
 - File cycles inside one package
 - Code outside `root`, and more than one `tsconfig` per run
+- Symlinked directories and files, which are not followed. A directory that cannot be read is skipped with a `WARNING` on stderr
 - Other languages
 
 ## Attribution
