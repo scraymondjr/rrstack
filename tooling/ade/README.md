@@ -1,10 +1,10 @@
 # ADE
 
-ADE is the project workbench: a local page for following one project, asking questions, and recording decisions. The working app is the single-project Node server in this folder. The next UI is the verified Direction B v2 mockup in [`design/direction-b-v2.html`](design/direction-b-v2.html).
+ADE is the project workbench: a local page for following one project, asking questions, and recording decisions. The working app is the single-project Node server in this folder. The target layout is the verified Direction B v2 mockup in [`design/direction-b-v2.html`](design/direction-b-v2.html).
 
 Read [`AGENTS.md`](AGENTS.md) before changing the app. Design decisions live in [`DESIGN.md`](DESIGN.md).
 
-What the ADE is for is in [`CHARTER.md`](CHARTER.md), its terms are in [`ONTOLOGY.md`](ONTOLOGY.md), and the evidence and build order are in [`DISCOVERY.md`](DISCOVERY.md).
+What the ADE is for is in [`CHARTER.md`](CHARTER.md), its terms are in [`ONTOLOGY.md`](ONTOLOGY.md), and the evidence is in [`DISCOVERY.md`](DISCOVERY.md). The milestones, and what to build next, are in [`AGENTS.md`](AGENTS.md#milestones).
 
 ## Run locally
 
@@ -46,6 +46,6 @@ PORT=4748 ADE_PROJECT_ROOT=$PWD/fixtures/project ADE_STATE=$PWD/fixtures/project
 
 ## Current app
 
-The working server still uses a nine-box `checklist.json`, read-only Claude tools, generative UI blocks (choices, tables, flows, previews), and Apply/Discard drafts. Direction B v2 is the target layout: Focus Rail, Living Workbench, Overview / Artifacts / Activity, Working Assumptions, and inline Hard Gates.
+The working server still uses a nine-box `checklist.json`, read-only Claude tools, generative UI blocks (choices, tables, flows, previews), and Apply/Discard drafts. Direction B v2 is the target layout: Focus Rail, Living Workbench, Overview / Artifacts / Activity, decisions agents made, and inline hard gates. The records under it come first.
 
 An optional, provider-agnostic server kit is in [`deploy/`](deploy/README.md).

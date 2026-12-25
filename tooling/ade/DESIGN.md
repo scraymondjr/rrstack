@@ -2,21 +2,23 @@
 
 Verified interactive mockup: [`design/direction-b-v2.html`](design/direction-b-v2.html). Open that file in a browser. Sample projects are generic demo data.
 
+This page covers layout only. [`CHARTER.md`](CHARTER.md) and [`ONTOLOGY.md`](ONTOLOGY.md) win where they disagree. The mockup still shows two older names: "Working assumptions" are decisions an agent made, and "Coding agent" is a worker.
+
 ## Settled layout
 
 - **Focus Rail** on the left. Active projects, backlog, and grooming.
 - **Living Workbench** is the full-width center stage.
 - **Park** lives inside the `⋯` header menu, not as a top-level button.
 - No **Map** tab.
-- No **Decision Inbox**. Use **Working Assumptions** and **inline Hard Gates** only.
+- No **Decision Inbox**. Use **decisions agents made** and **inline hard gates** only.
 
 ## Project tabs
 
 Three tabs:
 
-1. **Overview** — north star, progress, working assumptions, and the open hard gate when one is waiting.
+1. **Overview** — north star, progress, decisions agents made, and the open hard gate when one is waiting.
 2. **Artifacts** — Project Charter pinned and collapsed by default, plus live search over the other artifacts.
-3. **Activity** — role badges `Rule`, `Orchestrator`, `Coding agent`, and `Reviewer`. Model names stay off the list. An entry opens full details. `Ask about this` attaches a contextual chip to the AI bar.
+3. **Activity** — badges `You`, `Rule`, `Orchestrator`, `Worker`, and `Reviewer`. Model names stay off the list. An entry opens full details. `Ask about this` attaches a contextual chip to the AI bar.
 
 ## Charter
 
@@ -28,7 +30,7 @@ The Project Charter has five fields:
 4. Tradeoff Rules
 5. Hard Gates
 
-Hard Gates pause work for spending, real-world messages, live credentials, public deploys, and deleting data. The person picks an option on the gate itself.
+A project's hard gates are the ones its charter lists. The ADE adds none of its own. The person picks an option on the gate itself.
 
 ## Open question: where Generative UI lives
 
@@ -45,4 +47,4 @@ Do not add a Map tab or a Decision Inbox to resolve this.
 
 ## What the working app still is
 
-The Node server in this folder is still the single-project nine-box workbench. Direction B v2 is the target architecture. `AGENTS.md` lists the upgrade milestones.
+The Node server in this folder is still the single-project nine-box workbench. Direction B v2 is the target architecture. `AGENTS.md` lists the milestones, and the layout is the last one.
