@@ -23,6 +23,7 @@ Catalog of pages in `brain/`. Query this file first.
 | --- | --- | --- |
 | [[patterns/agent-tool-feedback]] | active | mcp, tools, feedback |
 | [[patterns/deterministic-risk-floors]] | active | review, risk, auto-merge |
+| [[patterns/risk-based-decision-tree]] | active | decisions, risk, planning |
 | [[patterns/three-zone-autonomous-codebase]] | draft | architecture, autonomy, contracts |
 | [[patterns/verification-ladder-and-banned-patterns]] | active | verification, lint, testing |
 

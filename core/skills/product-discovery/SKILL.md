@@ -13,7 +13,7 @@ description: >
 
 [product-model](../product-model/SKILL.md) answers "what are we building and is it built?" This skill answers "is it the right thing, and does the app still match it?" It runs before the first spec, alongside the build, and after launch. Its output lives in the repo next to the model, in `product/discovery/`, so humans and coding agents read the same source.
 
-Keep it small. Each file is a page or less. Write evidence, not opinions; mark anything unverified as unverified. Discovery never edits code; it changes the product model (use cases, milestones, backlog) through the coordinator ([multi-agent-build](../multi-agent-build/SKILL.md)).
+Keep it small. Each file is a page or less. Write evidence, not opinions; mark anything unverified as unverified. Discovery never edits code; it changes the product model (use cases, milestones, backlog) through the coordinator ([multi-agent-build](../multi-agent-build/SKILL.md)). To decide how much design effort a decision deserves, use [decision-tree](../decision-tree/SKILL.md).
 
 ## Files (`product/discovery/`)
 
