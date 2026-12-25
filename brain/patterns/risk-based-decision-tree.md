@@ -16,11 +16,11 @@ related_skills:
 
 # Risk-based decision tree
 
-Stephen's decision approach: first evaluate, understand, and categorize the risks, and let the risk set how much design effort to spend.
+The decision approach: first evaluate, understand, and categorize the risks, and let the risk set how much design effort to spend.
 
 ```mermaid
 flowchart TD
-  D[Decision: what to do or how much design effort to spend] --> R[Starting decision 1: evaluate, understand, and categorize the risks]
+  D[Decision: what to do or how much design effort to spend] --> R[First: evaluate, understand, and categorize the risks]
   R --> L{Risk level?}
   L -->|Low| J[Just do it: little time on design, act, keep it easy to undo]
   L -->|High| V{Expected value there?}
@@ -49,4 +49,4 @@ Related skills: `decision-tree`, `product-discovery`.
 
 ## Timeline
 
-- **2026-12-23:** Seeded from Stephen's request for a decision tree that starts by categorizing risk.
+- **2026-12-23:** Seeded as a decision tree that starts by categorizing risk.
