@@ -13,11 +13,11 @@ description: >
 
 [product-model](../product-model/SKILL.md) answers "what are we building and is it built?" This skill answers "is it the right thing, and does the app still match it?" It runs before the first spec, alongside the build, and after launch. Its output lives in the repo next to the model, in `product/discovery/`, so humans and coding agents read the same source.
 
-Keep it small. Each file is a page or less. Write evidence, not opinions; mark anything unverified as unverified. Discovery never edits code; it changes the product model (use cases, milestones, backlog) through the coordinator ([multi-agent-build](../multi-agent-build/SKILL.md)).
+Keep it small. Each file is a page or less. Write evidence, not opinions; mark anything unverified as unverified. Discovery never edits code; it changes the product model (use cases, milestones, backlog) through the coordinator ([multi-agent-build](../multi-agent-build/SKILL.md)). To decide how much design effort a decision deserves, use [decision-tree](../decision-tree/SKILL.md).
 
 ## Files (`product/discovery/`)
 
-- `brief.md` — who it's for, the problem, the job they hire it for, current alternatives and why they fall short, why now, what it is NOT.
+- `brief.md` — who it's for, the problem, whether it is worth solving, the return pull, the job they hire it for, current alternatives and why they fall short, why now, what it is NOT.
 - `success.md` — the one north-star outcome and 3–5 signals with numeric thresholds and a time window (e.g. "40% of signups invite a partner within 48h"). Each signal names how it's measured (event, query, interview). Include guardrails that must not get worse (secrecy, cost per user, support load).
 - `assumptions.md` — a table: ID `A-n`, assumption, type (desirability / usability / feasibility / viability / ethics-safety), evidence so far, risk (impact × uncertainty: high/med/low), test, status (`untested`, `testing`, `supported`, `refuted`).
 - `tests.md` — one entry per experiment: assumption IDs, method, pass/fail threshold set BEFORE running, cost/time, result with date, decision.
@@ -32,6 +32,8 @@ Blank copies live in `templates/`. Copy them into `product/discovery/` before fi
 ### A. Frame (before specs, or when starting a new product/module)
 
 1. Interview the human (and any provided notes) briefly. Fill `brief.md`. Do not invent users or pain; leave gaps as open questions.
+   - **Problem worth solving:** is the problem worth a product? Weigh pain intensity and the value of solving it, not just frequency. Record the answer in `brief.md`.
+   - **Return pull:** what part of the product, or the product as a whole, makes users come back often? Name the pull: functional need, habit/reward loop, companion mechanics built around the core feature, or intentionally infrequent. Record it in `brief.md` so later reviews can check against it. Full definitions and examples are in the rrstack repo, [product UX pillars](https://github.com/scraymondjr/rrstack/blob/main/brain/principles/product-ux-pillars.md).
 2. Write `success.md`. Every signal needs a number, a window, and a measurement. If it can't be measured yet, add a use case to instrument it.
 3. List assumptions behind the brief and success signals. Rank them. The top 1–3 high-risk, high-uncertainty ones are the riskiest assumptions.
 4. Check for prior art: competing products, existing apps, names, and why people still have the problem. Cite URLs; label unchecked claims unverified.
