@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Puts a pushed branch into the working folder on the server, without losing what was changed there.
+#  - checklist.json is written only if the server has none yet; decisions belong to the server.
+#  - workbench/data* is never touched.
+#  - A file changed on the server (for example by Apply) is kept, and the pusher is told.
+# Settings: git config workbench.worktree and workbench.branch in this repository.
+set -euo pipefail
+
+repo=$(git rev-parse --absolute-git-dir)
+tree=$(git config --get workbench.worktree)
+branch=$(git config --get workbench.branch || echo main)
+
+new=
+while read -r _ sha ref; do [[ $ref == "refs/heads/$branch" ]] && new=$sha; done
+if [[ -z $new ]]; then echo "workbench: nothing for branch $branch, so no files were updated."; exit 0; fi
+[[ -d $tree ]] || { echo "workbench: $tree does not exist; no files were updated." >&2; exit 1; }
+
+exec 9>"$repo/workbench-deploy.lock"
+flock 9
+# What the folder was last updated from. The first time: an empty tree.
+old=$(git rev-parse -q --verify refs/workbench/deployed || git hash-object -t tree /dev/null)
+
+blob_at() { git rev-parse -q --verify "$1:$2" || true; }
+kept=0 written=0 app_changed=0 list=$(mktemp)
+trap 'rm -f "$list"' EXIT
+git diff-tree -r -z --no-renames --name-only "$old" "$new" >"$list"
+
+while IFS= read -r -d '' path; do
+  case /$path in
+    /workbench/data | /workbench/data[-/]* | */.git | */.git/*) continue ;;
+  esac
+  target=$tree/$path
+  if [[ $path == checklist.json || $path == workbench/checklist.json ]] && [[ -e $target ]]; then
+    echo "workbench: left $path alone; the server's copy is the one that counts."
+    continue
+  fi
+  # A folder that is really a link could lead the write outside the project.
+  dir=$(dirname "$target")
+  real=$(realpath -m -- "$dir") root=$(realpath -m -- "$tree")
+  if [[ $real != "$root" && $real != "$root"/* ]] || [[ -d $target ]]; then
+    echo "workbench: skipped $path (its place on the server is not a plain file)."; kept=$((kept + 1)); continue
+  fi
+  mode=$(git ls-tree "$new" -- ":(literal)$path" | cut -d' ' -f1)
+  was=$(blob_at "$old" "$path")
+  want=$(blob_at "$new" "$path")
+  have=
+  if [[ -L $target ]]; then have="link"; elif [[ -e $target ]]; then have=$(git hash-object --no-filters -- "$target"); fi
+
+  [[ $have == "$want" ]] && continue
+  if [[ -n $have && $have != "$was" ]]; then
+    echo "workbench: KEPT the server's $path; it was changed on the server."; kept=$((kept + 1)); continue
+  fi
+  if [[ -z $want ]]; then
+    rm -f -- "$target"
+  elif [[ $mode != 100644 && $mode != 100755 ]]; then
+    echo "workbench: skipped $path (links and nested repositories are not copied)."; continue
+  else
+    mkdir -p -- "$dir"
+    tmp=$(mktemp "$dir/.deploy.XXXXXX")
+    git cat-file blob "$want" >"$tmp"
+    if [[ $mode == 100755 ]]; then chmod 750 "$tmp"; else chmod 640 "$tmp"; fi
+    mv -f -- "$tmp" "$target"
+  fi
+  written=$((written + 1))
+  [[ $path == workbench/server.mjs || $path == workbench/lib/* ]] && app_changed=1
+done <"$list"
+
+git update-ref refs/workbench/deployed "$new"
+echo "workbench: updated $written file(s), kept $kept server version(s)."
+if ((kept)); then echo "workbench: copy the server's versions back, merge, and push again (deploy/README.md, \"When the server kept its version\")."; fi
+if ((app_changed)); then echo "workbench: app code changed. On the server: sudo systemctl restart workbench"; fi
