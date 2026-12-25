@@ -103,8 +103,10 @@ Before coding a prompt that adds a feature or has several requirements, load the
 | [Risk-first discovery](brain/principles/risk-first-discovery.md) | Discovery retires risk before building. Give it a budget and stop when the next question costs more to answer than to absorb. |
 | [Feature value hierarchy](brain/principles/feature-value-hierarchy.md) | Rank work by the lever it moves: revenue, then cost (risk reduction is a cost), then quality. |
 | [Planner vs builder separation](brain/principles/planner-vs-builder-separation.md) | Keep research, specs, and coordination away from the agent that writes the code. |
+| [Swarm-shaped problems](brain/principles/swarm-shaped-problems.md) | Check the shape of a problem before adding agents. Default to one agent; most "swarms" are map-reduce. |
 | [Empirical behavioral proxies](brain/principles/empirical-behavioral-proxies.md) | Measure subjective quality with three behaviors: an immediate positive action, immediate friction, and return. |
 | [Dependencies as first-class risks](brain/principles/dependencies-as-first-class-risks.md) | No plan is delivery-ready with an unconfirmed critical dependency. |
+| [Acyclic layered dependencies](brain/principles/acyclic-layered-dependencies.md) | Dependencies form a DAG that points toward lower layers. Check for inversions and for cycles; one does not imply the other. |
 | [Visual-first communication](brain/principles/visual-first-communication.md) | Default to the densest visual medium. Prose supports it. |
 | [Verification ladder and banned patterns](brain/patterns/verification-ladder-and-banned-patterns.md) | When generating code is cheap, verification is the product. |
 | [Deterministic risk floors](brain/patterns/deterministic-risk-floors.md) | In automated review, path rules set a minimum risk. A model can raise it and cannot lower it. |
