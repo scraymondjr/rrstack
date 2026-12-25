@@ -10,7 +10,7 @@ description: >
 
 Solve the problem from checked facts instead of copied answers or the question's default framing.
 
-If it is a routine problem where the standard answer works, say so, give the standard answer, and stop. Dig only when the problem is stuck, the decision is costly or hard to reverse, or "everyone does it this way" without a clear reason.
+If it is a routine problem where the standard answer works, say so, give the standard answer, and stop. Dig only when the problem is stuck, the decision is costly or hard to reverse, or "everyone does it this way" without a clear reason. To size the effort by risk first, use [decision-tree](../decision-tree/SKILL.md).
 
 ## Workflow
 
@@ -36,3 +36,7 @@ Write in plain, tight prose and tables (target ~500–750 words; no jargon or fi
 ## Attribution
 
 Adapted from [sorrycc/skills](https://github.com/sorrycc/skills/tree/46dcafce7ec7a8a0ba3524a4647b370661a09465) at commit `46dcafc` (`46dcafce7ec7a8a0ba3524a4647b370661a09465`). [MIT License at that commit](https://github.com/sorrycc/skills/blob/46dcafce7ec7a8a0ba3524a4647b370661a09465/LICENSE), Copyright (c) 2026 sorrycc. See [LICENSE](LICENSE). Improved against a blind eval: belief tables capped at 5–7 items, binary framing is not recycled as options, and pre-commitment tests require numeric pass/fail thresholds.
+
+## Related
+
+To push a prompt toward deeper work before starting, use [deep-prompt](../deep-prompt/SKILL.md).

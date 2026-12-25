@@ -12,15 +12,15 @@ tags:
 
 # System One model selection
 
-A rubric for routing one pipeline step to deterministic code, a System One extraction model, a System One decision model, or a System Two LLM. Fable's "Rubric for Choosing System One Models". Model facts are as of 2026-12-24. Keys like [S2] resolve under [Sources](#sources).
+A rubric for routing one pipeline step to deterministic code, a System One extraction model, a System One decision model, or a System Two LLM. Model facts are as of 2026-12-24. Keys like [S2] resolve under [Sources](#sources).
 
 ## Bottom line
 
 - **Pick by the shape of the answer, not by vendor.** An exact rule goes to code, a typed value read from messy input goes to an extraction model, a pick among options you can list goes to a decision model, and open-ended writing or reasoning goes to a System Two LLM [S2].
 - **Models make judgments and code makes decisions.** Code owns thresholds, validation, math, dedupe, caches and every side effect. TypeSafe says the same: "Jev makes judgments, code makes decisions" [S1].
 - **The full chain is Extractor -> Decision model -> Code -> System Two LLM, and most steps need only one or two stages.** Skip any stage whose job a cheaper stage already does.
-- **A better question or more code can beat a new model type.** In a coding-agent trace harness, the gains were in sharper decision-model questions and code: the stop rule, companion Nouls (yes/no questions), a pre-review claim check, and dedupe in code. Clairic had a narrow, optional role.
-- **"As powerful as Opus" is a hypothesis to measure, not a verified result.** The sources hold only vendor-run cascade results [S2] and no comparison against Opus.
+- **A better question or more code can beat a new model type.** In one coding-agent pipeline (an anecdote, see the worked example), the gains were in sharper decision-model questions and code: the stop rule, companion Nouls (yes/no questions), a pre-review claim check, and dedupe in code. An extraction model had a narrow, optional role.
+- **Matching a frontier LLM with a cheaper chain is a hypothesis to measure, not a verified result.** The sources hold only vendor-run cascade results [S2] and no comparison against a frontier model.
 
 ## Taxonomy
 
@@ -96,7 +96,7 @@ flowchart TD
 | **Determinism and calibration** | Fully deterministic; no probabilities | Always well formed, "not necessarily correct"; calibration "measured, not guaranteed"; intervals can run narrow [S2] | Vendors call probabilities calibrated (OpenAI does not). Calibration is a group property, not a per-answer guarantee. `confidence` formulas differ by vendor; threshold on raw probabilities [S21][S22][S15][S16] | No calibrated probability; output varies run to run |
 | **Latency** | Negligible | Clairic p50/p95 358/736 ms on fresh text; flash roughly half (Cloudflare self-hosted tests, Nov 18; medians cut further Dec 9) [S9][S23] | Jev 70-500 ms (TypeSafe claim); Clef 2 about 100 ms (Cloudflare claim); Gemini Decision 2 120-170 ms [S1][S12][S14] | Typically seconds per turn |
 | **Cost** | Free | $0.10-$0.24 per M input, output free; each `text` field is its own billed pass [S8][S7] | $0.038-$0.24 per M input at standard uncached rates, output free [S8][S10][S14][S16] | Far higher per step. Opus pricing is not in the sources |
-| **Failure modes** | Brittle on unanticipated input; cannot judge meaning | Multi-step arithmetic, aggregating many table rows, estimates without evidence, basic forecasting; null can mean missing or not found [S2][S24] | Literal reading, math and counting, dates read as text, multi-hop, large irrelevant state, adversarial content, option-order sensitivity, no explanations [S25] | Slow, costly, re-decides, makes unsupported claims (a large share of review findings in the trace harness) |
+| **Failure modes** | Brittle on unanticipated input; cannot judge meaning | Multi-step arithmetic, aggregating many table rows, estimates without evidence, basic forecasting; null can mean missing or not found [S2][S24] | Literal reading, math and counting, dates read as text, multi-hop, large irrelevant state, adversarial content, option-order sensitivity, no explanations [S25] | Slow, costly, re-decides, makes unsupported claims (a common review finding in the pipeline example below) |
 | **Best-fit jobs** | Thresholds, validation, math, dedupe, caches, budgets, routing, side effects | Amounts, dates, names, counts, quoted spans from prose, scans and PDFs | Classify, route, gate, rerank, verify a claim, screen for injection, decide when to stop | Research, drafting, planning, explaining, fixing |
 
 ## Use when, don't use when, compose with
@@ -139,24 +139,26 @@ flowchart TD
 
 - Order stages cheapest first: code screen, then System One, then System Two only on what fails.
 - Advisory checks fail open. Gates on risky actions fail closed.
-- Starting thresholds, all to tune on labeled data: 0.7 yes / 0.3 no, and 0.9 for near-miss-prone checks (TypeSafe guidance, as relayed in the trace harness write-up).
+- Starting thresholds, all to tune on labeled data: 0.7 yes / 0.3 no (TypeSafe guidance [S21]), and 0.9 for near-miss-prone checks (our own starting point, not from a source).
 - Pin versioned model IDs and re-tune thresholds on every version change. Both TypeSafe and Google say probabilities shift between versions [S11][S15].
 
 ## Worked examples
 
-### A coding-agent trace harness (DeepSeek + Jev + code)
+### A coding-agent pipeline (DeepSeek + Jev + code)
+
+This example is an anecdote from one pipeline's unpublished logs. The "Why" column is qualitative and not citable evidence.
 
 | Stage | Category | What it does | Why |
 | --- | --- | --- | --- |
 | Tool-call gate | Code | Cache exact duplicate calls, repair arguments, enforce budgets | Traces showed many duplicate directory listings and re-reads, and some failed calls |
-| Prior-answer dedupe | Code first, then Jev | Code gathers and collapses candidates; Jev Choice plus companion Noul; shuffle and re-ask | The earlier prior-answer check missed matches and over-matched one record |
-| Stop rule | Jev + code | A "settled" Noul every few turns; code nudges at p 0.85+ and movement under 0.03 (starting points) | The existing question rarely fired, and first writes came late |
+| Prior-answer dedupe | Code first, then Jev | Code gathers and collapses candidates; Jev Choice plus companion Noul; shuffle and re-ask | A single-model check can both miss matches and over-match |
+| Stop rule | Jev + code | A "settled" Noul every few turns; code nudges at p 0.85+ and movement under 0.03 (starting points) | A stop question that rarely fires lets first writes come late |
 | Research and drafting | DeepSeek | Reads, reasons, writes | Open-ended work |
 | Draft lint | Code | Counts, quote matching, scope rules | A draft linter settles these exactly |
 | Pre-review check | Jev + code | A claim-support Choice per claim plus risk Nouls; code routes risk 0.2+ to a DeepSeek fix pass (starting point) | A large share of review findings were unsupported claims or misquotes |
 | Review | Sonnet | Only drafts that pass | Review is a major share of spend |
 
-Where Clairic could fit (untested, and it needs a Cloudflare client if the harness only talks to Jev):
+Where Clairic could fit (untested, and it needs a Cloudflare client if the pipeline only has a decision-model client):
 
 - **Locators from prose.** Pull cited file names and line ranges out of a draft as `text` fields with `pattern`, so code can fetch those lines for the claim-support question.
 - **Quoted spans.** Extract with `source_only`; code then does the exact string match against the source using the returned character offsets.
@@ -169,7 +171,7 @@ Where it would not fit:
 - A per-turn hook. Per input token, Clairic costs about 5.7x Jev's standard rate (arithmetic from [S8][S10]), each `text` field adds a billed pass, and a hook has a short timeout.
 - Recounting or summing across many rows; code does that.
 
-On the Opus goal: the plausible mechanism is fewer wasted turns plus fewer unsupported claims reaching review. Measure it on a replay set as review findings and rounds per task, cheaper-model lane against the stronger-model lane.
+On matching a stronger model with this chain: the plausible mechanism is fewer wasted turns plus fewer unsupported claims reaching review. Measure it on a replay set as review findings and rounds per task, the cheaper-model chain against the stronger model alone.
 
 ### A multi-product org's agent factory
 
@@ -190,11 +192,11 @@ flowchart LR
   C1 --> D
   D --> C2["Code: thresholds and routing"]
   C2 -->|"Admit"| AG["Persistent agent, System Two"]
-  C2 -->|"Needs a human"| UI["Review interface:<br/>Approve and send, Keep, Edit"]
+  C2 -->|"Needs a human"| UI["Review interface:<br/>approve, keep, or edit"]
   AG -.->|"Retunes filter questions"| D
 ```
 
-- **High volume:** bundle questions per request (Clef 2 takes 64, OpenAI 400, Gemini 1,000 [S12][S16][S14]).
+- **High volume:** bundle questions per request (Clef 2 takes 64, OpenAI 400, Gemini 1,000 [S12][S16][S15]).
 - **Agent-tuned filters:** the agent rewrites the question instructions and criteria; code replays the new filter against the recent event log before it goes live.
 - **Dates and times:** extract them as `datetime` and compare in code, since decision models read dates as text [S25].
 - **Audio, video or PDF events:** this is where vendor choice matters (see [Taxonomy](#taxonomy)).
@@ -235,11 +237,11 @@ A System One step earns its place when all of these hold:
 - **Clairic status** is unclear: the blog presents an updated release, while the docs still say preview.
 - **Clairic's "one parallel pass" launch claim** no longer holds for text and number fields [S9].
 - **Decision-model benchmarks and latencies** are vendor-reported, including Cloudflare's tables that rank Clef 2 above the others [S12].
-- **Jev 1.16** improvements are TypeSafe's claims. The trace harness observations predate or straddle its Dec 16 release, so re-run the replay set before moving.
+- **Jev 1.16** improvements are TypeSafe's claims. The pipeline anecdote predates or straddles its Dec 16 release, so re-run a replay set before moving.
 - **Gemini Decisions** has no GA date and stays on `v1beta`. Decision 2 changed Noul range and `score` confidence, so thresholds need recalibrating [S15].
 - **OpenAI Decisions:** confidence formula, any calibration claim, and the context window were not found.
 - **Clef 2 video input:** the Hugging Face card and the Workers AI docs disagree [S19][S13].
-- **Trace harness observations** come from unpublished traces over partial logs. Treat them as qualitative, not as citable evidence.
+- **The coding-agent pipeline example** comes from unpublished, partial logs. Treat it as qualitative, not as citable evidence.
 - **Every threshold on this page** is a starting point to tune on labeled data.
 
 ## Sources
@@ -276,4 +278,4 @@ A System One step earns its place when all of these hold:
 
 ## Timeline
 
-- **2026-12-24:** Saved Fable's System One model selection rubric, generalized for the public repo.
+- **2026-12-24:** Seeded the System One model selection rubric.

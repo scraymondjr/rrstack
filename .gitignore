@@ -24,3 +24,5 @@ id_ecdsa
 .agent-history/
 
 .privacy-denylist.local
+
+/dist/
