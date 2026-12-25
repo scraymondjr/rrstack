@@ -2,7 +2,7 @@
 
 The words the ADE uses, what each one means, and how they relate. Use these names in files, commands, and screens. The reasons are in [`CHARTER.md`](CHARTER.md).
 
-**Status: proposed.** Splitting product from project is still an [open decision](CHARTER.md#open-decisions).
+**Version 1, decided 2026-12-25**, with the [charter](CHARTER.md#decisions).
 
 ## Map
 
@@ -81,14 +81,14 @@ A new product starts with one project, so the split only shows when a second eff
 
 ## Names that clash today
 
-Eight words mean different things across this repo. This page does not rename them in the skills. It says which meaning the ADE uses.
+Eight words mean different things across this repo. In `tooling/ade`, use the last column. The skills in `core/` keep their own wording.
 
 | Word | Used today for | In the ADE |
 | --- | --- | --- |
 | Project | A folder path in [agent-history](../../core/skills/agent-history/agent_history/schema.py), one followed folder in the workbench, a whole product in the Direction B mockup | An effort. Call the folder a repo |
 | Assumption | A belief to test in [product-discovery](../../core/skills/product-discovery/SKILL.md), a choice an agent already made in Direction B | A belief to test. The other is a decision |
 | Done | Built but not verified for a use case, accepted after review for a task | Accepted. Call the use case state "built" |
-| Milestone | Use cases plus an exit test in [product-model](../../core/skills/product-model/SKILL.md), a list of build steps in [`AGENTS.md`](AGENTS.md) | Always has a test. The nine boxes become a ready-made set of milestones |
+| Milestone | Use cases plus an exit test in [product-model](../../core/skills/product-model/SKILL.md), a list of build steps in earlier ADE notes | Always has a test. The nine boxes become a ready-made set of milestones |
 | Gate | A hard gate that pauses work, easily confused with an exit test or an approval | Only the rule that pauses work |
 | Log | `BUILD-LOG.md`, `log.jsonl`, `DECISIONS.md`, and discovery's `log.md` | One activity log. The rest are filtered views of it |
 | Coding agent | The same role as "worker" in [multi-agent-build](../../core/skills/multi-agent-build/SKILL.md) | Worker |

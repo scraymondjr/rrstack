@@ -4,7 +4,7 @@ The evidence behind [`CHARTER.md`](CHARTER.md): what to build in which order, wh
 
 ## What the ADE needs, in order
 
-Build the records before the screens.
+Build the records before the screens. [`AGENTS.md`](AGENTS.md#milestones) turns this into milestones.
 
 | Order | Need | Exists | Missing |
 | --- | --- | --- | --- |
@@ -20,7 +20,7 @@ Needs 1 to 3 are enough to stop losing track of work done by hand.
 
 ## Riskiest assumptions
 
-Test A-1 first. It could mean most of this does not need building.
+A-1 matters most, because it could mean most of this does not need building. The owner chose to start with the activity log, so A-1 does not block milestone 1. Test it before starting milestone 2.
 
 | ID | Assumption | Type | Evidence so far | Risk | Test | Passes if | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |

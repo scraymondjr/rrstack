@@ -2,7 +2,7 @@
 
 What the ADE is for, and how to settle a tradeoff while building it. Terms are defined in [`ONTOLOGY.md`](ONTOLOGY.md). The assumptions behind this page, and the build order, are in [`DISCOVERY.md`](DISCOVERY.md).
 
-**Status: proposed.** The targets are first guesses. [Open decisions](#open-decisions) lists what the owner has not settled.
+**Version 1, decided 2026-12-25.** To change it, edit this page, raise the version, and add the reason under [Decisions](#decisions).
 
 The ADE is where one person runs several products with agents. It keeps what exists, what happened, and what is waiting on the person.
 
@@ -69,11 +69,11 @@ These apply to building the ADE itself:
 - Going public or deploying for real users
 - Deleting data
 
-## Open decisions
+## Decisions
 
-The rest of this page assumes the working default until the owner decides.
+The owner settled these for version 1 on 2026-12-25.
 
-| Decision | Working default | Why |
+| Question | Decision | Why |
 | --- | --- | --- |
 | Are product and project separate? | Yes. Hide the split until a product has a second project | Services outlive any one effort, and some projects have no product |
 | Who owns a project's hard gates? | That project's charter. The kernel only pauses, asks, and records | A default list in the kernel would decide what agents may do, which is a non-goal |
