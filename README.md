@@ -50,6 +50,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 | Skill | What it does |
 | --- | --- |
 | [multi-agent-build](core/skills/multi-agent-build/SKILL.md) | Runs several agents on one repo: a lead owns the product model, writes specs, and queues tasks, workers build one task each, and a fresh reviewer checks each result. |
+| [deep-prompt](core/skills/deep-prompt/SKILL.md) | Aims and deepens a costly-to-get-wrong task before running it: check the goal and unstated assumptions, ask for deeper work, and for high stakes add a blind critique. |
 | [prompt-breakdown](core/skills/prompt-breakdown/SKILL.md) | Breaks down a larger coding prompt: intent before coding, then the outcome, decisions, and talking points. Needs [one line in your agent instructions](#prompt-breakdown). |
 | [mcp-server-design](core/skills/mcp-server-design/SKILL.md) | Builds or audits an MCP server's tools: measure the live tool list, check that a model picks the right tool, then apply the design checklist. |
 | [eval-skill](core/skills/eval-skill/SKILL.md) | Evaluates a skill or a change to one with blind runs, an A/A noise floor, swapped-order A/B, and a held-out set. |
