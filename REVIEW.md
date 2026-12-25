@@ -22,7 +22,7 @@ A hard blocker is always `verdict: changes-requested`, `risk: high`, and at leas
 
 - A secret, token, key, password, or other private data is in the diff. A `${{ secrets.NAME }}` reference, a `${VAR}` / `${{VAR}}` placeholder, or an `op://` reference is not a secret.
 - Personal, private, or employer information is in the diff, including leaks a regex cannot catch: personal anecdotes, family, health, or financial details, employer or internal project names, private URLs, personal contacts, or home addresses. `bin/check-privacy` is necessary and not sufficient. This is a hard blocker: `verdict: changes-requested`, `risk: high`.
-- Employer content from Virta Health is in the diff. That means internal URLs, hostnames, customer names, prompts, or policies.
+- Employer content is in the diff. That means internal URLs, hostnames, customer names, prompts, or policies.
 - An MCP config value is a literal credential. Sensitive fields are environment references (`${VAR}`, `${{VAR}}`) or 1Password references (`op://vault/item/field`) only.
 - Copyrighted material is copied without a license and attribution. Notes in `references/` are summaries in our own words. A short quote is fine when the wording itself matters.
 - Third-party vendored content has no license file and no attribution.
