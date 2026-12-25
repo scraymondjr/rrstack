@@ -291,12 +291,10 @@ def check_manifests() -> list[str]:
             "plugin.json: author.name is required",
             errors,
         )
-        if isinstance(rrstack, dict) and plugin.get("version") and rrstack.get("version"):
-            require(
-                plugin.get("version") == rrstack.get("version"),
-                "plugin.json version and marketplace entry version differ",
-                errors,
-            )
+    # Without a version, Claude Code detects updates by commit. A fixed version hides them.
+    for where, manifest in (("marketplace.json", marketplace), ("marketplace.json: rrstack", rrstack), ("plugin.json", plugin)):
+        if isinstance(manifest, dict):
+            require("version" not in manifest, f"{where}: remove version, see Plugin versions in AGENTS.md", errors)
     errors.extend(check_mcp_examples())
     return errors
 

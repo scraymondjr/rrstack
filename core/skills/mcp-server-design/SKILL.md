@@ -57,7 +57,7 @@ Call `tools/list` and record the following from the serialized `tools` array. St
 
 When call logs exist, rank tools over the last 30 days by call count, error rate, and retries. If the logs cover a shorter window, record the window you have. If retries are not logged, say so and rank by call count and error rate. Call out tools nobody calls, tools that fail often, and tools the model retries because the first call had the wrong shape.
 
-For a new server, list the workflows the server must support. Tag each one as a *fixed sequence* (the server does it in one tool) or *judgment* (a skill or prompt, shipped outside the server for now). Map each workflow to the smallest set of tools that covers it under the client model from step 0. For an all-tools-loaded client, smallest means merging operations the checklist allows you to merge. For tool search or code mode, smallest means a tool for each operation and no tool that no workflow uses. Every workflow has a tool. That map is the audit.
+For a new server, list the workflows the server must support. Tag each one as a *fixed sequence* (the server does it in one tool, which counts as one operation under every client model and as a write if any step writes) or *judgment* (a skill or prompt, shipped outside the server for now). Map each workflow to the smallest set of tools that covers it under the client model from step 0. For an all-tools-loaded client, smallest means merging operations the checklist allows you to merge. For tool search or code mode, smallest means a tool for each operation and no tool that no workflow uses. Every workflow, including a judgment one, is covered by tools. That map is the audit.
 
 ## Step 2 — Selection eval
 
