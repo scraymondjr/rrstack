@@ -34,14 +34,12 @@ Delight is mostly a human requirement, but it can matter for agents too.
 
 What does someone feel after using it? Design so the true state leaves them reassured, capable, or clear on the next step, not anxious, ashamed, or judged. This matters most for things people check often and for subjects that carry worry: money, health, deadlines, performance.
 
-- **Answer the worry first.** When the reassuring fact is true, say it before the raw figure: "Bills are covered", then the amount.
-- **Give a number its fair context.** Pace, usual, or progress: "$160 a day for 8 days", "about where you usually are". A bare number invites the worst reading.
-- **Do not make a normal cycle look like failure.** A figure that always falls (money until payday, battery, quota) should not turn red just for falling. Keep alarm for a real problem.
-- **Bad news comes with one action.** "Short $140 before payday" plus the fix, not a warning and a score.
-- **Reward what the person did, not their circumstances.** A streak counts things handled on time, never how much is left.
-- **Framing is not spin.** Change order, context, and tone. Never hide, soften, or delay the truth; the person came for the real figure. The same honesty rule as return pull applies.
-
-Example: a "left until payday" number burns down every pay period. Shown alone it reads as loss. Shown as "Bills are covered · $1,284 · $160 a day for 8 days", against the usual pay period, the same fact reads as being on top of things.
+- **Answer the worry first.** When the reassuring fact is true, say it before the raw figure. A lab result page that opens with "All results in the normal range" and then lists the values, not a table the patient has to decode.
+- **Give a number its fair context.** A bare number invites the worst reading. "18% battery" is alarming; "18%, about 3 hours, enough to get home" is not.
+- **Do not make a normal cycle look like failure.** Some figures always fall: a monthly budget, a battery, a data allowance. Falling is not a problem, so it should not turn red. Keep alarm for when the person will actually run out.
+- **Bad news comes with one action.** "Storage is full" plus "Free up 4 GB" beats a warning banner and a percentage.
+- **Reward what the person did, not their circumstances.** A fitness app that praises the walk taken, not one that scolds a low step count on a sick day.
+- **Framing is not spin.** Change order, context, and tone. Never hide, soften, or delay the truth; the person came for the real answer. The same honesty rule as return pull applies.
 
 ## Problem worth solving (pain x value x frequency)
 
@@ -69,4 +67,4 @@ Related skills: `product-discovery`, `ux-review`, `mcp-server-design`.
 ## Timeline
 
 - **2026-12-24:** Recorded the three minimum product and UX questions: delight, problem worth solving, and return pull, including companion features as a source of return pull.
-- **2026-12-24:** Added "Feeling" under delight: frame the true state so it leaves people reassured or able to act, not anxious. Came from a payday burndown number in a personal finance app that would read as loss when low.
+- **2026-12-24:** Added "Feeling" under delight: frame the true state so it leaves people reassured or able to act, not anxious. Prompted by a balance that counts down to payday, which reads as loss when shown as a bare number.
