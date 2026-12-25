@@ -31,6 +31,7 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/decision-tree/` | Decide what to do and how much design effort to spend, starting from the risks, with go/no-go checkpoints for high-risk work |
 | `skills/layered-architecture/` | Put every package in a numbered layer. `scripts/layer-check.py` fails on upward dependencies, package cycles, and unassigned packages |
 | `skills/deep-prompt/` | Check the goal and assumptions, ask for deeper work, and for high stakes run a blind critique. Tiered by stakes |
+| `skills/ui-craft/` | Build-time UI routine: start from what exists, cut, arrange, settle the states, check the rendered screen. `ux-review` is the post-build companion |
 | `commands/` | Claude Code slash commands. `open.md` opens the most recently mentioned PR, issue, file, or URL (macOS). `next-uc.md` and `update-model.md` are symlinks into the product-model skill templates |
 | `agents/` | Subagents for keeping a product model and for writing skills |
 | `mcp/` | Example MCP configs. Not installed by `bin/sync` and not loaded by the plugin |

@@ -1,0 +1,77 @@
+---
+name: ui-craft
+description: >
+  Use when building, changing, or polishing a UI (a page, screen, component,
+  form, dashboard, or flow) so the result is clean before anyone reviews it.
+  A build-time routine: start from what the product already has, cut what the
+  user does not need, arrange what is left, settle the states, then check the
+  rendered screen. The post-build companion is ux-review.
+---
+
+# UI craft
+
+Generated UI tends to fail the same way: it says too much, shows too much, and moves when it should hold still. Run this routine while you build so those mistakes never reach a reviewer. [`ux-review`](../ux-review/SKILL.md) is the companion. ui-craft shapes the screen as it is written, and ux-review judges the rendered result against the users and their jobs.
+
+## 0. Start from what exists
+
+Before writing markup, find the project's own rules: a `USER_EXPERIENCE.md` (also `docs/USER_EXPERIENCE.md` or `.ux/USER_EXPERIENCE.md`), a design system, a component library, a style guide. Those win over anything here.
+
+- Build from existing components, tokens, and the shared page container. A new component needs a reason.
+- If a sibling page has the same pattern, change it the same way in the same pass.
+- For a large redesign, sketch about three options that differ in structure, not in styling, and get one chosen before coding.
+
+## 1. Cut
+
+Go through the screen and ask of each element: could the user finish the task without it? If yes, it goes.
+
+| What to look at | Keep | Remove |
+| --- | --- | --- |
+| Words | One label per input, the customer's own vocabulary, one name per concept across the product, buttons that say what they do ("Create project") | Helper lines that restate the label, internal or technical names, the same fact twice on a page, slogans and clever headings, small category labels above headings, decorative numbering, all caps |
+| Data | Numbers and dates the user will act on | Counts, timestamps, and summary tiles that are only there because they were available |
+| Marks | A badge on the exception the user must notice; color that encodes a state | Badges on the normal case, borders inside borders, accent stripes on cards, glows, gradients, animated dots, icons that do not match a meaning |
+| Sections | Ones that apply to this user now | Ones that are empty and that the user cannot fill. An empty state with a call to action is for data the user can add |
+
+Explanations that only some users need can sit behind a disclosure or a tooltip, as long as touch and keyboard users can reach it. Nothing the task depends on goes there.
+
+Separate adjacent items with space or alignment. Do not glue them together with punctuation characters.
+
+When an element is removed, remove the state, props, queries, and handlers that only it used.
+
+## 2. Arrange
+
+- **Group by distance.** Things that belong together sit close. Groups sit further apart than the items inside them.
+- **Put a control where its effect is.** A filter sits on the list it filters, an edit action on the thing it edits.
+- **One focal point.** Each view has a single element that reads first, and at most one filled primary button. A simple page still needs that anchor, or it reads as blank.
+- **Use the room.** Let content take the width it has before it wraps or truncates. Do not add a narrower maximum width to text inside the page container.
+- **Fit the common screen.** The main content should be visible without scrolling on a small laptop, and the layout should still work when narrow.
+- **Line things up.** Shared edges are exactly shared. Controls in a row are the same height.
+- **Type.** Monospace is for literal machine text such as code, commands, and IDs, plus wherever the existing theme already uses it. Menus and dropdowns use the body font.
+
+## 3. Settle the states
+
+A screen is not done until every state has been looked at.
+
+- **Loading.** One skeleton shaped like the final layout. No sequence of skeletons, and no empty state shown for a moment before data arrives.
+- **No movement.** Reserve the space that loading, hover, and selected states need, so nothing shifts. Selection must not change text weight, because that changes width.
+- **Rows.** If a row opens something, the whole row is the target, and it looks clickable before the pointer is over it.
+- **Long content.** Lead with the summary. Cap long lists and let the user ask for more.
+- **Dialogs.** A dialog never opens another dialog. Use a step inside the same dialog, an inline panel, or a page, and say which you chose.
+- **Shareable views.** The selected tab and active filters live in the URL, so a reload or a shared link shows the same thing.
+
+## 4. Check the rendered screen
+
+Render it and look at the pixels, not the code. Answer each question, fix every "no" unless a project rule requires it, then cut once more.
+
+1. Does the user need every word and number here, and is each shown once?
+2. Would a customer understand every term, and does each button name its action?
+3. Is there one focal point and no more than one filled primary button?
+4. Does every border, badge, color, and icon mean something?
+5. Does the main content fit a small laptop and hold up when narrow?
+6. Do loading, hover, selection, and empty states appear without a shift or a flash?
+7. Does it match the project's components and rules, including on sibling pages?
+
+Then run [`ux-review`](../ux-review/SKILL.md) on the built result.
+
+## Attribution
+
+The underlying observations come from a post by Grant (@gwevans6) on the UI corrections he repeats most often with coding agents. This skill restates them in its own words and order. See the [reference note](https://github.com/scraymondjr/rrstack/blob/main/references/gwevans6-ai-ui-corrections.md).
