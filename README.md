@@ -135,6 +135,8 @@ This repo also runs on its own advice. [REVIEW.md](REVIEW.md) is the determinist
 | Claude Code | Plugin, or `bin/sync` | Skills, commands, subagents |
 | Codex | `bin/sync` to `~/.agents/skills` | Skills |
 | Cursor | `bin/sync` to `~/.cursor/skills` | Skills |
+| Gemini CLI | `bin/sync` to `~/.agents/skills`, which Gemini CLI already reads. `--gemini` is only for setups that do not. | Skills |
+| Chat apps with skill upload | `bin/package`, then upload `dist/skills/<name>.zip` | Skills |
 | Anything that reads Agent Skills | Copy or symlink a folder from `core/skills/` | Skills |
 | Anything else | Point the agent at a `SKILL.md` or a `brain/` page | Plain Markdown |
 
@@ -160,7 +162,7 @@ brain/        principles, patterns, ideas, and source notes
 references/   one short note per external source, never a full copy
 templates/    scaffolding copied into a project repo
 tooling/      copy-in linters and checks for a target repo
-bin/          sync, new-skill, validate, check-privacy, smoke-sync
+bin/          sync, package, new-skill, validate, check-privacy, smoke-sync
 ```
 
 `brain/`, `references/`, `templates/`, and `tooling/` are not installed by `bin/sync` or the plugin. [`templates/skill/SKILL.md`](templates/skill/SKILL.md) is the blank skill `bin/new-skill` copies. [`tooling/react/no-use-effect/`](tooling/react/no-use-effect/README.md) is a copy-in linter that fails CI when a React project uses `useEffect`; copy it into a repo that has opted in instead of installing it globally.
@@ -181,7 +183,10 @@ bin/sync
 bin/sync --dry-run                 # print actions only
 bin/sync --layers core             # one layer
 RRSTACK_LAYERS="core personal" bin/sync
+bin/sync --gemini                  # also link Gemini CLI and Antigravity
+RRSTACK_GEMINI=1 bin/sync
 bin/sync --uninstall               # remove symlinks that point into the selected layers
+bin/sync --gemini --uninstall      # include the Gemini links
 bin/sync --uninstall --dry-run
 # Links created from an extra checkout are removed only if you pass that checkout again:
 bin/sync --from ~/src/employer-agents --layers work --uninstall
@@ -189,12 +194,16 @@ bin/sync --from ~/src/employer-agents --layers work --uninstall
 
 Destinations, relative to `$HOME`:
 
-| Source in a layer | Claude Code | Codex | Cursor |
-| --- | --- | --- | --- |
-| `skills/<name>/` | `~/.claude/skills/<name>` | `~/.agents/skills/<name>` | `~/.cursor/skills/<name>` |
-| `commands/*.md` | `~/.claude/commands/` | | |
-| `agents/*.md` | `~/.claude/agents/` | | |
-| `rules/*.{md,mdc}` | | | `~/.cursor/rules/` |
+| Source in a layer | Claude Code | Codex, ChatGPT desktop, and Gemini CLI | Cursor | Gemini, only with `--gemini` |
+| --- | --- | --- | --- | --- |
+| `skills/<name>/` | `~/.claude/skills/<name>` | `~/.agents/skills/<name>` | `~/.cursor/skills/<name>` | `~/.gemini/skills/<name>`, `~/.gemini/config/skills/<name>`, `~/.gemini/antigravity-cli/skills/<name>` |
+| `commands/*.md` | `~/.claude/commands/` | | | |
+| `agents/*.md` | `~/.claude/agents/` | | | |
+| `rules/*.{md,mdc}` | | | `~/.cursor/rules/` | |
+
+Codex and the ChatGPT desktop app read user skills from `~/.agents/skills`. `bin/sync` already links that directory.
+
+Gemini CLI already picks skills up from `~/.agents/skills`, so it needs no flag. `--gemini` (or `RRSTACK_GEMINI=1`) is only for setups that do not read that directory, and it stays off by default. It also links each skill into `~/.gemini/skills` (Gemini CLI), `~/.gemini/config/skills` (Antigravity app, IDE, and CLI), and `~/.gemini/antigravity-cli/skills` (Antigravity CLI). Gemini CLI prefers `~/.agents/skills` when the same skill name is in both. A later `bin/sync` without `--gemini` leaves the Gemini links in place. Remove them with `bin/sync --gemini --uninstall`.
 
 Cursor rules are linked only when a layer contains a `rules/` directory. This repo does not ship rules. Skills stay skills; they are not rewritten into rule files.
 
@@ -226,6 +235,21 @@ bin/sync --from ~/src/employer-agents --layers core personal work
 ```
 
 See [work/README.md](work/README.md) for what that private repo should look like, and [personal/README.md](personal/README.md) for the same pattern with private personal notes.
+
+### Package for upload
+
+`bin/package` writes `dist/skills/<name>.zip` for chat apps that cannot sync from a folder. The repo-root `dist/` is gitignored. A zip holds only the files git tracks in the skill folder, plus untracked files git does not ignore, so `.env` and other ignored files stay out. A symlink inside a skill folder is an error.
+
+```bash
+bin/package               # skills changed vs origin/main
+bin/package --base <ref>
+bin/package --all         # core/skills and personal/skills
+bin/package --all --out <dir>   # write the zips somewhere else
+```
+
+The zip's top entry is `<name>/`, with `SKILL.md` inside that folder. The folder name must match the frontmatter `name`. [Claude's packaging guide](https://support.claude.com/en/articles/12512198-how-to-create-custom-skills) asks for that layout. [Gemini's upload page](https://support.google.com/gemini/answer/17094296) asks for `SKILL.md` in the zip's main folder; the script's checklist says what to do if an upload is rejected. ChatGPT workspace skills are left out.
+
+On a pull request, GitHub Actions packages the skills changed against the base and uploads `dist/skills`. A push to `main` packages every skill.
 
 ## Add a skill
 

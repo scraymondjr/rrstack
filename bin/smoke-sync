@@ -5,9 +5,14 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$ROOT"
 PY=${PYTHON:-python3}
+unset RRSTACK_GEMINI RRSTACK_PACKAGE_ZIP
+
+# Scratch files and the package output go here, never into the developer's dist/.
+tmp=$(mktemp -d)
+out=$tmp/out
 
 cleanup() {
-  rm -rf "$ROOT/personal/skills/smoke-skill"
+  rm -rf "$ROOT/personal/skills/smoke-skill" "$tmp"
 }
 trap cleanup EXIT
 
@@ -31,13 +36,13 @@ home=$(mktemp -d)
 echo "smoke HOME=$home"
 
 # Dry-run writes nothing.
-HOME="$home" "$PY" bin/sync --dry-run >/tmp/rrstack-dry-run.txt
+HOME="$home" "$PY" bin/sync --dry-run >$tmp/rrstack-dry-run.txt
 if [ -n "$(find "$home" -mindepth 1 -print -quit)" ]; then
   fail "dry-run created files"
 fi
 
 # Install, then a second run changes nothing.
-HOME="$home" "$PY" bin/sync >/tmp/rrstack-sync.txt
+HOME="$home" "$PY" bin/sync >$tmp/rrstack-sync.txt
 second=$(HOME="$home" "$PY" bin/sync)
 if printf '%s\n' "$second" | grep -E '^(link|update|backup|mkdir) '; then
   fail "second sync was not idempotent"
@@ -49,6 +54,7 @@ test -L "$home/.agents/skills/product-model"
 test -L "$home/.cursor/skills/product-model"
 test -L "$home/.claude/skills/personal-defaults"
 test -L "$home/.claude/skills/rrstack"
+test ! -e "$home/.gemini"
 test -L "$home/.claude/commands/next-uc.md"
 test -L "$home/.claude/commands/update-model.md"
 test -L "$home/.claude/agents/skill-author.md"
@@ -64,7 +70,7 @@ ln -s /tmp "$home/.claude/skills/not-ours"
 # A dry-run must not move a real file out of the way.
 rm "$home/.claude/skills/personal-defaults"
 echo "also keep" > "$home/.claude/skills/personal-defaults"
-HOME="$home" "$PY" bin/sync --dry-run >/tmp/rrstack-dry-backup.txt 2>&1
+HOME="$home" "$PY" bin/sync --dry-run >$tmp/rrstack-dry-backup.txt 2>&1
 test -f "$home/.claude/skills/personal-defaults"
 grep -q "also keep" "$home/.claude/skills/personal-defaults"
 test ! -e "$home/.rrstack-backup/.claude/skills/personal-defaults"
@@ -85,11 +91,11 @@ fi
 
 # Dry-run uninstall removes nothing.
 before=$(find "$home" -type l | wc -l | tr -d ' ')
-HOME="$home" "$PY" bin/sync --uninstall --dry-run >/tmp/rrstack-dry-uninstall.txt
+HOME="$home" "$PY" bin/sync --uninstall --dry-run >$tmp/rrstack-dry-uninstall.txt
 after=$(find "$home" -type l | wc -l | tr -d ' ')
 test "$before" = "$after"
 
-HOME="$home" "$PY" bin/sync --uninstall >/tmp/rrstack-uninstall.txt
+HOME="$home" "$PY" bin/sync --uninstall >$tmp/rrstack-uninstall.txt
 test ! -L "$home/.claude/skills/product-model"
 test ! -L "$home/.claude/commands/next-uc.md"
 test ! -L "$home/.agents/skills/rrstack"
@@ -122,7 +128,8 @@ HOME="$home_work" "$PY" bin/sync --layers work >/dev/null
 test ! -e "$home_work/.claude"
 
 # A later checkout's work layer overrides by name and uninstalls on its own.
-overlay=$(mktemp -d)
+# Resolved, because bin/sync links to the real path (/private/var on macOS).
+overlay=$(cd "$(mktemp -d)" && pwd -P)
 mkdir -p "$overlay/core" "$overlay/personal" "$overlay/work/skills/overlay-marker" "$overlay/work/skills/rrstack"
 cat > "$overlay/work/skills/overlay-marker/SKILL.md" <<'EOF'
 ---
@@ -151,9 +158,178 @@ test ! -e "$home_over/.claude/skills/overlay-marker"
 test ! -e "$home_over/.claude/skills/rrstack"
 test -L "$home_over/.claude/skills/product-model"
 
+# Gemini targets stay off unless asked, then install and uninstall with the flag.
+home_gem=$(mktemp -d)
+HOME="$home_gem" "$PY" bin/sync --gemini --dry-run >/dev/null
+test ! -e "$home_gem/.gemini"
+HOME="$home_gem" "$PY" bin/sync --gemini >/dev/null
+test -L "$home_gem/.gemini/skills/catch-me-up"
+test -L "$home_gem/.gemini/config/skills/multi-agent-build"
+test -L "$home_gem/.gemini/antigravity-cli/skills/product-discovery"
+test -L "$home_gem/.gemini/skills/personal-defaults"
+test -L "$home_gem/.claude/skills/catch-me-up"
+test -L "$home_gem/.agents/skills/catch-me-up"
+ln -s /tmp "$home_gem/.gemini/skills/not-ours"
+second_gem=$(HOME="$home_gem" "$PY" bin/sync --gemini)
+if printf '%s\n' "$second_gem" | grep -E '^(link|update|backup|mkdir) '; then
+  fail "gemini sync was not idempotent"
+fi
+printf '%s\n' "$second_gem" | grep -q 'gemini: on' || fail "gemini flag was not reported"
+HOME="$home_gem" "$PY" bin/sync --uninstall >/dev/null
+test -L "$home_gem/.gemini/skills/catch-me-up"
+test -L "$home_gem/.gemini/config/skills/multi-agent-build"
+test -L "$home_gem/.gemini/antigravity-cli/skills/product-discovery"
+test ! -L "$home_gem/.claude/skills/catch-me-up"
+HOME="$home_gem" "$PY" bin/sync --gemini --uninstall >/dev/null
+test ! -e "$home_gem/.gemini/skills/catch-me-up"
+test ! -e "$home_gem/.gemini/config/skills/multi-agent-build"
+test ! -e "$home_gem/.gemini/antigravity-cli/skills/product-discovery"
+test -L "$home_gem/.gemini/skills/not-ours"
+home_env=$(mktemp -d)
+RRSTACK_GEMINI=1 HOME="$home_env" "$PY" bin/sync >/dev/null
+test -L "$home_env/.gemini/skills/rrstack"
+test -L "$home_env/.gemini/config/skills/rrstack"
+test -L "$home_env/.gemini/antigravity-cli/skills/rrstack"
+
 # Scaffold is valid, then removed by the EXIT trap.
 "$PY" bin/new-skill personal smoke-skill >/dev/null
 test -f personal/skills/smoke-skill/SKILL.md
 "$PY" bin/validate >/dev/null
+
+# Changed-only packaging picks up the untracked skill and leaves the others.
+pkg_out=$(bin/package --base HEAD --out "$out")
+printf '%s\n' "$pkg_out" | grep -q '/smoke-skill.zip$' || fail "changed skill was not packaged"
+# product-model is untouched by this smoke run. A developer tree may have
+# other skill edits, so only assert a skill that still matches HEAD.
+if git diff --quiet HEAD -- core/skills/product-model; then
+  if printf '%s\n' "$pkg_out" | grep -q '/product-model.zip$'; then
+    fail "unchanged skill was packaged"
+  fi
+fi
+printf '%s\n' "$pkg_out" | grep -q 'Customize > Skills' || fail "missing re-upload checklist"
+printf '%s\n' "$pkg_out" | grep -q 'upload format is undocumented' || fail "missing Grok note"
+printf '%s\n' "$pkg_out" | grep -q 'Business, Enterprise, or Edu' || fail "missing ChatGPT note"
+
+mkdir -p personal/skills/smoke-skill/__pycache__
+echo junk > personal/skills/smoke-skill/__pycache__/x.pyc
+echo ds > personal/skills/smoke-skill/.DS_Store
+check_smoke_zip() {
+  "$PY" - "$out/smoke-skill.zip" <<'PY'
+import zipfile
+import sys
+names = zipfile.ZipFile(sys.argv[1]).namelist()
+files = [name for name in names if not name.endswith("/")]
+if "smoke-skill/SKILL.md" not in files:
+    sys.exit("zip is missing smoke-skill/SKILL.md")
+if "SKILL.md" in files:
+    sys.exit("SKILL.md is at the archive root")
+if any(not name.startswith("smoke-skill/") for name in files):
+    sys.exit("zip entry is outside smoke-skill/")
+if any("__pycache__" in name or name.endswith(".pyc") or name.endswith(".DS_Store") for name in names):
+    sys.exit("zip contains an excluded file: " + " ".join(names))
+if any(name.endswith("/.env") or "/.git/" in name or name.endswith("/ignored.log") for name in names):
+    sys.exit("zip contains an ignored file: " + " ".join(names))
+if "smoke-skill/notes.md" not in files:
+    sys.exit("zip is missing the untracked, not ignored notes.md")
+PY
+}
+# Ignored files stay out of the zip. Untracked files git does not ignore go in.
+echo "SMOKE=1" > personal/skills/smoke-skill/.env
+echo notes > personal/skills/smoke-skill/notes.md
+bin/package --base HEAD --out "$out" >/dev/null
+check_smoke_zip
+RRSTACK_PACKAGE_ZIP=python bin/package --base HEAD --out "$out" >/dev/null
+check_smoke_zip
+
+cp personal/skills/smoke-skill/SKILL.md $tmp/rrstack-smoke-skill.md
+sed 's/^name: smoke-skill$/name: wrong-name/' personal/skills/smoke-skill/SKILL.md > $tmp/rrstack-smoke-bad.md
+mv $tmp/rrstack-smoke-bad.md personal/skills/smoke-skill/SKILL.md
+if bin/package --base HEAD --out "$out" >$tmp/rrstack-package-bad.txt 2>&1; then
+  fail "mismatched skill name should fail"
+fi
+grep -q "does not match folder" $tmp/rrstack-package-bad.txt || fail "missing name mismatch error"
+test ! -e "$out/smoke-skill.zip"
+test ! -e "$out/wrong-name.zip"
+cp $tmp/rrstack-smoke-skill.md personal/skills/smoke-skill/SKILL.md
+
+# A symlink inside a skill folder is refused by both zip backends.
+echo outside > "$tmp/outside.txt"
+ln -s "$tmp/outside.txt" personal/skills/smoke-skill/leak.txt
+for backend in auto python; do
+  if RRSTACK_PACKAGE_ZIP=$backend bin/package --base HEAD --out "$out" >"$tmp/rrstack-package-link.txt" 2>&1; then
+    fail "symlink inside a skill should fail ($backend)"
+  fi
+  grep -q "refusing to zip symlink" "$tmp/rrstack-package-link.txt" || fail "missing symlink error ($backend)"
+  test ! -e "$out/smoke-skill.zip"
+done
+rm personal/skills/smoke-skill/leak.txt
+
+# A secret in a nested dist/ folder is still scanned. Only the repo-root dist/ is ignored.
+mkdir -p personal/skills/smoke-skill/dist
+printf 'gh%s_%036d\n' p 0 > personal/skills/smoke-skill/dist/x.md
+if "$PY" bin/validate >"$tmp/rrstack-validate-dist.txt" 2>&1; then
+  fail "secret under <skill>/dist was not scanned"
+fi
+grep -q "smoke-skill/dist/x.md" "$tmp/rrstack-validate-dist.txt" || fail "missing nested dist secret error"
+rm -rf personal/skills/smoke-skill/dist
+
+if bin/package --all --base HEAD >/dev/null 2>&1; then
+  fail "--all and --base together should fail"
+fi
+if bin/package --base refs/does-not-exist-rrstack >/dev/null 2>&1; then
+  fail "missing base ref should fail"
+fi
+
+bin/package --all --out "$out" >$tmp/rrstack-package-all.txt
+for name in catch-me-up multi-agent-build product-discovery product-model rrstack personal-defaults smoke-skill; do
+  test -f "$out/$name.zip"
+done
+"$PY" - "$out/product-model.zip" <<'PY'
+import sys
+import zipfile
+names = [name for name in zipfile.ZipFile(sys.argv[1]).namelist() if not name.endswith("/")]
+if "product-model/SKILL.md" not in names or "product-model/scripts/status.py" not in names:
+    sys.exit("product-model zip is missing expected files")
+if "SKILL.md" in names:
+    sys.exit("product-model zip has SKILL.md at the archive root")
+PY
+
+# Drop the smoke skill. On a clean checkout nothing else is packaged.
+rm -rf personal/skills/smoke-skill
+empty=$(bin/package --base HEAD --out "$out")
+if printf '%s\n' "$empty" | grep -q 'smoke-skill.zip'; then
+  fail "removed smoke skill was packaged"
+fi
+if git diff --quiet HEAD && [ -z "$(git ls-files --others --exclude-standard)" ]; then
+  printf '%s\n' "$empty" | grep -q 'no skills to package' || fail "clean tree should package nothing"
+  if ls "$out"/*.zip >/dev/null 2>&1; then
+    fail "clean tree left zips behind"
+  fi
+fi
+
+# Deleting a file inside a skill counts as a change. A skill whose SKILL.md
+# is gone is skipped. Runs in a throwaway checkout so this tree stays clean.
+scratch=$tmp/repo
+mkdir -p "$scratch/bin" "$scratch/core/skills/keep-skill" "$scratch/core/skills/gone-skill"
+cp bin/package "$scratch/bin/package"
+for name in keep-skill gone-skill; do
+  printf '%s\n' '---' "name: $name" 'description: Temporary skill used by bin/smoke-sync.' '---' "# $name" > "$scratch/core/skills/$name/SKILL.md"
+done
+echo extra > "$scratch/core/skills/keep-skill/extra.md"
+git -C "$scratch" init -q
+git -C "$scratch" add -A
+git -C "$scratch" -c user.name=smoke -c user.email=smoke@example.com -c commit.gpgsign=false commit -q -m smoke
+rm "$scratch/core/skills/keep-skill/extra.md" "$scratch/core/skills/gone-skill/SKILL.md"
+deleted=$("$scratch/bin/package" --base HEAD --out "$tmp/out-deleted" 2>&1)
+printf '%s\n' "$deleted" | grep -q '/keep-skill.zip$' || fail "skill with a deleted file was not packaged"
+printf '%s\n' "$deleted" | grep -q 'gone-skill changed vs HEAD but has no SKILL.md; skipping' || fail "skill without SKILL.md was not skipped"
+test ! -e "$tmp/out-deleted/gone-skill.zip"
+"$PY" - "$tmp/out-deleted/keep-skill.zip" <<'PY'
+import sys
+import zipfile
+names = zipfile.ZipFile(sys.argv[1]).namelist()
+if "keep-skill/SKILL.md" not in names or "keep-skill/extra.md" in names:
+    sys.exit("keep-skill zip has the wrong files: " + " ".join(names))
+PY
 
 echo "smoke-sync ok"
