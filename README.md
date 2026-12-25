@@ -54,6 +54,14 @@ Skills use the [Agent Skills](https://agentskills.io) layout: a directory named 
 
 [`core/skills/diagram-design/`](core/skills/diagram-design/SKILL.md) draws editorial HTML and SVG diagrams. It is Cathryn Lavery's [diagram-design](https://github.com/cathrynlavery/diagram-design/tree/bba73a8115d619bf7b48256b1bf81d5351f26463) skill, copied under the [MIT license](https://github.com/cathrynlavery/diagram-design/blob/bba73a8115d619bf7b48256b1bf81d5351f26463/LICENSE).
 
+[`core/skills/prompt-breakdown/`](core/skills/prompt-breakdown/SKILL.md) breaks down a larger coding prompt: the agent states the intent before coding, then reports the outcome, the decisions, and talking points. Small tasks skip it.
+
+Agents rarely load this skill from its description alone. Add this line to your global `AGENTS.md` or `CLAUDE.md`, or to a repo's:
+
+```text
+Before coding a prompt that adds a feature or has several requirements, load the prompt-breakdown skill. Skip it for questions, small fixes, and follow-ups.
+```
+
 [`core/skills/visual-first/`](core/skills/visual-first/SKILL.md) tells an agent to present information visually first: pick the densest medium (a diagram, chart, table, or image) and keep words in a supporting role, including in a terminal or CLI.
 
 [`core/skills/agent-history/`](core/skills/agent-history/SKILL.md) ingests Claude Code and Codex session logs into SQLite, redacts secrets before storing them, and queries repeated commands, token cost, and runaway sessions. It is inspired by [Atel](https://github.com/grahamhelton/atel/tree/33cec48b66efe43659087c74a75d5e0455596f25) and does not include Atel's code.
