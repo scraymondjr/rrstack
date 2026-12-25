@@ -7,10 +7,12 @@ Catalog of pages in `brain/`. Query this file first.
 | Page | Status | Tags |
 | --- | --- | --- |
 | [[principles/acyclic-layered-dependencies]] | active | architecture, dependencies, layers |
+| [[principles/agent-commerce-and-portable-footprint]] | draft | agent-commerce, switching-cost, portability, personal-agents |
 | [[principles/dependencies-as-first-class-risks]] | active | dependencies, risk, delivery |
 | [[principles/empirical-behavioral-proxies]] | active | measurement, quality, evals |
 | [[principles/feature-value-hierarchy]] | active | prioritization, value, risk |
 | [[principles/planner-vs-builder-separation]] | active | agents, planning, execution |
+| [[principles/product-ux-pillars]] | active | ux, product, delight, retention |
 | [[principles/risk-first-discovery]] | active | discovery, risk, evals |
 | [[principles/swarm-shaped-problems]] | active | agents, swarms, multi-agent |
 | [[principles/visual-first-communication]] | active | communication, diagrams, presentation |
@@ -21,6 +23,7 @@ Catalog of pages in `brain/`. Query this file first.
 | --- | --- | --- |
 | [[patterns/agent-tool-feedback]] | active | mcp, tools, feedback |
 | [[patterns/deterministic-risk-floors]] | active | review, risk, auto-merge |
+| [[patterns/risk-based-decision-tree]] | active | decisions, risk, planning |
 | [[patterns/three-zone-autonomous-codebase]] | draft | architecture, autonomy, contracts |
 | [[patterns/verification-ladder-and-banned-patterns]] | active | verification, lint, testing |
 

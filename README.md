@@ -39,6 +39,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 | [product-discovery](core/skills/product-discovery/SKILL.md) | Checks that an app, agent, or feature is the right thing to build, and that the build still matches: who it is for, the riskiest assumptions, success measures, keep/change/kill calls. |
 | [product-model](core/skills/product-model/SKILL.md) | Keeps a lightweight model of the product (data, interface, workflow, use cases, specs, milestones) above the code so people and agents share one view of what exists and what is left. |
 | [first-principles](core/skills/first-principles/SKILL.md) | Solves a stuck or hard-to-reverse problem from checked facts instead of copied answers or the question's default framing. |
+| [decision-tree](core/skills/decision-tree/SKILL.md) | Decides how much design effort to spend, starting from the risks: just do low-risk work, and run high-risk work in small chunks with go/no-go checkpoints. |
 | [solution-shootout](core/skills/solution-shootout/SKILL.md) | Lays out a few distinct options side by side before one is chosen. |
 | [stack-picker](core/skills/stack-picker/SKILL.md) | Makes a sourced stack decision, with a free-to-paid path and an exit plan. |
 | [idea-teardown](core/skills/idea-teardown/SKILL.md) | Works out how a linked product or idea functions, and what it suggests building. |
@@ -103,6 +104,7 @@ Before coding a prompt that adds a feature or has several requirements, load the
 | --- | --- |
 | [Risk-first discovery](brain/principles/risk-first-discovery.md) | Discovery retires risk before building. Give it a budget and stop when the next question costs more to answer than to absorb. |
 | [Feature value hierarchy](brain/principles/feature-value-hierarchy.md) | Rank work by the lever it moves: revenue, then cost (risk reduction is a cost), then quality. |
+| [Product UX pillars](brain/principles/product-ux-pillars.md) | Three minimum questions: is it a delight, is the problem worth solving, and what brings people back. |
 | [Planner vs builder separation](brain/principles/planner-vs-builder-separation.md) | Keep research, specs, and coordination away from the agent that writes the code. |
 | [Swarm-shaped problems](brain/principles/swarm-shaped-problems.md) | Check the shape of a problem before adding agents. Default to one agent; most "swarms" are map-reduce. |
 | [Empirical behavioral proxies](brain/principles/empirical-behavioral-proxies.md) | Measure subjective quality with three behaviors: an immediate positive action, immediate friction, and return. |
@@ -111,8 +113,10 @@ Before coding a prompt that adds a feature or has several requirements, load the
 | [Visual-first communication](brain/principles/visual-first-communication.md) | Default to the densest visual medium. Prose supports it. |
 | [Verification ladder and banned patterns](brain/patterns/verification-ladder-and-banned-patterns.md) | When generating code is cheap, verification is the product. |
 | [Deterministic risk floors](brain/patterns/deterministic-risk-floors.md) | In automated review, path rules set a minimum risk. A model can raise it and cannot lower it. |
+| [Risk-based decision tree](brain/patterns/risk-based-decision-tree.md) | Let the risk set the design effort. Low risk: act. High risk: confirm the value, then proceed in checkpointed chunks. |
 | [Agent tool feedback](brain/patterns/agent-tool-feedback.md) | Give agents a tool for reporting friction with their other tools. |
 | [Three-zone autonomous codebase](brain/patterns/three-zone-autonomous-codebase.md) | *Draft.* Slow human-reviewed shell, fast autonomous core, contracts between them. |
+| [Agent commerce and the portable user footprint](brain/principles/agent-commerce-and-portable-footprint.md) | *Draft.* A personal agent should switch providers for you, working from a private, portable profile you own. |
 
 **Ideas in progress** are seeds I intend to expand, not settled positions:
 
@@ -232,61 +236,6 @@ That creates `personal/skills/review-notes/SKILL.md` from [templates/skill/SKILL
 `bin/new-skill work ...` is refused. Scaffold employer skills in the private repo, not here.
 
 The layer must already exist (`core` or `personal` in this checkout). The name is lowercase words separated by hyphens, and it becomes both the folder name and the frontmatter `name`.
-
-## Agent session history
-
-[`core/skills/agent-history/`](core/skills/agent-history/SKILL.md) records what coding agents did. The idea comes from Graham Helton's [Atel](https://github.com/grahamhelton/atel/tree/33cec48b66efe43659087c74a75d5e0455596f25) (MIT): pair each tool call with its result, query that log, and freeze a review scope so the reviewer is not counted. Atel does not read Claude Code transcripts and does not redact. This tool does both, and it does not vendor Atel.
-
-Install the skill with `bin/sync` or the Claude Code plugin, then run it. From this checkout the CLI is `bin/agent-history`. After sync it is also `bin/agent-history` inside the installed skill directory.
-
-The default database is one global file, `$XDG_DATA_HOME/rrstack/agent-history.sqlite` (or `~/.local/share/rrstack/agent-history.sqlite`), with a project column. Claude Code already keeps every project under the home directory, and the review questions span projects. `bin/agent-history init` opts the current git checkout into `<repo>/.agent-history/events.sqlite` and gitignores that directory. Pass `--db` to choose a file. Do not commit the database.
-
-```bash
-bin/agent-history ingest
-bin/agent-history repeats --json
-bin/agent-history cost --json
-bin/agent-history runaway --json
-bin/agent-history scope create weekly-review
-bin/agent-history prune --older-than 90d --dry-run
-```
-
-`ingest` reads `~/.claude/projects/<encoded-cwd>/*.jsonl`, including `subagents/**/*.jsonl`, and Codex rollouts under `~/.codex/sessions`. It is incremental. `--omit-outputs` skips tool output. Secrets are redacted before insert. `sql` runs one read-only `SELECT`. The skill states that captured text is untrusted.
-
-The synthetic review fixtures are `core/skills/agent-history/fixtures/review`. This is the repeated-command, cost, and runaway output from those fixtures, with the shorter sequence prefixes omitted:
-
-```text
-$ bin/agent-history --db /tmp/agent-history-demo.sqlite ingest \
-    --only claude --claude-root core/skills/agent-history/fixtures/review
-$ bin/agent-history --db /tmp/agent-history-demo.sqlite repeats
-Repeated commands
-sessions  count  errors  tool  command
-       4      4       0  Bash  git status
-       3      3       0  Bash  git diff --stat
-       3      3       0  Bash  python3 -c <script>
-       1      6       6  Bash  npm test
-
-Repeated sequences
-sessions  count  sequence
-       3      3  Bash(git status) -> Bash(git diff --stat) -> Bash(python3 -c <script>)
-
-$ bin/agent-history --db /tmp/agent-history-demo.sqlite cost
-Cost by day
-day         sessions   tokens     usd
-2026-12-10         4    36800  0.0336
-2026-12-11         1  2380000  4.6250
-
-Cost by project
-project           sessions   tokens     usd
-/tmp/widget-shop         4  2407600  4.6502
-/tmp/other-app           1     9200  0.0084
-total usd 4.6586  tokens 2416800
-
-$ bin/agent-history --db /tmp/agent-history-demo.sqlite runaway
-session cccccccc-cccc-4ccc-8ccc-ccccccccccc5  /tmp/widget-shop  reasons tokens,loop  tokens 2380000  threshold 50000  Bash(npm test) x6
-day 2026-12-11  sessions 1  tokens 2380000  threshold 184000
-```
-
-Prices are USD per million tokens for current Claude models, in `core/skills/agent-history/agent_history/prices.json`. An unknown model is reported as unpriced rather than guessed.
 
 ## Agent session history
 

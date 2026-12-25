@@ -13,6 +13,8 @@ Use this when you build an MCP server or when you change the tools an existing s
 
 The aim is that a model picks the right tool, with the right arguments, on the first call. A shorter tool list helps clients that load every tool into the prompt. It can hurt clients that search tools or call them from code. Step 0 picks the clients. That pick decides whether to merge tools or keep them fine-grained.
 
+Aim for agent delight too: tools that are straightforward, predictable, and accessible, covering all the jobs the server's tools are meant to do in its domain, so it never has to fight the tool surface or use awkward workarounds. This is the agent side of delight in the rrstack repo, [product UX pillars](https://github.com/scraymondjr/rrstack/blob/main/brain/principles/product-ux-pillars.md).
+
 Client config examples live in `core/mcp/`. This skill is about the server.
 
 ## Step 0 — Client model
