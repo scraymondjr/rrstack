@@ -7,6 +7,7 @@ tags:
   - product
   - delight
   - retention
+  - emotional-framing
 related:
   - "[[principles/feature-value-hierarchy]]"
   - "[[principles/risk-first-discovery]]"
@@ -18,7 +19,7 @@ related_skills:
 
 # Product UX pillars
 
-Three minimum questions to ask of any product or feature.
+Three minimum questions to ask of any product or feature. Delight has a second half that is easy to miss: how the person feels after looking.
 
 ## Delight (human + agent)
 
@@ -28,6 +29,19 @@ Is the product a delight to use?
 - **Agents (API / MCP):** tools are straightforward, predictable, and accessible, and cover all the real things an agent is trying to do in that server's domain, without awkward workarounds.
 
 Delight is mostly a human requirement, but it can matter for agents too.
+
+### Feeling (what the person is left with)
+
+What does someone feel after using it? Design so the true state leaves them reassured, capable, or clear on the next step, not anxious, ashamed, or judged. This matters most for things people check often and for subjects that carry worry: money, health, deadlines, performance.
+
+- **Answer the worry first.** When the reassuring fact is true, say it before the raw figure: "Bills are covered", then the amount.
+- **Give a number its fair context.** Pace, usual, or progress: "$160 a day for 8 days", "about where you usually are". A bare number invites the worst reading.
+- **Do not make a normal cycle look like failure.** A figure that always falls (money until payday, battery, quota) should not turn red just for falling. Keep alarm for a real problem.
+- **Bad news comes with one action.** "Short $140 before payday" plus the fix, not a warning and a score.
+- **Reward what the person did, not their circumstances.** A streak counts things handled on time, never how much is left.
+- **Framing is not spin.** Change order, context, and tone. Never hide, soften, or delay the truth; the person came for the real figure. The same honesty rule as return pull applies.
+
+Example: a "left until payday" number burns down every pay period. Shown alone it reads as loss. Shown as "Bills are covered · $1,284 · $160 a day for 8 days", against the usual pay period, the same fact reads as being on top of things.
 
 ## Problem worth solving (pain x value x frequency)
 
@@ -55,3 +69,4 @@ Related skills: `product-discovery`, `ux-review`, `mcp-server-design`.
 ## Timeline
 
 - **2026-12-24:** Recorded the three minimum product and UX questions: delight, problem worth solving, and return pull, including companion features as a source of return pull.
+- **2026-12-24:** Added "Feeling" under delight: frame the true state so it leaves people reassured or able to act, not anxious. Came from a payday burndown number in a personal finance app that would read as loss when low.
