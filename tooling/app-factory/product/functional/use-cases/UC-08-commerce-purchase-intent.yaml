@@ -1,0 +1,39 @@
+id: UC-08
+title: Optional module: let an agent shop through an app, with a human finishing checkout
+statement: As a person using an app that includes the commerce module (such as the gift list), I get offers, a purchase intent and a checkout link from my agent for a record, within my limits, and I confirm the purchase myself, so that my apps take part in agentic commerce without holding my money.
+status: planned
+milestone: M1
+roles:
+  - person
+  - agent
+traceability:
+  screens:
+    - record-detail
+  tools:
+    - commerce_find_offers
+    - commerce_create_purchase_intent
+    - commerce_checkout_handoff
+    - commerce_record_purchase
+  channels:
+    - checkout-handoff-links
+    - agentic-checkout-adapters
+  entities:
+    - Product
+    - Offer
+    - Cart
+    - PurchaseIntent
+    - CheckoutHandoff
+    - Order
+  workflows:
+    - purchase-intent
+  policies:
+    - spend-limits
+    - approval-thresholds
+    - never-hold-payment-credentials
+    - no-autonomous-order-v1
+    - honest-commerce-disclosure
+notes: >
+  Optional commerce module, demoted from core (D6): only apps that list it
+  get these tools. Buyer side only. Matches listkit's purchase ladder
+  (handoff, one-tap bought, pending AI-recorded purchases). Proposed
+  2026-12-06; not confirmed by Stephen.

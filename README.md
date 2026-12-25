@@ -125,7 +125,7 @@ Before coding a prompt that adds a feature or has several requirements, load the
 
 - [Proof of work and AI](brain/ideas/proof-of-work-and-ai.md): Bitcoin's proof of work anchors a digital ledger to the physical world. People and reality may play the same role for AI.
 
-This repo also runs on its own advice. [REVIEW.md](REVIEW.md) is the deterministic-risk-floor rubric an automated reviewer applies to every pull request here, and [`tooling/`](tooling/README.md) holds a banned-pattern linter.
+This repo also runs on its own advice. [REVIEW.md](REVIEW.md) is the deterministic-risk-floor rubric an automated reviewer applies to every pull request here, and [`tooling/`](tooling/README.md) holds a banned-pattern linter, the ADE project workbench, and the [`app-factory`](tooling/app-factory/README.md) product model and execution plan.
 
 [`references/`](references/README.md) is the reading shelf: one short note per outside source, in my own words.
 

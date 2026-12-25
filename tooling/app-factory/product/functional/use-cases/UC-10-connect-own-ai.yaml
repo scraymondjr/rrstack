@@ -1,0 +1,26 @@
+id: UC-10
+title: Connect the Factory to my own AI
+statement: As a person, I can add the Factory to Claude, ChatGPT or another MCP client by pasting one URL and signing in, so that I build apps with the AI I already pay for.
+status: planned
+milestone: M2
+roles:
+  - person
+traceability:
+  screens:
+    - ai-settings
+    - sign-in
+  channels:
+    - factory-mcp
+  entities:
+    - AIConnection
+    - Principal
+    - AgentGrant
+  workflows:
+    - byo-ai-connect
+    - sign-in-flow
+  policies:
+    - byo-ai-default
+    - least-privilege-grants
+notes: >
+  Test on Claude Free (one custom connector), Claude Pro, ChatGPT Plus and
+  Business (Q8). Proposed 2026-12-06; not confirmed by Stephen.

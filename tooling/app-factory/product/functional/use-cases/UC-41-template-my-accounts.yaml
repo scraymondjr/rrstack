@@ -1,0 +1,24 @@
+id: UC-41
+title: Template: my accounts, where my agent negotiates bills and subscriptions
+statement: As a person, I can list my bills and subscriptions (provider, rate, renewal date, how to reach them) and have my agent renegotiate or cancel within a mandate, so that I stop overpaying without chasing companies.
+status: planned
+milestone: M4
+roles:
+  - person
+  - agent
+traceability:
+  entities:
+    - Template
+    - Mandate
+    - Negotiation
+  workflows:
+    - template-instantiate
+    - negotiation-outbound
+    - human-channel-negotiation
+  policies:
+    - mandate-required
+    - human-signoff-agreements
+    - human-bridge-rules
+notes: >
+  Worked example is F-09. Stephen's insurance premium is the model case.
+  Proposed 2026-12-06; not confirmed by Stephen.

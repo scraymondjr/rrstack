@@ -1,0 +1,30 @@
+id: UC-30
+title: Every app is discoverable: agent card, docs, schemas and policy files
+statement: As an agent, I can find an app's capabilities, docs, schemas and access rules from its own origin without a human, so that I can use it correctly the first time.
+status: planned
+milestone: M1
+roles:
+  - agent
+  - person
+traceability:
+  channels:
+    - a2a-endpoint
+    - agent-docs
+    - robots-policy
+  entities:
+    - DiscoveryDocument
+    - AgentCard
+    - AgentSkill
+    - AgentAccessPolicy
+  workflows:
+    - discovery-generation
+    - a2a-inbound
+  policies:
+    - agent-ready-conformance
+    - skills-opt-in
+    - standards-first
+notes: >
+  Pillar 1 items AR-05 to AR-07, AR-15 and AR-16. From M1 the A2A endpoint
+  answers read-only questions through the same grant checks as MCP, so the
+  card is valid and live; negotiation skills come in M4. Needs a per-app
+  origin (Q-X4). Proposed 2026-12-06; not confirmed by Stephen.

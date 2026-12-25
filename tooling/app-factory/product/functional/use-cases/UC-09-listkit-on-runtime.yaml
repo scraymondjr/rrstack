@@ -1,0 +1,24 @@
+id: UC-09
+title: Run listkit's gift helper as a model on the runtime
+statement: As Stephen, I can run the listkit gift helper as an AppModel on the shared runtime with the behavior its specs require, so that the runtime is proven on a real app before anyone else uses it.
+status: planned
+milestone: M1
+roles:
+  - builder
+  - member
+traceability:
+  entities:
+    - AppModel
+    - App
+    - Template
+  workflows:
+    - runtime-render
+    - template-instantiate
+  policies:
+    - model-is-source-of-truth
+    - read-time-visibility
+notes: >
+  After Christmas (D8). listkit specs to carry over: UC-03, UC-04, UC-06,
+  UC-07 secrecy evals. Anything the model cannot express is logged as a
+  runtime gap, not hard-coded. Proposed 2026-12-06; not confirmed by
+  Stephen.

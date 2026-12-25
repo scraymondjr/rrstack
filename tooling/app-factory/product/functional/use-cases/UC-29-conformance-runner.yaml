@@ -1,0 +1,29 @@
+id: UC-29
+title: Every app passes the agent-ready checklist automatically
+statement: As a person who publishes an app, I get a report that every item of the agent-ready checklist passes on the live app and a publish gate that stops me from sharing an app that fails a Core item, so that any agent can use what I make.
+status: planned
+milestone: M1
+roles:
+  - person
+  - builder
+  - agent
+traceability:
+  screens:
+    - conformance-report
+  tools:
+    - factory_conformance_report
+  entities:
+    - ConformanceProfile
+    - ConformanceCheck
+    - ConformanceReport
+  workflows:
+    - conformance-run
+    - publish-share
+  policies:
+    - agent-ready-conformance
+    - standards-first
+notes: >
+  Pillar 1, the hard requirement (D4). The runner tests live endpoints with
+  a test agent; it is the eval for every checklist item. Core fails block
+  publish; Emerging items warn. The profile is reviewed at least quarterly.
+  Proposed 2026-12-06; not confirmed by Stephen.

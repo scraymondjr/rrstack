@@ -1,0 +1,24 @@
+id: UC-02
+title: Sign in and keep each workspace private
+statement: As a person, I can sign in and have a Workspace that no other Workspace can read or write on any path, so that I can trust one shared runtime with my family's or business's data.
+status: planned
+milestone: M1
+roles:
+  - person
+traceability:
+  screens:
+    - sign-in
+    - workspace-home
+  entities:
+    - Account
+    - Workspace
+    - Membership
+    - Principal
+  workflows:
+    - sign-in-flow
+  policies:
+    - tenant-isolation
+notes: >
+  Starts after the stack gate (infrastructure.md section 5). Reuse listkit
+  UC-27 and UC-29 specs where they fit. Proposed 2026-12-06; not confirmed
+  by Stephen.

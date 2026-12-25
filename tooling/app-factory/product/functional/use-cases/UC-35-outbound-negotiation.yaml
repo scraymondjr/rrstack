@@ -1,0 +1,33 @@
+id: UC-35
+title: My agent renegotiates a bill with the other side's agent
+statement: As a person, I can ask my app's agent to negotiate a better rate with a company (for example my insurance premium) within my mandate, see each round, answer escalations, and sign off the result, so that I get the outcome without the back and forth.
+status: planned
+milestone: M4
+roles:
+  - person
+  - agent
+traceability:
+  screens:
+    - negotiation-inbox
+  tools:
+    - app_start_negotiation
+    - app_send_proposal
+    - app_escalate_to_human
+    - app_list_negotiations
+  entities:
+    - Negotiation
+    - Proposal
+    - EscalationRequest
+  workflows:
+    - negotiation-outbound
+    - escalation-decision
+  policies:
+    - mandate-required
+    - negotiation-limits
+    - private-bounds-private
+    - ai-disclosure
+    - counterparty-privacy
+notes: >
+  The worked flow is F-09. A2A is used if the counterparty has an endpoint;
+  otherwise the human bridge (UC-38). Counterparty agents are rare today
+  (research section 6). Proposed 2026-12-06; not confirmed by Stephen.

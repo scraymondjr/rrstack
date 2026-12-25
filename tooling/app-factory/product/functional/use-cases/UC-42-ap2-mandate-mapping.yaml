@@ -1,0 +1,18 @@
+id: UC-42
+title: Map mandates onto AP2 signed mandates for agent payments
+statement: As a person, I can let a Mandate produce an AP2-style signed mandate so that a merchant or payment provider can verify what my agent may pay, without the Factory holding card details.
+status: planned
+milestone: backlog
+roles:
+  - person
+traceability:
+  entities:
+    - Mandate
+    - Agreement
+  policies:
+    - never-hold-payment-credentials
+    - humans-activate-mandates
+notes: >
+  AP2 is pre-production (research section 7); revisit when wallets and
+  merchants support it. Needs a decision replacing `no-autonomous-order-v1`
+  if payments are included. Proposed 2026-12-06; not confirmed by Stephen.

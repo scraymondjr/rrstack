@@ -1,0 +1,19 @@
+id: UC-18
+title: Use a free plan with visible caps
+statement: As a person, I can see my usage against free caps and keep reading and exporting at a cap, so that free stays free for me and for Stephen.
+status: planned
+milestone: M3
+roles:
+  - person
+traceability:
+  screens:
+    - usage-and-plan
+  entities:
+    - UsageCounter
+  workflows:
+    - usage-metering
+  policies:
+    - free-tier-caps
+    - export-always-available
+notes: >
+  Proposed 2026-12-06; not confirmed by Stephen.

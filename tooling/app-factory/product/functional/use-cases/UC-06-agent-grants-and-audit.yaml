@@ -1,0 +1,28 @@
+id: UC-06
+title: Give an agent scoped access and see what it did
+statement: As a person, I can connect an agent with a grant (apps, tools, fields, spend limit, expiry), pause or revoke it, and read every action it took, so that delegating to AI is safe.
+status: planned
+milestone: M1
+roles:
+  - person
+  - agent
+traceability:
+  screens:
+    - agent-access
+    - activity-log
+    - sign-in
+  entities:
+    - Principal
+    - AgentGrant
+    - AuditEvent
+  workflows:
+    - agent-action
+    - sign-in-flow
+  policies:
+    - agents-are-principals
+    - least-privilege-grants
+    - audit-every-agent-write
+    - record-content-is-data
+notes: >
+  The differentiator once MCP is common (D5, research section 2). Proposed
+  2026-12-06; not confirmed by Stephen.

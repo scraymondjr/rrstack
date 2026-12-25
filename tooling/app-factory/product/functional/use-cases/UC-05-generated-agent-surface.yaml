@@ -1,0 +1,32 @@
+id: UC-05
+title: Every app gets an MCP server and REST API from its model
+statement: As a person, I get an MCP server and a REST/OpenAPI API for every app I make, with nothing to build, so that my own AI and my scripts can use the app as easily as I can.
+status: planned
+milestone: M1
+roles:
+  - person
+  - agent
+traceability:
+  tools:
+    - app_describe
+    - app_list_records
+    - app_get_record
+    - app_search
+    - app_create_record
+    - app_update_record
+    - app_set_status
+  channels:
+    - app-mcp
+    - app-rest
+    - oauth-discovery
+    - openapi-doc
+  workflows:
+    - agent-surface-generation
+  policies:
+    - surface-parity
+    - agents-are-principals
+    - standards-first
+    - agent-ready-conformance
+notes: >
+  Pillar 1 (D4): the MCP, OAuth and OpenAPI items of the agent-ready
+  checklist (AR-01 to AR-04). Proposed 2026-12-06; not confirmed by Stephen.

@@ -1,0 +1,24 @@
+id: UC-04
+title: Share an app and see each other's changes live
+statement: As a person, I can invite others to an app and see their changes on my devices within seconds, so that two people can plan together from two phones.
+status: planned
+milestone: M1
+roles:
+  - person
+  - member
+traceability:
+  screens:
+    - share-settings
+    - app-view
+  entities:
+    - Membership
+    - ShareLink
+    - RecordEvent
+  workflows:
+    - realtime-sync
+    - publish-share
+  policies:
+    - read-time-visibility
+notes: >
+  listkit spec 'No double-buying' (Purchased by Stephen within seconds) is
+  the reference case. Proposed 2026-12-06; not confirmed by Stephen.
