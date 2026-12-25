@@ -7,6 +7,7 @@ tags:
   - product
   - delight
   - retention
+  - emotional-framing
 related:
   - "[[principles/feature-value-hierarchy]]"
   - "[[principles/risk-first-discovery]]"
@@ -18,7 +19,7 @@ related_skills:
 
 # Product UX pillars
 
-Three minimum questions to ask of any product or feature.
+Three minimum questions to ask of any product or feature. Delight has a second half that is easy to miss: how the person feels after looking.
 
 ## Delight (human + agent)
 
@@ -28,6 +29,17 @@ Is the product a delight to use?
 - **Agents (API / MCP):** tools are straightforward, predictable, and accessible, and cover all the real things an agent is trying to do in that server's domain, without awkward workarounds.
 
 Delight is mostly a human requirement, but it can matter for agents too.
+
+### Feeling (what the person is left with)
+
+What does someone feel after using it? Design so the true state leaves them reassured, capable, or clear on the next step, not anxious, ashamed, or judged. This matters most for things people check often and for subjects that carry worry: money, health, deadlines, performance.
+
+- **Answer the worry first.** When the reassuring fact is true, say it before the raw figure. A lab result page that opens with "All results in the normal range" and then lists the values, not a table the patient has to decode.
+- **Give a number its fair context.** A bare number invites the worst reading. "18% battery" is alarming; "18%, about 3 hours, enough to get home" is not.
+- **Do not make a normal cycle look like failure.** Some figures always fall: a monthly budget, a battery, a data allowance. Falling is not a problem, so it should not turn red. Keep alarm for when the person will actually run out.
+- **Bad news comes with one action.** "Storage is full" plus "Free up 4 GB" beats a warning banner and a percentage.
+- **Reward what the person did, not their circumstances.** A fitness app that praises the walk taken, not one that scolds a low step count on a sick day.
+- **Framing is not spin.** Change order, context, and tone. Never hide, soften, or delay the truth; the person came for the real answer. The same honesty rule as return pull applies.
 
 ## Problem worth solving (pain x value x frequency)
 
@@ -55,3 +67,4 @@ Related skills: `product-discovery`, `ux-review`, `mcp-server-design`.
 ## Timeline
 
 - **2026-12-24:** Recorded the three minimum product and UX questions: delight, problem worth solving, and return pull, including companion features as a source of return pull.
+- **2026-12-24:** Added "Feeling" under delight: frame the true state so it leaves people reassured or able to act, not anxious. Prompted by a balance that counts down to payday, which reads as loss when shown as a bare number.
