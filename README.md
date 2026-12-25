@@ -102,6 +102,7 @@ Before coding a prompt that adds a feature or has several requirements, load the
 | --- | --- |
 | [Risk-first discovery](brain/principles/risk-first-discovery.md) | Discovery retires risk before building. Give it a budget and stop when the next question costs more to answer than to absorb. |
 | [Feature value hierarchy](brain/principles/feature-value-hierarchy.md) | Rank work by the lever it moves: revenue, then cost (risk reduction is a cost), then quality. |
+| [Product UX pillars](brain/principles/product-ux-pillars.md) | Three minimum questions: is it a delight, is the problem worth solving, and what brings people back. |
 | [Planner vs builder separation](brain/principles/planner-vs-builder-separation.md) | Keep research, specs, and coordination away from the agent that writes the code. |
 | [Swarm-shaped problems](brain/principles/swarm-shaped-problems.md) | Check the shape of a problem before adding agents. Default to one agent; most "swarms" are map-reduce. |
 | [Empirical behavioral proxies](brain/principles/empirical-behavioral-proxies.md) | Measure subjective quality with three behaviors: an immediate positive action, immediate friction, and return. |
