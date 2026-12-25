@@ -6,6 +6,7 @@ Catalog of pages in `brain/`. Query this file first.
 
 | Page | Status | Tags |
 | --- | --- | --- |
+| [[principles/agent-commerce-and-portable-footprint]] | active | agent-commerce, switching-cost, portability, personal-agents |
 | [[principles/dependencies-as-first-class-risks]] | active | dependencies, risk, delivery |
 | [[principles/empirical-behavioral-proxies]] | active | measurement, quality, evals |
 | [[principles/feature-value-hierarchy]] | active | prioritization, value, risk |
