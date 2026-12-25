@@ -112,6 +112,7 @@ Before coding a prompt that adds a feature or has several requirements, load the
 | [Deterministic risk floors](brain/patterns/deterministic-risk-floors.md) | In automated review, path rules set a minimum risk. A model can raise it and cannot lower it. |
 | [Agent tool feedback](brain/patterns/agent-tool-feedback.md) | Give agents a tool for reporting friction with their other tools. |
 | [Three-zone autonomous codebase](brain/patterns/three-zone-autonomous-codebase.md) | *Draft.* Slow human-reviewed shell, fast autonomous core, contracts between them. |
+| [Agent commerce and the portable user footprint](brain/principles/agent-commerce-and-portable-footprint.md) | *Draft.* A personal agent should switch providers for you, working from a private, portable profile you own. |
 
 **Ideas in progress** are seeds I intend to expand, not settled positions:
 
