@@ -75,7 +75,7 @@ Then check two things beyond task success:
 - **Delight:** does the rendered experience feel genuinely smooth, responsive, and rewarding, not just usable and bug-free?
 - **Return pull:** does the change strengthen, undermine, or leave alone the return pull named in the discovery brief (`product/discovery/brief.md`), if one exists? Return mechanics must stay honest, not manipulative (area 12).
 
-Both come from the product UX pillars in `brain/principles/product-ux-pillars.md`.
+Both come from the rrstack repo, [product UX pillars](https://github.com/scraymondjr/rrstack/blob/main/brain/principles/product-ux-pillars.md).
 
 ## 5. Sanity-check with heuristics
 Score each area **pass / concern / fail**, only for areas the change touches. Definitions, thresholds, and sources are in [`references/heuristics.md`](references/heuristics.md).
@@ -129,7 +129,7 @@ UX verdict: approve | approve with nits | changes requested   (confidence: high 
 Seen: <screens/preview reviewed>   Project rubric: <path or none>
 Summary: <one sentence>
 Users & jobs: <who, and the 1–3 job stories this was judged against; mark assumptions>
-Delight & return pull: <one line each; return pull: strengthens | undermines | no effect>
+Delight & return pull: <one line each; return pull: strengthens | undermines | no effect | n/a (no brief)>
 Findings: <table: severity · where · who/task · rule · fix>
 Strengths: <1–3 bullets>
 Validate with users: <optional, ≤3 bullets>

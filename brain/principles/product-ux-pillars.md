@@ -18,7 +18,7 @@ related_skills:
 
 # Product UX pillars
 
-Stephen's three minimum core UX/product questions. Ask them of any product or feature.
+Three minimum questions to ask of any product or feature.
 
 ## Delight (human + agent)
 
@@ -40,8 +40,8 @@ Is a real, worthwhile problem being solved or identified? Ideally it is a core p
 
 What part of the product, or the product as a whole, makes someone feel the need to use it frequently? State which pull applies, or that the product is intentionally episodic.
 
-- **Functional need (utility):** email. I need to check who is trying to contact me.
-- **Habit / emotional pull (reward, dopamine loop):** X. I get on it every day not because I need to, but because it gives a reward hit, until it is more or less something I need to do though it is not a life necessity.
+- **Functional need (utility):** email. People need to check who is trying to reach them.
+- **Habit / emotional pull (reward, dopamine loop):** a social feed. People open it every day for the reward, not out of need, until it feels necessary though it is not.
 - **Intentionally episodic / high-pain:** tax software. Not every product should force a daily hook.
 
 The pull does not have to come only from the core feature. It can be built around the core feature, or as a companion to an existing one: streak tracking, leaderboards, progress tracking, or achievements that bring users back to keep progressing or to outperform others. Keep these honest, not manipulative.
@@ -54,4 +54,4 @@ Related skills: `product-discovery`, `ux-review`, `mcp-server-design`.
 
 ## Timeline
 
-- **2026-12-24:** Recorded Stephen's three minimum core UX/product questions: delight, problem worth solving, and return pull, including companion features as a source of return pull.
+- **2026-12-24:** Recorded the three minimum product and UX questions: delight, problem worth solving, and return pull, including companion features as a source of return pull.
