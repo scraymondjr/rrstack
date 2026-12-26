@@ -1,6 +1,6 @@
 # ADE agent handoff
 
-**Start here:** read [`CHARTER.md`](CHARTER.md), then [`ONTOLOGY.md`](ONTOLOGY.md), then build [milestone 1](#milestone-1-one-activity-log). The charter is decided. Do not reopen it unless the owner asks.
+**Start here:** read [`CHARTER.md`](CHARTER.md), then [`ONTOLOGY.md`](ONTOLOGY.md) and [`REQUIREMENTS.md`](REQUIREMENTS.md), then work on the first of the [milestones](#milestones) whose test has not passed. The charter is decided. Do not reopen it unless the owner asks.
 
 This folder is the Agent Development Environment workbench. A later agent should be able to run it, test it, and keep building it with no chat history.
 
@@ -93,6 +93,9 @@ Work on the first milestone whose test has not passed. Each one keeps `npm test`
 | 5 | Services | Each product lists what it runs on, and a check against the code finds nothing missing |
 | 6 | Agent definitions and events | A new log entry starts an agent described only by a definition file |
 | 7 | Views | The Direction B v2 layout runs on the new records |
+| 8 | Topic threads | Every check in [R-1](REQUIREMENTS.md#r-1-one-long-chat-that-splits-into-topic-threads) passes |
+
+The [Pi Roam trial](DISCOVERY.md#pi-roam-trial) comes after milestone 1. Its result may change the order or provide parts of milestones 3, 6, 7, and 8.
 
 Before starting milestone 2, ask the owner for the result of assumption A-1 in [`DISCOVERY.md`](DISCOVERY.md).
 
