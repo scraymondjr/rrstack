@@ -88,7 +88,7 @@ The script is in this skill at `scripts/status.py` (Python 3.10+, stdlib only). 
 1. Update every touched use case: status and traceability. Use `done` when the implementation is in place; `verified` only under the definition above.
 2. Update technical files to match what now exists. If you needed a new entity, screen, tool, workflow, or policy, it must already be in the technical files and in the traceability block.
 3. Keep the matching spec or evals in sync. Do not change a stable use case ID.
-4. Run `python scripts/status.py --check` and fix every warning you introduced. Then show the status view. A change is not done, and a PR is not ready to merge, until `--check` exits 0.
+4. Run `python scripts/status.py --check` and fix every warning you introduced. When `product/diagrams/` exists, also update any diagram whose trigger in `product/diagrams/README.md` fired. Then show the status view. A change is not done, and a PR is not ready to merge, until `--check` exits 0.
 
 ### E. Add an idea
 
@@ -101,7 +101,8 @@ The script is in this skill at `scripts/status.py` (Python 3.10+, stdlib only). 
 1. Run `python scripts/status.py`. The current milestone's exit test is ready only when every listed use case is `verified` and `--check` is clean.
 2. Walk the flows named in the exit test. If a flow fails, the milestone is not ready even if statuses say `verified` — fix the gap or revert the status.
 3. When `product/discovery/` exists, read the latest flow-walk audit in `product/discovery/audits/`. Open drift means the milestone is not ready.
-4. If it is ready, stop and release, or ask the human whether to open the next milestone. Do not pull backlog items in to "use the time."
+4. When `product/diagrams/` exists, make the milestone's `diagram_updates` and check them against what was built, using [project-diagrams](../project-diagrams/SKILL.md). Until then the milestone is not ready.
+5. If it is ready, stop and release, or ask the human whether to open the next milestone. Do not pull backlog items in to "use the time."
 
 ## Rules that always apply
 

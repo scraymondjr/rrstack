@@ -6,6 +6,11 @@ milestones:
     exit_test: >
       Every use case listed in this milestone is verified, and flow F-01
       passes end to end. The latest flow-walk audit has no open drift.
+    # When product/diagrams/ exists, say what changes in each, or "no change":
+    # diagram_updates:
+    #   architecture: no change
+    #   infrastructure: no change
+    #   product_map: no change
   # - id: M2
   #   name: Next outcome
   #   use_cases: []
