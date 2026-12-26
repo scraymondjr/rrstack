@@ -5,8 +5,9 @@ description: >
   through from several angles before solutions are compared, asks what a plan
   is getting wrong or missing, or wants its knowns, unknowns, and risks mapped.
   Works through five frameworks and merges them into one ranked page. Not for
-  routine questions, code review, sizing effort (decision-tree), or choosing
-  between solutions (solution-shootout).
+  routine questions, code review, sizing effort (decision-tree), one deep
+  first-principles pass (first-principles), or choosing between solutions
+  (solution-shootout).
 ---
 
 # Problem lenses
@@ -54,7 +55,7 @@ Swap one out when another framework clearly fits the problem better. For a deepe
 
 ## 4. Sort
 
-**Known** means the check in step 3 confirmed it. Everything else is unknown, including a claim you could not check. If the fact is confirmed but its effect on the plan is a guess, mark it known and label the effect "inference" in the evidence. Risk is impact × uncertainty for an unknown, and impact × likelihood for a known. **High** means it could change the plan or make the work fail. Everything else is low.
+**Known** means you confirmed it, in step 3 or directly in the sources. Everything else is unknown, including a claim you could not check. If the fact is confirmed but its effect on the plan is a guess, mark it known and label the effect "inference" in the evidence. Risk is impact × uncertainty for an unknown, and impact × likelihood for a known. **High** means it could change the plan or make the work fail. Everything else is low.
 
 | | High risk | Low risk |
 | --- | --- | --- |
