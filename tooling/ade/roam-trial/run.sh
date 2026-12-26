@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs one test file in the sandbox: ./run.sh <Pi Roam version> <threads|log|pictures|continuo|types> [results folder]
+# Runs one test file in the sandbox: ./run.sh <Pi Roam version> <threads|log|pictures|screens|project|continuo|types> [results folder]
 # The container gets no network, no mounted folders and no keys. Files go in and out as tar streams.
 set -eu
 cd "$(dirname "$0")"

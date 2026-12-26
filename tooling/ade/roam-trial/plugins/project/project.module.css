@@ -1,0 +1,48 @@
+/* The approved mockup's layout, in Pi Roam's own colors and type, so light and dark both work. */
+.screen { display: grid; grid-template-columns: 232px minmax(0, 1fr) 392px; block-size: 100%; min-block-size: 0; font: 14px / 1.5 var(--semantic-font-family-ui); color: var(--semantic-color-text-primary); background: var(--semantic-color-background-canvas); }
+.screen h1 { font-size: 20px; font-weight: 600; margin: 0; }
+.screen h2 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
+.screen p, .screen figure, .screen dl, .screen dd { margin: 0; }
+.nav { display: flex; flex-direction: column; padding: 14px 10px; overflow: auto; background: var(--semantic-color-background-surface); border-inline-end: 1px solid var(--semantic-color-border-secondary); }
+.nav a { display: block; padding: 6px 10px; border-radius: 6px; color: inherit; text-decoration: none; }
+.nav a:hover { background: var(--semantic-color-background-fill-ghost-neutral-hover); }
+.nav a[aria-current] { background: var(--semantic-color-background-fill-secondary); font-weight: 600; }
+.nav a.sub { padding-inline-start: 24px; }
+.nav a.all { margin-block-start: auto; color: var(--semantic-color-text-secondary); }
+.switch { display: none; }
+.page { overflow: auto; padding: 20px 28px; user-select: text; -webkit-user-select: text; }
+.split { display: grid; grid-template-columns: 1.35fr 1fr; gap: 32px; margin-block-start: 24px; }
+.split img { display: block; inline-size: 100%; border: 1px solid var(--semantic-color-border-secondary); border-radius: 6px; }
+.split figcaption { font-size: 13px; margin-block-start: 6px; }
+.page ol { list-style: none; counter-reset: step; margin: 0; padding: 0; }
+.page li { counter-increment: step; display: flex; gap: 14px; padding: 9px 0; border-block-start: 1px solid var(--semantic-color-border-secondary); }
+.page li::before { content: counter(step); font-weight: 600; }
+.page table { inline-size: 100%; border-collapse: collapse; }
+.page th, .page td { padding: 9px 12px 9px 0; text-align: start; vertical-align: top; border-block-start: 1px solid var(--semantic-color-border-secondary); }
+.page th { font-weight: 600; }
+.page thead th { border: 0; padding-block: 0 4px; font-size: 13px; font-weight: 400; color: var(--semantic-color-text-secondary); }
+.page th a { color: var(--semantic-color-text-link); text-decoration: none; }
+.page dl > div { padding: 9px 0; border-block-start: 1px solid var(--semantic-color-border-secondary); }
+.page dt { font-weight: 600; }
+.quiet { color: var(--semantic-color-text-secondary); }
+.waiting { color: var(--semantic-color-text-warning); }
+.chat { display: flex; flex-direction: column; min-block-size: 0; border-inline-start: 1px solid var(--semantic-color-border-secondary); }
+.chat header { padding: 14px 20px; border-block-end: 1px solid var(--semantic-color-border-secondary); }
+.chat header h2 { margin: 0; }
+.chat header p { font-size: 13px; }
+.talk { flex: 1; min-block-size: 0; display: flex; flex-direction: column; }
+@media (width < 60rem) {
+	.screen { display: flex; flex-direction: column; }
+	.nav { flex-direction: row; flex: none; gap: 4px; padding: 8px 12px; border: 0; }
+	.nav > div { display: contents; }
+	.nav a { white-space: nowrap; }
+	.nav a.sub { padding-inline-start: 10px; }
+	.nav a.all { margin: 0 0 0 auto; }
+	.switch { display: flex; flex: none; border-block-end: 1px solid var(--semantic-color-border-secondary); }
+	.switch button { flex: 1; min-block-size: 44px; border: 0; background: none; font: inherit; color: var(--semantic-color-text-secondary); }
+	.switch button[aria-pressed="true"] { color: var(--semantic-color-text-primary); font-weight: 600; box-shadow: inset 0 -2px var(--semantic-color-text-primary); }
+	.page, .chat { flex: 1; min-block-size: 0; border: 0; }
+	.page { padding: 16px; }
+	.split { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+	.screen[data-side="page"] .chat, .screen[data-side="chat"] .page { display: none; }
+}

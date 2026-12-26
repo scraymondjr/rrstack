@@ -1,0 +1,1 @@
+{ "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json", "name": "ade.project", "version": "0.1.0", "title": "ADE project page", "description": "A page for each project: current design, next steps, features and research, with a chat that knows them.", "requires": ["ade.pictures"] }
