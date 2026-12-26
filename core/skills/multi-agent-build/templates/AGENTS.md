@@ -10,11 +10,11 @@ This section only records this repo's choices.
 | --- | --- |
 | Queue file | `QUEUE.md` |
 | Lead | <!-- the session that talks to the owner, writes specs, builds work that fits one session, and runs the queue. To split it, replace this row with a Coordinator row and an Orchestrator row. --> |
-| Reviewer | <!-- a fresh agent on the lead's model, used when the checks are not enough. If the lead is split, write "orchestrator". --> |
+| Reviewer | <!-- a fresh agent on the lead's model, used when the checks are not enough. If the lead is split, write "orchestrator for worker results, a fresh agent for direct builds". --> |
 | Workers | <!-- client and model for workers: the cheapest that can follow a brief, e.g. an open-weights model. Give the command that starts one. --> |
 | Escalation | <!-- stronger client and model for a task sent back twice --> |
 | Who merges | Human owner |
-| Branch | `<worker>/T-<n>-<slug>` off the default branch |
+| Branch | `<worker>/T-<n>-<slug>` off the default branch, or `<lead>/UC-<n>-<slug>` for a direct build with no task |
 
 The lead owns the product model, the discovery notes in `product/discovery/`, and the queue file, and is the only writer of all three. A milestone is not done while the latest flow-walk audit has an open drift finding.
 

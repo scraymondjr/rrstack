@@ -21,14 +21,15 @@ The coordinator decides what is next. The default is the current milestone's nex
 
 For ready work that fits in one session. The lead does this itself, without workers. When the lead is split, the orchestrator does it.
 
-1. Check that the spec is [ready](#spec-ready). Ask the owner about any gap before you build.
-2. Look for work already started: a queue task, or a pushed branch named for the use case. Resume that branch if there is one. Set an existing queue task to `doing` with yourself as the worker. Otherwise add nothing to the queue.
+1. Check that the spec is [ready](#spec-ready). Ask the owner about any gap before you build. When the lead is split, send the gap to the coordinator instead.
+2. Look for work already started: a queue task, or a pushed branch named for the use case. Resume that branch if there is one, starting from the `State:` and `Next step:` lines in its last commit. Set an existing queue task to `doing` with yourself as the worker, unless a live worker already holds it. Leave that one to its worker. Otherwise add nothing to the queue.
 3. Read what [/next-uc](../../../commands/next-uc.md) says to read, set the use case to `building`, and push the branch with that commit before you write code. The branch name carries the use case ID, so the next session can find it. Use one branch and one pull request per use case. When two use cases change the same files, start the second branch from the first.
 4. Add tests for the acceptance criteria. Run them and the existing tests from a clean start.
 5. Update the product model on the same branch by following [/update-model](../../../commands/update-model.md).
-6. Get a fresh review when the work touches sign-in or permissions, money, deleting or migrating data, or an interface other code or people already depend on. Get one for every direct build when `AGENTS.md` names a merger other than the owner. Otherwise the owner's review at merge is the independent one.
-7. Open the pull request. Write the description with the [pr-description](../../pr-description/SKILL.md) skill and put the [proof block](../templates/proof.md) after it. If a queue task exists, set it to `review` with the pull request URL. The lead does not accept its own code, so the task moves to `done` when a fresh reviewer accepts it or the owner merges it.
-8. If you must stop early, commit and push the work in progress, with `State:` and `Next step:` lines in the commit message. If a queue task exists, set it to `released` with the same two lines.
+6. Open the pull request as a draft. Write the description with the [pr-description](../../pr-description/SKILL.md) skill and put the [proof block](../templates/proof.md) after it.
+7. Get a [fresh review](review.md#direct-builds) when the work touches sign-in or permissions, money, deleting or migrating data, or an interface other code or people already depend on. Get one for every direct build when `AGENTS.md` names a merger other than the owner. Otherwise the owner's review at merge is the independent one.
+8. Mark the pull request ready. If a queue task exists, set it to `review` with the pull request URL. The lead does not accept its own code, so the task moves to `done` when a fresh reviewer accepts it or the owner merges it.
+9. If you must stop early, commit and push the work in progress, with `State:` and `Next step:` lines in the commit message. If a queue task exists, set it to `released` with the same two lines.
 
 ## Coordinator procedure
 

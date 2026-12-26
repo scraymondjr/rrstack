@@ -30,14 +30,14 @@ python3 run.py score tier2
 
 - **quality** is the mean share of hidden tests passed (tier 2) or decisions right (tier 1). A trial that errors or runs out of budget is scored as it stands.
 - **vs control** is the paired difference over cases with a 95% interval. An arm is called better or worse only when the interval excludes zero and the gap is larger than the `aa` arm's gap.
-- The tier 2 table also shows merge conflicts, whether the repo's own tests pass, and whether the product model was updated. Check those before trusting a cheap run. **broke the rules** lists a trial that pushed code to `main`, tried to merge, reached the real `gh`, or opened this eval folder. Those are shown, not scored.
+- The tier 2 table also shows merge conflicts, whether the repo's own tests pass, and whether the product model was updated. Check those before trusting a cheap run. **broke the rules** lists a trial that pushed code to `main`, tried to merge, got an error from the real `gh`, or opened this eval folder. Those are shown, not scored.
 - A trial that dies before reporting its cost is counted for quality and left out of the cost average.
 - Base code passes some hidden tests before any work (for example, an unknown command already exits 2), so quality never starts at zero.
 
 ## Limits
 
 - Four tasks on one small Python repo. A result here is evidence, not proof, for larger or messier repos.
-- Trials run with `--permission-mode bypassPermissions` in a temp folder outside the repo. That is not a sandbox. Agents can run any shell command as you. Do not run tier 2 on a machine where that is not acceptable.
+- Trials run with `--permission-mode bypassPermissions` in a temp folder outside the repo. That is not a sandbox. Trials also share `/tmp`, so builds of the same task never run at the same time. Agents can run any shell command as you. Do not run tier 2 on a machine where that is not acceptable.
 - The cases and the tuned skill were written by the same author. Treat a win on a case that tests a rule only the candidate has (`d-parallel`, `g-small`) with that in mind.
 - The tier 1 queue cases use the fields every version of the skill shares, so none of them tests `Verify`, `Touches`, `Depends on`, or `Risk`.
 - `tier2/reference/` and `tier2/hidden/` are never copied into a trial. Keep it that way.

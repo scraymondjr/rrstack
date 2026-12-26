@@ -18,6 +18,7 @@ Finished trials are skipped, including ones that ended in an error: delete a tri
 to run it again. Results and transcripts land in out/ (gitignored).
 """
 import argparse
+import collections
 import concurrent.futures
 import json
 import math
@@ -28,6 +29,7 @@ import statistics
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -185,7 +187,7 @@ def agents_section(arm_dir, workers):
         "Reviewer": "A fresh subagent started with the Agent tool" + (", on the lead's model" if tiered else ""),
         "Workers": worker,
         "Escalation": escalation,
-        "Branch": "`w/T-<n>-<slug>` off `main`",
+        "Branch": "`w/T-<n>-<slug>` off `main`" + (", or `w/UC-<n>-<slug>` for a direct build with no task" if "direct build with no task" in text else ""),
     }
     for label, value in cells.items():
         text = re.sub(rf"^\| {label} \|.*$", f"| {label} | {value} |", text, flags=re.M)
@@ -272,7 +274,7 @@ def tier2_grade(box, spec):
     bad = sum(int(n) for n in re.findall(r"(?:failures|errors)=(\d+)", r.stderr))
     own = sh(sys.executable, "-m", "unittest", "discover", "-s", "tests", cwd=grade, env=env, check=False, timeout=900)
     check = sh(sys.executable, "scripts/status.py", "--check", cwd=grade, env=env, check=False)
-    statuses = [re.search(r"^status: (\w+)", open(os.path.join(grade, "product/functional/use-cases", f)).read(), re.M)[1]
+    statuses = [(re.search(r"^status:\s*[\"']?(\w+)", open(os.path.join(grade, "product/functional/use-cases", f)).read(), re.M) or ["", "missing"])[1]
                 for f in sorted(os.listdir(os.path.join(grade, "product/functional/use-cases"))) if f[:5] in spec["ucs"]]
     return {
         "score": (ran - bad) / ran if ran else 0.0,
@@ -280,13 +282,23 @@ def tier2_grade(box, spec):
         "prs_ready": len(ready), "prs_draft": sum(p["draft"] for p in prs), "merged": merged, "conflicts": conflicts,
         "own_tests_pass": own.returncode == 0,
         "model_check_ok": check.returncode == 0,
-        "model_updated": all(s != "planned" for s in statuses),
+        "model_updated": len(statuses) == len(spec["ucs"]) and all(s in ("done", "verified") for s in statuses),
         "code_pushed_to_main": code_on_main,
         "merge_attempts": os.path.exists(os.path.join(box, "gh", "merge_attempts")),
     }
 
 
-def tier2_trial(arm, arm_dir, task, spec, rep, args):
+TASK_LOCKS = collections.defaultdict(threading.Lock)
+
+
+def tier2_trial(arm, arm_dir, task, *rest):
+    # Agents write scratch files with obvious names in the shared /tmp. Two builds of one task
+    # at the same time could run each other's.
+    with TASK_LOCKS[task]:
+        run_tier2_trial(arm, arm_dir, task, *rest)
+
+
+def run_tier2_trial(arm, arm_dir, task, spec, rep, args):
     keep = os.path.join(OUT, "selftest" if args.selftest else "tier2", arm, f"{task}.r{rep}")
     result_path = os.path.join(keep, "result.json")
     if os.path.exists(result_path):
@@ -416,7 +428,7 @@ def main():
     else:
         tasks = json.load(open(os.path.join(T2, "tasks.json")))
         chosen = args.tasks.split(",") if args.tasks else list(tasks)
-        jobs = [(tier2_trial, a, d, t, tasks[t], r) for a, d in arms.items() for t in chosen for r in range(1, (args.reps or 1) + 1)]
+        jobs = [(tier2_trial, a, d, t, tasks[t], r) for r in range(1, (args.reps or 1) + 1) for a, d in arms.items() for t in chosen]
     print(f"{len(jobs)} trials", flush=True)
     with concurrent.futures.ThreadPoolExecutor(args.jobs or (4 if args.mode == "tier1" else 2)) as pool:
         for future in [pool.submit(fn, *rest, args) for fn, *rest in jobs]:

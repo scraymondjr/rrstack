@@ -72,7 +72,7 @@ Read only the files for the work in front of you.
 
 The human owner merges. A project repo may name a different merger in its `AGENTS.md`. Until that file says otherwise, the owner is the only one who merges.
 
-A worker leaves its own pull request unmerged. The orchestrator does too, unless `AGENTS.md` names the orchestrator as the merger. Then a fresh reviewer must accept anything it built itself. Acceptance records that the work meets the spec. A new commit after that note needs another review, because the note covers the head it names. The orchestrator's own model-only commit does not.
+A worker leaves its own pull request unmerged. The orchestrator does too, unless `AGENTS.md` names the orchestrator as the merger. When the merger is anyone but the owner, a fresh reviewer must accept every direct build first. Acceptance records that the work meets the spec. A new commit after that note needs another review, because the note covers the head it names. The orchestrator's own model-only commit does not.
 
 ## Rules
 
