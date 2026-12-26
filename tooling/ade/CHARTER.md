@@ -82,4 +82,4 @@ The owner settled the first four for version 1 on 2026-12-25, the fifth for vers
 | Who is it for? | One person first | Sharing it adds accounts and permissions to every record |
 | What gets built first? | The activity log, with the person in it as an actor | It answers the stated problem, and every other part writes to it |
 | Must one long chat split into topic threads? | Yes, however it is built. Threads are isolated by default | The person wants to go deep on several topics in parallel and keep the main chat going. A side question often needs nothing from the main chat |
-| How is information presented? | As pictures first, and the ADE stores them well | The person takes in images far faster than text |
+| How is information presented? | As pictures first, and the ADE stores them well | Reading long text is a strain, and images give the person the most for the least effort |

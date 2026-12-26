@@ -42,14 +42,14 @@ flowchart LR
 
 ## R-2: pictures first, and kept
 
-**Required by the owner on 2026-12-26.**
+**Required by the owner on 2026-12-26:** see everything as pictures, and have the ADE present and store them very well. The checks below were drafted from that by an agent, and the owner has not confirmed each one.
 
 **Outcome:** the person understands a project by looking at pictures (diagrams, screenshots, charts) instead of reading, and can find any of them again.
 
 ```mermaid
 flowchart LR
   work["Agent finishes a step"] --> pic["Picture<br/>diagram, screenshot, chart"]
-  pic --> store[("Picture library<br/>every version kept")]
+  pic --> store["Pictures<br/>every version kept"]
   entry["Activity log entry<br/>what and why"] -->|links to| store
   store --> look["Current picture<br/>of the project"]
   store --> find["Search and compare"]
@@ -57,14 +57,14 @@ flowchart LR
 
 | ID | The ADE must | Accepted when |
 | --- | --- | --- |
-| R-2.1 | Show rendered pictures | Given a diagram, chart, or screenshot, it appears as an image where the person is reading, never as source code or a bare file path |
-| R-2.2 | Open a project on its current pictures | Given a project with pictures, opening it shows what exists and what is planned before any long text |
-| R-2.3 | Show changes as pictures | Given a change to a screen or a diagram, the person sees before and after together |
+| R-2.1 | Show rendered pictures | Given a diagram, chart, or screenshot, it appears as an image in a chat, a log entry, and the artifact list, never as source code or a bare file path |
+| R-2.2 | Open a project on its current pictures | Given a project with pictures, opening it shows them before any text other than titles and labels |
+| R-2.3 | Show changes as pictures | Given a picture with an earlier version, the person can see both side by side |
 | R-2.4 | Keep every version | Given a picture that was replaced, the older version still opens and shows its date |
 | R-2.5 | Tie each picture to its reason | Given a picture, its activity log entry is one step away, and the entry shows the picture |
 | R-2.6 | Find pictures | Given a project, date, or word in its title or description, search returns the picture as a thumbnail |
-| R-2.7 | Take pictures from any agent | Given an agent outside the ADE, one command adds a picture with its title, description, project, and source |
-| R-2.8 | Say when a picture is out of date | Given a picture whose source changed after it was made, it is marked as possibly out of date |
+| R-2.7 | Take pictures from any agent | Given an agent outside the ADE, one command adds a picture with its title, description, project, source files if any, and the reason, which becomes its activity log entry |
+| R-2.8 | Say when a picture is out of date | Given a picture that lists source files, when one of them changes after the picture was made, it is marked as possibly out of date |
 | R-2.9 | Make pictures readable anywhere | Given a phone-width screen, a picture can be opened full screen and zoomed, and it has a text description |
 
 The [project-diagrams](../../core/skills/project-diagrams/SKILL.md) skill decides which project diagrams to keep and when to redraw them. The ADE stores and shows them.
@@ -72,5 +72,9 @@ The [project-diagrams](../../core/skills/project-diagrams/SKILL.md) skill decide
 ### Not settled
 
 - Whether the person can flip through recent pictures as a short replay and send a step back from there. Proposed, not tried.
+- What "everything" covers beyond project diagrams and screen changes, such as asks, activity, and threads, and who makes those pictures.
+- Where pictures sit in the Direction B layout. [`DESIGN.md`](DESIGN.md) rules out a Map tab.
+- How to tell that a screenshot is out of date, since it has no source file.
+- Where a picture goes when its thread has no project.
 - Where picture files live, so that versions are kept without filling a project's git history.
 - How private screenshots are kept out of public repos.
