@@ -1,0 +1,131 @@
+# ADE agent handoff
+
+**Start here:** read [`CHARTER.md`](CHARTER.md), then [`ONTOLOGY.md`](ONTOLOGY.md), then build [milestone 1](#milestone-1-one-activity-log). The charter is decided. Do not reopen it unless the owner asks.
+
+This folder is the Agent Development Environment workbench. A later agent should be able to run it, test it, and keep building it with no chat history.
+
+## What ADE is
+
+ADE is a local workbench for one person and several coding or product agents. Files stay the source of truth. Agents log what they do and stop at the hard gates in the project's charter. The ADE itself does not decide what an agent may do.
+
+Two layers live here:
+
+1. **Working app (now).** A Node 24 server with no extra packages. It follows one project through a nine-box `checklist.json`, answers questions with read-only Claude tools, can show generative UI blocks, and writes a draft only after Apply.
+2. **Direction B v2 (target layout).** The verified interactive mockup in `design/direction-b-v2.html`. Combined Dashboard + Living Workbench. See `DESIGN.md`.
+
+Do not treat the mockup as the running server. Build the records it needs first, then the layout.
+
+## Commands
+
+```bash
+cd tooling/ade
+./start.sh
+./stop.sh
+npm test
+node --test test/*.test.mjs
+```
+
+`./start.sh` uses `fixtures/project` when no project root is set. Point `ADE_PROJECT_ROOT` at a real project to follow that project instead.
+
+Repo checks from the rrstack root:
+
+```bash
+python bin/validate
+python bin/validate --self-test
+python bin/check-privacy
+python bin/check-privacy --self-test
+```
+
+## Current file contract (working app)
+
+The working server reads:
+
+| Path | Role |
+|---|---|
+| `checklist.json` | Nine boxes, the open ask, and source links |
+| `docs/` | Writable markdown, including `docs/CURRENT.md` |
+| `notes/` | Writable markdown: brief, decisions, questions, status |
+| `plan/` | Read-only plans |
+| `product-model/` | Read-only product model (`ADE_MODEL_DIR`) |
+| `data/` | Runtime log, threads, drafts. Gitignored |
+
+A box passes only when the person clicks Approve. Writing `passed` in the checklist does nothing.
+
+Claude may read those folders with Read, Grep, and Glob. Apply may write `checklist.json` and existing `.md` files in `docs/` and `notes/`.
+
+## Target file contract
+
+Each project should keep:
+
+**`CHARTER.md`** with five guardrail fields:
+
+1. Problem & Customer
+2. Target Outcomes
+3. Non-Goals (Anti-Scope)
+4. Tradeoff Rules
+5. Hard Gates
+
+**`STATUS.md`**: where the project stands, last run, next step.
+
+**One activity log**: what the person, agents, and rules did. `BUILD-LOG.md`, if a project keeps one, is a readable view of it. Badges are `You`, `Rule`, `Orchestrator`, `Worker`, and `Reviewer`, not model names.
+
+A project's hard gates are the ones its charter lists. The ADE has no default list and never adds one. They show **inline** on the project. There is no Map tab and no Decision Inbox.
+
+[`CHARTER.md`](CHARTER.md) in this folder is the charter for building the ADE itself, so its hard gates apply to you.
+
+## Provider-agnostic rule
+
+Hosting and infrastructure docs stay provider-agnostic. Do not lock the workbench to a cloud, database, or DNS vendor. The app binds to `127.0.0.1`. A private HTTPS reverse proxy is optional and unnamed.
+
+This repository is public. Do not commit secrets, `.env` files, logs, runtime `data/`, personal names, machine paths, or private project content.
+
+## Milestones
+
+Work on the first milestone whose test has not passed. Each one keeps `npm test` green, including the safety tests, and uses generic demo data only.
+
+| # | Milestone | Passes when |
+| --- | --- | --- |
+| 1 | One activity log | The person and an agent each add an entry, and one search finds both |
+| 2 | Records for many projects | Two products and three projects load from files, and one project has no product |
+| 3 | Asks | The person says a task is finished, gets a drafted entry, and confirms it |
+| 4 | Commands | Everything the web page can do also works from the command line, and an agent can call it |
+| 5 | Services | Each product lists what it runs on, and a check against the code finds nothing missing |
+| 6 | Agent definitions and events | A new log entry starts an agent described only by a definition file |
+| 7 | Views | The Direction B v2 layout runs on the new records |
+
+Before starting milestone 2, ask the owner for the result of assumption A-1 in [`DISCOVERY.md`](DISCOVERY.md).
+
+### Milestone 1: one activity log
+
+**Outcome:** the person can find what they did on a project, and why, next to what agents did.
+
+**What exists:** `log.jsonl` in the data folder, written through `lib/store.mjs`. It holds approvals, change requests, undos, and applied drafts. `core/skills/agent-history` holds agent sessions in SQLite.
+
+**Build:**
+
+- One entry shape: ID, time, project, actor (the person, an agent, or a rule), what happened, why, and optional links to a session, commit, or file.
+- A command to add an entry and a command to search entries by text, actor, project, and date.
+- The same search on the web page.
+
+**Acceptance:**
+
+- Given an entry from the person and one from an agent, when searching a word they share, then both appear and each shows its actor.
+- Given a filter for the person, when searching, then no agent entries appear.
+- Given a log written by today's app, when it is read, then every old record still appears, and approvals still pass boxes.
+- Given a wrong entry, when it is corrected, then a new entry is added and the old one is unchanged.
+- Given four processes adding 200 entries at once, when the log is read, then none are lost or garbled. This settles assumption A-4.
+- An added entry never passes a box. Only the person's click on Approve does.
+
+**Not in this milestone:** reading terminal or browser history, drafting entries from finished tasks, more than one project folder, and layout changes.
+
+### Milestone 7: layout
+
+Build toward `DESIGN.md`:
+
+1. Multi-project Focus Rail, with a WIP cap and Park inside the `⋯` header menu.
+2. Full-width Living Workbench as the center stage.
+3. Three project tabs: Overview, Artifacts, Activity.
+4. Pin and collapse the Project Charter on Artifacts, with live search.
+5. Decisions agents made and inline hard gates, in place of a Map tab or Decision Inbox.
+6. Activity entries that open full details and attach an `Ask about this` chip to the AI bar.
+7. Settle where Generative UI lives. Current proposal: deterministic shell, Generative UI in AI-bar visual responses with `Save to Artifacts`, per-project Overview lenses, and interactive gate and activity evidence. See `DESIGN.md`.

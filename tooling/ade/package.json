@@ -1,0 +1,12 @@
+{
+  "name": "ade-workbench",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node server.mjs",
+    "stop": "./stop.sh",
+    "test": "node --test --test-force-exit --test-concurrency=6 test/*.test.mjs"
+  }
+}

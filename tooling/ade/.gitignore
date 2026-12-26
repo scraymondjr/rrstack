@@ -1,0 +1,15 @@
+data/
+data-*/
+logs/
+workbench.pid
+node_modules/
+data-review-archive/
+fixtures/practice-run/
+review-shots/
+review-genui.mjs
+review-pick.mjs
+fixtures/genui-run/
+data-genui/
+shots/
+data-check/
+

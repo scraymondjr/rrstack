@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Example Desk</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <header id="top"></header>
+  <nav id="path" aria-label="Where we are"></nav>
+  <section id="need" aria-label="What needs you"></section>
+  <section id="ask" aria-label="Ask or direct">
+    <div id="talk" aria-live="polite"></div>
+    <form id="askform">
+      <label for="q" class="unseen">Ask anything, or say what to change</label>
+      <textarea id="q" rows="1" maxlength="4000" placeholder="Ask, or say what to change"></textarea>
+      <button id="send" class="main">Send</button>
+    </form>
+    <div id="under"></div>
+  </section>
+  <section id="also" aria-label="Less urgent"></section>
+  <section id="recent" aria-label="Recent decisions and changes"></section>
+</main>
+<dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+<div id="toast" role="status"></div>
+<noscript>This page needs JavaScript.</noscript>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
