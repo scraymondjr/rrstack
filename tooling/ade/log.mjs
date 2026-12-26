@@ -22,7 +22,8 @@ const plain = t => t.replace(/[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]+/gu
 function show(e) {
   const links = [e.links.session && `session ${e.links.session}`, e.links.commit && `commit ${e.links.commit}`, ...(e.links.files || []).map(f => `file ${f}`)].filter(Boolean);
   return [
-    `${e.atLocal}  ${e.actor.type}${e.actor.name ? ` (${e.actor.name})` : ''}  ${e.project || 'unknown project'}  via ${e.via}  [${e.id}]${e.correctedBy ? `  CORRECTED by ${e.correctedBy.join(', ')}` : ''}${e.undoneBy ? `  UNDONE by ${e.undoneBy}` : ''}`,
+    // What the caller typed (name, project) comes last, so it can't pass for how the record was made or its marks.
+    `${e.atLocal}  via ${e.via}  [${e.id}]${e.correctedBy ? `  CORRECTED by ${e.correctedBy.join(', ')}` : ''}${e.undoneBy ? `  UNDONE by ${e.undoneBy}` : ''}  ${e.actor.type}${e.actor.name ? ` (${e.actor.name})` : ''}  ${e.project || 'unknown project'}`,
     e.what, e.why && `Why: ${e.why}`, links.length && `Links: ${links.join(', ')}`, e.corrects && `Corrects: ${e.corrects}`,
   ].filter(Boolean).map((l, i) => (i ? '  ' : '') + plain(l)).join('\n');
 }

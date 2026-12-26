@@ -46,16 +46,19 @@ function translate(r, project) {
   };
 }
 
-const readable = r => [r?.at, r?.atLocal, r?.what, r?.why, r?.project, r?.actor?.type].every(x => typeof x === 'string') && r.links && typeof r.links === 'object';
+const str = x => typeof x === 'string', maybe = x => x === undefined || str(x), list = x => x === undefined || (Array.isArray(x) && x.every(str));
+const readable = r => [r?.id, r?.at, r?.atLocal, r?.kind].every(str) && (r.kind === 'entry'
+  ? [r.what, r.why, r.project, r.actor?.type].every(str) && maybe(r.actor.name) && r.links && maybe(r.links.session) && maybe(r.links.commit) && list(r.links.files)
+  : maybe(r.note) && list(r.files));
 
-/** Every record in the log as an entry, oldest first. A hand-written entry with missing parts is skipped, like a torn line. */
+/** Every record in the log as an entry, oldest first. A hand-written record with missing or odd parts is skipped, like a torn line. */
 function entries(cfg) {
   let project = ''; // the log stays readable while the checklist needs a fix
   try { ({ project } = loadChecklist(cfg)); } catch (e) { if (!(e instanceof Refused)) throw e; }
-  const list = readLines(logFile(cfg)).filter(r => r && (r.kind !== 'entry' || readable(r))).map(r => (r.kind === 'entry' ? r : translate(r, project)));
-  const fixes = Map.groupBy(list.filter(e => e.corrects), e => e.corrects);
-  const undone = new Map(list.filter(e => e.kind === 'undone').map(e => [e.undoes, e.id]));
-  return list.map(e => ({ ...e, ...(fixes.has(e.id) && { correctedBy: fixes.get(e.id).map(x => x.id) }), ...(undone.has(e.id) && { undoneBy: undone.get(e.id) }) }));
+  const all = readLines(logFile(cfg)).filter(readable).map(r => (r.kind === 'entry' ? r : translate(r, project)));
+  const fixes = Map.groupBy(all.filter(e => e.corrects), e => e.corrects);
+  const undone = new Map(all.filter(e => e.kind === 'undone').map(e => [e.undoes, e.id]));
+  return all.map(e => ({ ...e, ...(fixes.has(e.id) && { correctedBy: fixes.get(e.id).map(x => x.id) }), ...(undone.has(e.id) && { undoneBy: undone.get(e.id) }) }));
 }
 
 function day(value, label) {

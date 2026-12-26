@@ -55,7 +55,7 @@ function askOf(cfg, target, ask) {
 export function view(cfg) {
   const c = loadChecklist(cfg);
   // Plain activity entries share this file. They decide nothing, and in `recent` they would push the latest decision out of Undo's reach.
-  const log = readLines(logFile(cfg)).filter(r => r.kind !== 'entry');
+  const log = readLines(logFile(cfg)).filter(r => r && r.kind !== 'entry');
   const undone = new Set(log.filter(r => r.kind === 'undone').map(r => r.undoes));
   const last = target => log.findLast(r => r.target === target && (r.kind === 'approved' || r.kind === 'change asked') && !undone.has(r.id));
   const notes = [];

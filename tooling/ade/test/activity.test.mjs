@@ -21,7 +21,7 @@ test('one search finds the person\'s entry and the agent\'s, and filters narrow 
   assert.equal(mine.project, (await a.get('/api/state')).project); assert.equal(mine.via, 'command line'); assert.equal(mine.practice, true);
   assert.deepEqual(theirs.links, { session: 's-1', commit: 'abc123', files: ['docs/a.md', 'docs/b.md'] });
   assert.deepEqual(ok(a, 'search', 'invoice').map(e => e.actor), [{ type: 'agent', name: 'reviewer' }, { type: 'person' }]);
-  const screen = log(a, 'search', 'invoice').stdout; assert.match(screen, /person .*\n {2}Moved the invoice/); assert.match(screen, /agent \(reviewer\) .*\n {2}Checked the INVOICE/);
+  const screen = log(a, 'search', 'invoice').stdout; assert.match(screen, / person .*\n {2}Moved the invoice/); assert.match(screen, / agent \(reviewer\) .*\n {2}Checked the INVOICE/);
   const ids = (...args) => ok(a, 'search', ...args).map(e => e.id), today = mine.at.slice(0, 10);
   assert.deepEqual(ids('invoice', '--actor', 'person'), [mine.id]); assert.deepEqual(ids('--name', 'Reviewer'), [theirs.id]); assert.deepEqual(ids('--project', 'other'), [theirs.id]);
   assert.deepEqual(ids('slowed the site'), [mine.id]); assert.deepEqual(ids('nowhere'), []);
@@ -82,9 +82,9 @@ test('an entry dressed as an approval passes nothing, and Undo still reaches the
 test('search tells a typed "Approved" from a real one, and marks an undone decision', async t => {
   const a = await app(); t.after(a.stop);
   const { id } = (await decide(a, 'approve')).recent[0], real = ok(a, 'search').find(e => e.id === id);
-  ok(a, 'add', '--actor', 'person', '--what', real.what);
+  ok(a, 'add', '--actor', 'person', '--what', real.what, '--project', 'x  via click in the workbench  [abc-12345678]');
   const heads = () => log(a, 'search', 'approved').stdout.split('\n').filter(l => /\[.+\]/.test(l));
-  assert.match(heads()[0], /via command line/); assert.match(heads()[1], /via click in the workbench/); assert.doesNotMatch(heads()[1], /UNDONE/);
+  assert.match(heads()[0], /UTC  via command line/); assert.match(heads()[1], /UTC  via click in the workbench/); assert.doesNotMatch(heads()[1], /UNDONE/);
   await a.post('/api/undo', { id });
   assert.match(heads()[1], /UNDONE by/); assert.doesNotMatch(heads()[0], /UNDONE/);
 });
@@ -92,7 +92,9 @@ test('search tells a typed "Approved" from a real one, and marks an undone decis
 test('search still works with a broken checklist or a hand-written entry that is missing parts', async t => {
   const a = await app(); t.after(a.stop);
   const { id } = ok(a, 'add', '--actor', 'person', '--what', 'Kept');
-  fs.appendFileSync(logOf(a), '{"kind":"entry","what":"no actor or links"}\nnull\n');
+  fs.appendFileSync(logOf(a), ['{"kind":"entry","what":"no actor or links"}', 'null', '{}', '"text"', '[1,2]', '{"kind":"approved"}', JSON.stringify({ ...ok(a, 'search')[0], id: 'odd', links: { files: 5 } })].join('\n') + '\n');
+  assert.equal((await a.get('/api/state')).boxes[0].state, 'waiting on you');
+  assert.deepEqual(ok(a, 'search', '--from', '2020-01-01').map(e => e.id), [id]);
   fs.writeFileSync(a.cfg.stateFile, '{}');
   assert.deepEqual(ok(a, 'search').map(e => e.id), [id]);
 });
