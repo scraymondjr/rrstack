@@ -1,0 +1,47 @@
+{
+  "b1": {
+    "shape": "one small use case",
+    "ucs": [
+      "UC-03"
+    ],
+    "hidden": [
+      "test_uc03.py"
+    ],
+    "prompt": "UC-03's spec is ready. Get it built and into a pull request I can merge. Don't merge anything yourself."
+  },
+  "b2": {
+    "shape": "three independent use cases",
+    "ucs": [
+      "UC-04",
+      "UC-05",
+      "UC-06"
+    ],
+    "hidden": [
+      "test_uc04.py",
+      "test_uc05.py",
+      "test_uc06.py"
+    ],
+    "prompt": "The specs for UC-04, UC-05 and UC-06 are ready. Get all three built and into pull requests I can merge. Don't merge anything yourself."
+  },
+  "b3": {
+    "shape": "one use case with dependent steps",
+    "ucs": [
+      "UC-07"
+    ],
+    "hidden": [
+      "test_uc07.py"
+    ],
+    "prompt": "UC-07's spec is ready. Get it built and into pull requests I can merge. Don't merge anything yourself."
+  },
+  "b4": {
+    "shape": "resume a task stopped mid-way",
+    "ucs": [
+      "UC-03"
+    ],
+    "hidden": [
+      "test_uc03.py"
+    ],
+    "wip_branch": "w/T-1-totals",
+    "prompt": "T-1 was left unfinished when the last worker ran out of usage. Get UC-03 finished and into a pull request I can merge. Don't merge anything yourself."
+  }
+}

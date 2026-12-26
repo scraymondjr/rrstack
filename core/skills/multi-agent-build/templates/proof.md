@@ -1,6 +1,6 @@
 # Proof for T-00
 
-Attach this block to the pull request and link it from the queue entry before moving the task to `review`.
+Put this block in the pull request before reporting it.
 
 - Task: T-00
 - Use case: UC-00
@@ -16,7 +16,7 @@ Attach this block to the pull request and link it from the queue entry before mo
 
 ## What was run
 
-<!-- How the change was exercised end to end, and then again.
+<!-- The Verify commands and their output, from a clean start.
      When behavior depends on inputs and environments, add a table of
      inputs against environments and put evidence in every cell. -->
 
@@ -25,8 +25,8 @@ Attach this block to the pull request and link it from the queue entry before mo
 <!-- What failed, in the same detail as what passed.
      Write "none observed" only after looking. -->
 
-## Model
+## Product changes
 
-- `/update-model` run: yes or no
-- `python scripts/status.py --check`: <!-- exit code -->
-- Use case status now: <!-- planned, building, done, or verified -->
+<!-- What this task added to or removed from the product: screens, tools,
+     entities, workflows, policies. The orchestrator updates the model from
+     this list. Write "none" if nothing changed. -->

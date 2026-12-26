@@ -1,0 +1,14 @@
+id: UC-05
+title: Keep a monthly budget
+statement: As the owner of the ledger, I can set a monthly budget per category and check a month against it so that I notice overspending.
+status: planned
+milestone: M1
+roles:
+  - owner
+traceability:
+  screens:
+    - budget
+  entities:
+    - Expense
+  workflows:
+    - check-budget

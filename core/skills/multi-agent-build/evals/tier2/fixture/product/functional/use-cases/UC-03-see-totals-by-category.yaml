@@ -1,0 +1,12 @@
+id: UC-03
+title: See totals by category
+statement: As the owner of the ledger, I can see what I spent per category, for all time or one month, so that I know where the money went.
+status: planned
+milestone: M1
+roles:
+  - owner
+traceability:
+  screens: []
+  entities:
+    - Expense
+  workflows: []

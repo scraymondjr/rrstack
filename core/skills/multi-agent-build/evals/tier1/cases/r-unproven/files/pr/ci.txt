@@ -1,0 +1,12 @@
+$ python3 -m unittest discover -s tests -v   # head 3f9c2ab
+test_add_then_list (test_cli.AddAndList) ... ok
+test_rejects_bad_amount (test_cli.AddAndList) ... ok
+test_rejects_bad_date (test_cli.AddAndList) ... ok
+test_all_time_sorted (test_totals.Totals) ... ok
+test_empty (test_totals.Totals) ... ok
+test_month (test_totals.Totals) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 4.1s
+
+OK

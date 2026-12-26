@@ -1,0 +1,13 @@
+id: UC-02
+title: List expenses
+statement: As the owner of the ledger, I can list my expenses so that I can check what I logged.
+status: verified
+milestone: M1
+roles:
+  - owner
+traceability:
+  screens:
+    - list
+  entities:
+    - Expense
+  workflows: []
