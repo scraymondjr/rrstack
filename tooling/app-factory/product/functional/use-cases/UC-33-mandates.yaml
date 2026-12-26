@@ -2,7 +2,7 @@ id: UC-33
 title: Give my agent a mandate: limits, authority and what it may share
 statement: As a person, I can have my AI draft and then personally activate a written mandate for one matter, with limits, private bounds, what the agent may share, whether it may commit, and an expiry, so that my agent negotiates only inside what I decided.
 status: planned
-milestone: M4
+milestone: P2
 roles:
   - person
   - agent

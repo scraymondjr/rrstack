@@ -2,7 +2,7 @@ id: UC-06
 title: Give an agent scoped access and see what it did
 statement: As a person, I can connect an agent with a grant (apps, tools, fields, spend limit, expiry), pause or revoke it, and read every action it took, so that delegating to AI is safe.
 status: planned
-milestone: M1
+milestone: P1
 roles:
   - person
   - agent

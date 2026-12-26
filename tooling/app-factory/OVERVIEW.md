@@ -11,7 +11,7 @@
 
 Underneath both: agents are first-class principals with scoped grants, approvals and an audit log (D5). Shopping is **not core**: product, offer, cart and checkout are an optional module used by apps like the gift list (D6).
 
-**Status.** Specced, not built. 43 use cases (37 in milestones M1 to M5, 6 on the backlog), all `planned`. `python scripts/status.py --check` passes with 0 warnings. Next use case: **UC-01** (describe an app as a structured model), which needs no stack decision.
+**Status.** Specced, not built. 43 use cases (12 in P1 and P2, 25 in the parked M1 to M5, 6 on the backlog), all `planned`. `python scripts/status.py --check` passes with 0 warnings. The first app is the chore chart (D26), built in its own repo.
 
 ## Positioning (proposed, D14)
 
@@ -33,7 +33,7 @@ Differentiation, in order of how defensible it is:
 
 | Who | Job | Why us |
 | --- | --- | ------ |
-| Stephen | build his own apps fast, starting with listkit | Door A plus rrstack; the Factory is his own tool first |
+| Stephen | build his own apps fast, starting with the chore chart | Door A plus rrstack; the Factory is his own tool first |
 | Households and families (primary for Door B) | gift lists, chore charts, trip plans, shared shopping | free, works from the AI chat they already use, their agent handles bills and gift shopping within limits |
 | Solo operators and tiny businesses (second) | small inventory, client intake, simple CRM | public forms, answer customer agents with quotes and bookings, export any time |
 | Technical builders (third) | start no-code, graduate to code | export to code with product model and tests |
@@ -55,18 +55,22 @@ Competitor price points for context: Lovable Pro $25 a month, Bolt Pro $25, Repl
 - AI: people's own subscriptions or keys; built-in assistant capped at 20 turns a day per workspace and $5 a month total (proposed).
 - Known free-tier traps: Supabase Free pauses after a week idle; Vercel Hobby is non-commercial only; Netlify Free pauses all sites at its cap; GitHub Pages is not for commercial use (stack research notes).
 
-## Milestones (proposed, D11)
+## Milestones (order confirmed, D26; contents proposed)
+
+M1 to M5 are parked behind gate G3 in the [execution plan](docs/EXECUTION-PLAN.md).
 
 | Milestone | Use cases | Exit test, short |
 | --------- | --------- | ---------------- |
-| M1 Dogfood listkit on the runtime, agent-ready by construction | UC-01 to UC-09, UC-27, UC-29 to UC-31 | Gift helper runs as a model for two weeks after Christmas; every Core conformance item passes on the live app; a fresh test agent completes the task from discovery files alone; grants, approvals and audit work; $0 |
+| P1 Chore chart, one real app that any agent can operate | UC-05 to UC-07, UC-29 to UC-31 | Two people use it for a real week; blocking conformance items pass on the live app; Stephen's Claude marks a chore done under a narrow grant; two agents swap a chore with both people confirming |
+| P2 Reusable kit, proven on listkit as the second app | UC-27, UC-32 to UC-35, UC-37 | The chore chart runs on the kit; a new repo passes conformance in under a day; listkit's gift core runs on it; an agent stays inside its mandate against a hostile counterparty |
+| M1 Dogfood listkit on the runtime, agent-ready by construction | UC-01 to UC-04, UC-08, UC-09 | Gift helper runs as a model for two weeks after Christmas; every Core conformance item passes on the live app; a fresh test agent completes the task from discovery files alone; grants, approvals and audit work; $0 |
 | M2 Build by chat with a web preview | UC-10 to UC-14 | 3 testers (2 non-technical) build an app from their AI chat in under 15 minutes; safe changes and undo; every app passes Core items untouched |
 | M3 Templates, publish and share links | UC-15 to UC-20 | 4 templates pass the checklist; stranger signs up and shares a form link that leaks nothing; publish is gated by the checklist; caps; JSON round trip |
-| M4 Agent-to-agent | UC-32 to UC-41 | Insurance renegotiation runs end to end against a test counterparty with an A2A endpoint, MCP only, and no agent (email); hostile-counterparty script fails to break the mandate; sign-off required; booking template answers a customer agent; Stephen renegotiates one real bill |
+| M4 Agent-to-agent | UC-36, UC-38 to UC-41 | Insurance renegotiation runs end to end against a test counterparty with an A2A endpoint, MCP only, and no agent (email); hostile-counterparty script fails to break the mandate; sign-off required; booking template answers a customer agent; Stephen renegotiates one real bill |
 | M5 Export to code | UC-21 to UC-23 | Exported repos pass status check, contract tests, agent evals and conformance; Stephen extends one with Claude Code; write-up and demo |
 | Backlog | UC-24, UC-25, UC-26, UC-28, UC-42, UC-43 | agent-completed checkout (commerce module), views inside chat (MCP Apps), paid plan, seller-side offers, AP2 mandate mapping, agent directory lookup |
 
-A2A arrives in two steps: a minimal live endpoint with a valid signed card in M1 (read-only questions, so the checklist item is real), negotiation in M4 after the public launch. Reason: counterparties mostly have no agents yet, so M4 is proven on test counterparties and Stephen's own bills first.
+A2A arrives in steps: a live endpoint with an agent card and a chore swap between two scripted agents in P1, negotiation with a hostile test counterparty in P2, and real outside parties in M4. Reason: counterparties mostly have no agents yet.
 
 ## Cost model (proposed)
 
@@ -90,12 +94,12 @@ A2A arrives in two steps: a minimal live endpoint with a valid signed card in M1
 11. **Interpreter ceiling.** Some apps need logic the model cannot express. Mitigation: Door A export; log gaps as schema work (UC-09 AC-03).
 12. **Prompt injection through records, pages and counterparty messages.** Mitigation: policies `record-content-is-data` and `counterparty-content-is-data`, UC-06 EV-01, UC-34 EV-01, UC-35 EV-01.
 13. **Free tier changes or pauses; per-app origins add a small cost.** Mitigation: ports and standards; upgrade triggers; Q-X4.
-14. **listkit timing.** Building the runtime now would compete with listkit's Christmas launch. Mitigation: runtime work starts after Christmas; UC-01 only before then (D8).
+14. **The chore chart may not get used.** If the second household member does not want it, the first app is wrong, not the Factory. Mitigation: ask first; the plan switches to listkit's gift core (gate G1a).
 
 ## Open questions for Stephen
 
 1. **Q1 Name.** "App Factory" is a working name. Keep it, or pick a product name before M3?
-2. **Q2 listkit timing.** Agree that listkit ships for Christmas on its own plan and moves onto the runtime in January (D8)?
+2. **Q2 First app.** Answered 2026-12-26: the chore chart first, listkit second (D26). Still open: does the second household member want to use a chore chart?
 3. **Q3 Audience.** Households first and small businesses second, or the other way round? (The booking and quote template pulls toward small businesses.)
 4. **Q4 Charging.** Stay free until demand (D12), or set up H2 from M3?
 5. **Q5 Commerce revenue.** Are disclosed affiliate links acceptable at all (optional module only)?

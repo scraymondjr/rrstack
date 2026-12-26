@@ -239,7 +239,7 @@ Screens, channels and tools for App Factory (2026-12-06, v2). All **proposed**. 
 ### A2A endpoint and agent card
 
 - **Id:** a2a-endpoint
-- **What:** the app's A2A server (message send and stream, task get, list and cancel, extended card) plus the signed Agent Card at `/.well-known/agent-card.json`. From M1 it answers read-only questions through the same grant checks as the MCP tools; from M4 it also carries negotiation skills. Interfaces follow the card's `supportedInterfaces`. Backs AR-05, AR-14, AR-18 and the whole agent-to-agent layer.
+- **What:** the app's A2A server (message send and stream, task get, list and cancel, extended card) plus the signed Agent Card at `/.well-known/agent-card.json`. From P1 it answers read-only questions through the same grant checks as the MCP tools; from P2 it also carries negotiation skills. Interfaces follow the card's `supportedInterfaces`. Backs AR-05, AR-14, AR-18 and the whole agent-to-agent layer.
 
 ### Human channel bridge
 

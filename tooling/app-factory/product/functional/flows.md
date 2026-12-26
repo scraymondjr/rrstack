@@ -101,7 +101,7 @@ Template: booking and quote (UC-40).
 5. **Person takes over:** the owner gets an `EscalationRequest` or sign-off notice, confirms on `agreement-ledger`, and the app sends acceptance (UC-37). If the owner has switched on standing authority for repeat customers at the `verified` level, steps 4 and 5 finish without waiting; the owner is told at once.
 6. **Hostile variant:** an outside agent asks for other customers' bookings and prepays for an out-of-policy discount; both are refused and logged (UC-36 EV-01).
 
-## F-11: Any agent operates a brand-new app from nothing (M1, the pillar 1 walkthrough)
+## F-11: Any agent operates a brand-new app from nothing (P1, the pillar 1 walkthrough)
 
 A test agent with only the app's address, as the conformance runner does (UC-29 EV-AR00).
 

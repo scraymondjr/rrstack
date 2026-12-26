@@ -2,7 +2,7 @@ id: UC-37
 title: Sign off an agreement and track what each side owes
 statement: As a person, I see the exact final terms, how they differ from today's, and who I am dealing with, and my sign-off is what makes my agent accept, so that nothing binds me without my say.
 status: planned
-milestone: M4
+milestone: P2
 roles:
   - person
 traceability:

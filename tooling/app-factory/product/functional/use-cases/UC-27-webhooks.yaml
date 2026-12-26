@@ -2,7 +2,7 @@ id: UC-27
 title: Send app events to other tools and agents
 statement: As a person or an agent, I can subscribe to signed events from any app (records, approvals, negotiations, agreements), so that automations and other agents hear about changes without polling.
 status: planned
-milestone: M1
+milestone: P2
 roles:
   - builder
   - agent
@@ -18,5 +18,5 @@ traceability:
     - agent-ready-conformance
     - safe-retries
 notes: >
-  Pillar 1 checklist item AR-10. Moved from backlog to M1 because webhooks
-  are a Core item. Proposed 2026-12-06; not confirmed by Stephen.
+  Pillar 1 checklist item AR-10. Moved to P2 (D26), when an app has a
+  real subscriber. Webhooks are a Core item. Proposed 2026-12-06; not confirmed by Stephen.

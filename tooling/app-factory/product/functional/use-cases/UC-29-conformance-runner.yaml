@@ -2,7 +2,7 @@ id: UC-29
 title: Every app passes the agent-ready checklist automatically
 statement: As a person who publishes an app, I get a report that every item of the agent-ready checklist passes on the live app and a publish gate that stops me from sharing an app that fails a Core item, so that any agent can use what I make.
 status: planned
-milestone: M1
+milestone: P1
 roles:
   - person
   - builder

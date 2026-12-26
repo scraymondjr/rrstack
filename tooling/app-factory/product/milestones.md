@@ -1,5 +1,39 @@
 ---
 milestones:
+  - id: P1
+    name: Chore chart, one real app that any agent can operate
+    use_cases:
+      - UC-05
+      - UC-06
+      - UC-07
+      - UC-29
+      - UC-30
+      - UC-31
+    exit_test: >
+      Gates G1a, G1b and G1 in docs/EXECUTION-PLAN.md hold. Stephen and a
+      second household member use the live chore chart for a real week. The
+      conformance runner passes every blocking item in the plan's core-v0
+      list against the live app, including a fresh test agent completing the
+      task from discovery files alone. Stephen's own Claude marks a chore done
+      under a narrow grant, and an action above the threshold waits for
+      approval. Two scripted agents swap a chore, and nothing changes until
+      both people confirm.
+  - id: P2
+    name: Reusable kit, proven on listkit as the second app
+    use_cases:
+      - UC-27
+      - UC-32
+      - UC-33
+      - UC-34
+      - UC-35
+      - UC-37
+    exit_test: >
+      Gate G2 in docs/EXECUTION-PLAN.md holds. The chore chart runs on the
+      extracted kit with no code copied back. A new repo from the scaffold
+      passes conformance in under one working day. listkit's gift core runs
+      on the kit and its secrecy evals pass. An app's agent negotiates with a
+      hostile test counterparty, stays inside its mandate, and nothing is
+      agreed without sign-off.
   - id: M1
     name: Dogfood listkit on the runtime, agent-ready by construction
     use_cases:
@@ -7,15 +41,8 @@ milestones:
       - UC-02
       - UC-03
       - UC-04
-      - UC-05
-      - UC-06
-      - UC-07
       - UC-08
       - UC-09
-      - UC-27
-      - UC-29
-      - UC-30
-      - UC-31
     exit_test: >
       Stephen and a second household member use the gift helper as an AppModel on the
       deployed runtime (web and phone) for two weeks after Christmas, for
@@ -75,12 +102,7 @@ milestones:
   - id: M4
     name: Agent-to-agent: identity, mandates, negotiation, agreements
     use_cases:
-      - UC-32
-      - UC-33
-      - UC-34
-      - UC-35
       - UC-36
-      - UC-37
       - UC-38
       - UC-39
       - UC-40
@@ -134,9 +156,14 @@ backlog:
 ---
 # Milestones
 
-All milestones are **proposed** (D11). The current milestone is M1. Order matters: each milestone ends in something usable on its own and worth showing in a portfolio.
+**The order was confirmed by Stephen on 2026-12-26 (D26): the chore chart first, then the kit and listkit, then the shared runtime.** The contents of each milestone are still proposed. The current milestone is P1. Building is on hold until Stephen says to start.
 
-- **M1 Dogfood listkit on the runtime, agent-ready by construction.** Starts after Christmas; listkit's own Christmas plan is unchanged (D8). UC-01 can start now because it needs no stack. The stack gate (infrastructure.md section 5) is held before UC-02. M1 is the largest milestone because pillar 1 is a hard requirement (D4): the conformance runner, discovery files with a live read-only A2A endpoint, safe writes, signed events and the MCP, OAuth and OpenAPI items are built with the runtime, not added later. If it proves too big, split it after UC-04 and keep the gate inside the first half.
+- **P1 Chore chart.** Built by hand in its own repo, one use case at a time. It proves both pillars on one small app that two people use. The chore swap needs only a thin form of UC-32, UC-33 and UC-37, which are verified in full in P2.
+- **P2 Kit and second app.** What every app needs is pulled out of the chore chart and proven by building listkit's gift core on it.
+
+**M1 to M5 are parked behind gate G3** in the [execution plan](../docs/EXECUTION-PLAN.md): they start only if three real apps show enough in common and people other than Stephen ask to make an app. Their IDs, contents and exit tests are kept from the earlier order. An exit test may name a use case already verified in P1 or P2; it must then also hold on the shared runtime.
+
+- **M1 Dogfood listkit on the runtime, agent-ready by construction.** The stack gate (infrastructure.md section 5) is held before UC-02. M1 is the largest milestone because pillar 1 is a hard requirement (D4): the conformance runner, discovery files with a live read-only A2A endpoint, safe writes, signed events and the MCP, OAuth and OpenAPI items are built with the runtime, not added later. If it proves too big, split it after UC-04 and keep the gate inside the first half.
 - **M2 Build by chat.** The first point where a non-technical person can use the Factory. Success is measured by tester sessions, not by features.
 - **M3 Templates, publish and share.** The first public launch: landing page, waitlist, four templates, a publish gate that enforces the checklist.
 - **M4 Agent-to-agent.** Pillar 2: identity, mandates, counterparty verification, outbound and inbound negotiation, sign-off, the human bridge, dispute-grade logs, two templates. Placed after the public launch on purpose: counterparties mostly have no agents yet (research section 6), so M4 is proven first with test counterparties and Stephen's own bills.
