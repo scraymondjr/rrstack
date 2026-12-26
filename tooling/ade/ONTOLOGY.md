@@ -2,7 +2,7 @@
 
 The words the ADE uses, what each one means, and how they relate. Use these names in files, commands, and screens. The reasons are in [`CHARTER.md`](CHARTER.md).
 
-**Version 3, decided 2026-12-26**, with the [charter](CHARTER.md#decisions).
+**Version 4, decided 2026-12-26**, with the [charter](CHARTER.md#decisions).
 
 ## Map
 
@@ -58,7 +58,7 @@ A new product starts with one project, so the split only shows when a second eff
 | Actor | The person, an agent, or a rule | Every entry names one |
 | Agent | A definition: job, triggers, tools, limits, and what done means | Changing the definition changes the behavior |
 | Role | The hat an agent wears on a project, such as reviewer | One agent can hold several |
-| Chief of staff | The agent that works across every project | Uses the same commands as the person |
+| Chief of staff | The agent the person talks to first, which works across every project | Uses the same commands as the person |
 
 ## What happened
 
@@ -69,6 +69,7 @@ A new product starts with one project, so the split only shows when a second eff
 | Session | One run of an agent | Opens into its messages and actions |
 | Main chat | The long-running conversation the person keeps coming back to | Stays usable while threads work |
 | Thread | A separate conversation about one topic | Isolated: shares nothing with the main chat unless the person connects them. Needs no project |
+| Chat about one thing | A conversation attached to an artifact, a decision, a use case, or a whole project | Starts with that thing and what is linked to it, and lists what it was given |
 | Artifact | A file or output that can be opened | Can be the proof for a test |
 | Picture | An artifact seen as an image: a diagram, screenshot, or chart | Every version is kept and linked to the entry that explains it |
 | Ask | Something waiting on the person: decide, do, or answer | Closing it drafts the person's log entry |
@@ -88,8 +89,8 @@ Eight words mean different things across this repo. In `tooling/ade`, use the la
 
 | Word | Used today for | In the ADE |
 | --- | --- | --- |
-| Project | A folder path in [agent-history](../../core/skills/agent-history/agent_history/schema.py), one followed folder in the workbench, a whole product in the Direction B mockup | An effort. Call the folder a repo |
-| Assumption | A belief to test in [product-discovery](../../core/skills/product-discovery/SKILL.md), a choice an agent already made in Direction B | A belief to test. The other is a decision |
+| Project | A folder path in [agent-history](../../core/skills/agent-history/agent_history/schema.py), one followed folder in the workbench, a whole product in an earlier mockup | An effort. Call the folder a repo |
+| Assumption | A belief to test in [product-discovery](../../core/skills/product-discovery/SKILL.md), a choice an agent already made in an earlier mockup | A belief to test. The other is a decision |
 | Done | Built but not verified for a use case, accepted after review for a task | Accepted. Call the use case state "built" |
 | Milestone | Use cases plus an exit test in [product-model](../../core/skills/product-model/SKILL.md), a list of build steps in earlier ADE notes | Always has a test. The nine boxes become a ready-made set of milestones |
 | Gate | A hard gate that pauses work, easily confused with an exit test or an approval | Only the rule that pauses work |

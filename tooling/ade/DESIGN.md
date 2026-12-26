@@ -1,50 +1,55 @@
-# Direction B v2
+# ADE design
 
-Verified interactive mockup: [`design/direction-b-v2.html`](design/direction-b-v2.html). Open that file in a browser. Sample projects are generic demo data.
+Three screens, one layout. The owner approved the direction on 2026-12-26 as a starting point, so expect changes.
 
-This page covers layout only. [`CHARTER.md`](CHARTER.md) and [`ONTOLOGY.md`](ONTOLOGY.md) win where they disagree. The mockup still shows two older names: "Working assumptions" are decisions an agent made, and "Coding agent" is a worker.
+[`design/workspace.html`](design/workspace.html) is the mockup. Open it in a browser. The projects are made up, and only the navigation and the two options to choose from work. It is not the running app.
 
-## Settled layout
+[`CHARTER.md`](CHARTER.md), [`ONTOLOGY.md`](ONTOLOGY.md) and [`REQUIREMENTS.md`](REQUIREMENTS.md) win where they disagree with this page.
 
-- **Focus Rail** on the left. Active projects, backlog, and grooming.
-- **Living Workbench** is the full-width center stage.
-- **Park** lives inside the `⋯` header menu, not as a top-level button.
-- No **Map** tab.
-- No **Decision Inbox**. Use **decisions agents made** and **inline hard gates** only.
+## 1. Chief of staff
 
-## Project tabs
+![A list of projects, the chief of staff chat with one decision shown as two product screens, and what is being worked on now](design/chief-of-staff.png)
 
-Three tabs:
+- **Where the person starts.** They ask, decide, and hand over work for any project here.
+- **Opens with what changed** since they last looked, one line per project.
+- **Decisions come up in the chat**, one at a time, showing the options as pictures where there is something to see. An open decision stays marked on its project in the list, so it can't scroll out of sight.
+- **Working now** lists what agents are doing, with the latest picture.
 
-1. **Overview** — north star, progress, decisions agents made, and the open hard gate when one is waiting.
-2. **Artifacts** — Project Charter pinned and collapsed by default, plus live search over the other artifacts.
-3. **Activity** — badges `You`, `Rule`, `Orchestrator`, `Worker`, and `Reviewer`. Model names stay off the list. An entry opens full details. `Ask about this` attaches a contextual chip to the AI bar.
+## 2. Project
 
-## Charter
+![One project with its current design, next steps, features, research, and a chat](design/project.png)
 
-The Project Charter has five fields:
+- Opens on the current design, with what's next beside it.
+- Features and research are one click away. So are decisions and activity, in the list on the left.
 
-1. Problem & Customer
-2. Target Outcomes
-3. Non-Goals (Anti-Scope)
-4. Tradeoff Rules
-5. Hard Gates
+## 3. One thing in a project
 
-A project's hard gates are the ones its charter lists. The ADE adds none of its own. The person picks an option on the gate itself.
+![One feature with before and now pictures, what changed and why, checks, and a chat that lists what it knows](design/feature.png)
 
-## Open question: where Generative UI lives
+- Shows before and now, why it changed, and which checks pass.
+- The chat is about this one thing. It lists what it has been given, and the person can add more.
 
-The working app already renders verified generative UI blocks: choices, tables, flows, previews, and tests.
+## Look
 
-Direction B has not settled where those blocks live. Current proposal:
+- A plain working tool. No decoration, greetings, or illustration.
+- Pictures show the product, a diagram, or a chart. They are never filler.
+- Color marks what needs the person and what can be pressed.
 
-- Keep the Direction B shell deterministic.
-- Put Generative UI in AI-bar visual responses, with **Save to Artifacts**.
-- Use per-project Overview lenses for the few views a project needs every day.
-- Use interactive Gate and Activity evidence when a decision or a log entry needs a picture, not a paragraph.
+## Rules kept from the earlier layout
 
-Do not add a Map tab or a Decision Inbox to resolve this.
+- No Map tab, no work board, and no decision inbox.
+- Hard gates show where the work is, never as a default list added by the ADE.
+- Decisions agents made are listed on the project.
+
+## Not settled
+
+- Where topic threads that belong to no project appear in the list on the left.
+- How the screens work at phone width. The mockup stacks them, which has not been reviewed.
+- Where the charter, the pause control, ideas, and parked projects go.
+- Whether answers can contain live parts, such as tables and flows, as the working app's do, and how to keep one.
+- How a decision with nothing to picture should look.
+- What to call a feature. The mockup says "feature" and the ontology says "use case".
 
 ## What the working app still is
 
-The Node server in this folder is still the single-project nine-box workbench. Direction B v2 is the target architecture. `AGENTS.md` lists the milestones, and the layout is the last one.
+The Node server in this folder is still the single-project nine-box workbench. [`AGENTS.md`](AGENTS.md#milestones) lists the steps from there to here.

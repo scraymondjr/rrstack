@@ -73,9 +73,66 @@ The [project-diagrams](../../core/skills/project-diagrams/SKILL.md) skill decide
 
 - Whether the person can flip through recent pictures as a short replay and send a step back from there. Proposed, not tried.
 - What "everything" covers beyond project diagrams and screen changes, such as asks, activity, and threads, and who makes those pictures.
-- Where pictures sit in the Direction B layout. [`DESIGN.md`](DESIGN.md) rules out a Map tab. If the owner confirms R-2.2, it overrides the Overview tab described there, which has not been updated.
 - What makes an added picture a new version of an existing one.
 - How to tell that a screenshot is out of date, since it has no source file.
 - Where a picture goes when its thread has no project.
 - Where picture files live, so that versions are kept without filling a project's git history.
 - How private screenshots are kept out of public repos.
+
+## R-3: a chief of staff in front
+
+**Required by the owner on 2026-12-26:** a chat with an agent like a chief of staff, which can go into each project to make progress. An agent drafted the checks in R-3, R-4 and R-5, and the owner has not confirmed each one.
+
+**Outcome:** the person moves every project forward from one place.
+
+| ID | The ADE must | Accepted when |
+| --- | --- | --- |
+| R-3.1 | Open on the chief of staff | Given any number of projects, the first screen is that chat, with every project and its state beside it |
+| R-3.2 | Say what changed | Given time away, it opens with at most one line per project, and only for projects that changed |
+| R-3.3 | Hand work to the right project | Given one message about three projects, work starts, changes, or stops in each, and the reply says what will happen |
+| R-3.4 | Bring decisions to the person | Given an open decision, it appears in the chat with its options and a recommendation, and stays marked on its project until it is answered |
+| R-3.5 | Show work as it happens | Given agents at work, the person sees what each is doing and for how long, without asking |
+| R-3.6 | Stay within each project's limits | Given an action behind a project's hard gate, the chief of staff asks first |
+
+## R-4: go into any project
+
+**Required by the owner on 2026-12-26:** easily go into each project for more detail, such as the current design, past research, and current progress.
+
+**Outcome:** the person understands where a project stands within a minute.
+
+| ID | The ADE must | Accepted when |
+| --- | --- | --- |
+| R-4.1 | Show the project on one page | Given a project, one page has its current design, next steps, features and where they stand, and research |
+| R-4.2 | Keep past research | Given finished research, it is listed with its main finding, and opens in full |
+| R-4.3 | Show why things changed | Given a feature, its page lists each change with its reason and date |
+| R-4.4 | Link to everything | Given any project, feature, design, or piece of research, it has an address that opens it directly |
+
+## R-5: chats about one thing
+
+**Required by the owner on 2026-12-26:** start a chat about anything in a project, often attached to one artifact, such as a feature of the product.
+
+**Outcome:** the person asks a question about something without explaining it first.
+
+| ID | The ADE must | Accepted when |
+| --- | --- | --- |
+| R-5.1 | Start a chat from anything | Given a feature, design, piece of research, or decision, one click opens a chat about it |
+| R-5.2 | Give the chat what it needs | Given such a chat, its first answer uses that thing's current version, history, and linked research |
+| R-5.3 | Show what the chat knows | Given any such chat, everything it was given is listed, and the person can add or remove items |
+| R-5.4 | Keep the chat with the thing | Given a chat from last week, it is listed on the thing it was about |
+| R-5.5 | Let the chat change the thing | Given a change agreed in the chat, work starts, and the new version appears beside the current one with its reason |
+
+These chats differ from the [topic threads in R-1](#r-1-one-long-chat-that-splits-into-topic-threads). A topic thread starts with nothing but the person's words. A chat about one thing starts with that thing and what is linked to it.
+
+## Also asked for
+
+The owner has asked for these before, for the ADE or for earlier tools like it. Each needs its own checks before it is built.
+
+| Area | What the owner wants |
+| --- | --- |
+| Keep work moving | Agents work around the clock without the person's computer, make reversible decisions themselves, and can be paused at any time |
+| The person's own tasks | Things only the person can do are tracked next to the agents' work |
+| Catching up | A short account of what was done and what is next, with detail only on request |
+| Checking work | Try the running product, with sample data and steps to follow, instead of reading code |
+| Knowledge | Links, notes, and research stay with the project, can be searched, and reach every agent |
+| Agents | Definitions, skills, and tools are managed in one place. Cheaper models do most of the work, and stronger ones make judgment calls |
+| Where it runs | A server with a web app, local first and hosted later, and perhaps a desktop app |
