@@ -129,6 +129,7 @@ backlog:
     - "Agent conformance badge and public registry of agent-ready apps"
     - "Offline-first lists for groceries"
     - "Team workspaces with SSO (only if small businesses ask)"
+    - "Auth guide for the stack gate: help each app choose its sign-in option (Better Auth, Supabase Auth, Clerk and others) from what it needs, by extending the stack-picker skill"
     - "Affiliate links with disclosure (only if Stephen decides Q5)"
 ---
 # Milestones
