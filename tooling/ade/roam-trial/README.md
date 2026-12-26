@@ -1,6 +1,6 @@
 # Pi Roam trial
 
-**Recommendation: build the ADE on Pi Roam.** Use it for sessions, threads and screens. Keep the activity log, picture files and project records as ADE files outside it, so leaving stays possible.
+**Recommendation: build the ADE on Pi Roam** for chats and threads. The trial did not show whether Pi Roam can carry the ADE's own screens, so try one of them before committing to it for those. Keep the activity log, picture files and project records as ADE files outside it, so leaving stays possible.
 
 Three small plugins, tried on 2026-12-26 with a made-up project (a habit tracker called Tally), covered the topic threads, records and pictures parts of [the trial](../DISCOVERY.md#pi-roam-trial). Every answer in these screenshots is scripted. No real model, key, project or phone was used.
 
@@ -28,6 +28,7 @@ Each check ran on Pi Roam 1.11.0 and 1.12.0, starting fresh on each. Updating a 
 | Records | A Pi Roam agent and an outside agent wrote to one log, and the Pi Roam agent found the outside entry | There is no screen for the log, only agent tools |
 | Pictures | A diagram and a before and after pair show as images at 1280 and 390 pixels wide, in the chat and on a page of their own. An older version opens with its date, and after a restart | No search, side by side in the chat, out-of-date marks, adding from outside Pi Roam, or real phone. Pictures belong to one chat, not a project |
 | Asks | Not tried. It needs a real phone | Everything |
+| The ADE's own screens | Not tried. The screenshots show Pi Roam's own look | Whether the layout in [`DESIGN.md`](../DESIGN.md) can be built as plugins |
 
 ### How threads stay isolated
 
