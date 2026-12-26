@@ -4,7 +4,7 @@ Read this before you write or change a queue entry.
 
 The queue is one markdown file on the default branch of the project repo, at the path `AGENTS.md` names. Copy [templates/QUEUE.md](../templates/QUEUE.md) there.
 
-The orchestrator is the only writer. It commits queue edits straight to the default branch, because they are bookkeeping and not product changes. If the default branch is protected, `AGENTS.md` names a queue branch instead. Workers never edit the queue. A lead that builds a queued task itself records it as the worker. They report in the pull request and in their last message, and the orchestrator copies what matters into the entry. A task branch that changes the queue file is sent back.
+The orchestrator is the only writer. It commits queue edits straight to the default branch, because they are bookkeeping and not product changes. If the default branch is protected, `AGENTS.md` names a queue branch instead. Workers never edit the queue. They report in the pull request and in their last message, and the orchestrator copies what matters into the entry. A task branch that changes the queue file is sent back. A lead that builds a queued task itself fills in its own session as the worker.
 
 IDs are `T-<n>`, given in order, never reused.
 

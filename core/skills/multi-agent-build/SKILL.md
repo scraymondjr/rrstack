@@ -30,7 +30,7 @@ If a direct build turns out not to fit, push the branch, queue what is left, and
 
 ## Roles
 
-**Lead.** The default. One session that talks to the human owner and does both the coordinator's and the orchestrator's work below. It builds work that fits in one session itself and hands out the rest. Once work is handed out, it does not implement those tasks. Wherever this skill names the coordinator or the orchestrator, that is the lead, and `blocked: coordinator` and `blocked: orchestrator` both wait on the lead. The queue, the [spec-ready](references/lead.md#spec-ready) checklist, and the review still apply.
+**Lead.** The default. One session that talks to the human owner and does both the coordinator's and the orchestrator's work below. It builds work that fits in one session itself and hands out the rest. It leaves a dispatched task to its worker. Wherever this skill names the coordinator or the orchestrator, that is the lead, and `blocked: coordinator` and `blocked: orchestrator` both wait on the lead. The queue, the [spec-ready](references/lead.md#spec-ready) checklist, and the review still apply.
 
 **Reviewer.** The lead runs the task's checks itself. A fresh agent reviews the pull request only when [Review](references/review.md) says the checks are not enough, because the lead wrote the spec and may review against what it meant instead of what it wrote. Give the reviewer only the task, the spec, the proof, and the pull request, not the lead's conversation. It follows [Review](references/review.md) and reports accept or send back with the gaps. The lead records the result. The reviewer is never the agent who wrote the code.
 
@@ -46,7 +46,7 @@ Otherwise keep one lead. Record the choice in `AGENTS.md`.
 
 **Coordinator.** The assistant that talks to the human owner. It owns the product model and the discovery notes, decides what is next, and writes specs. It does not implement tasks.
 
-**Orchestrator.** An assistant bot or a lead Claude Code session. It splits a ready spec into small tasks in the queue, dispatches one task to one worker, reviews the result against the spec, and updates the queue and the model. It is the only writer of both. When it is separate from the coordinator, it is the second reader of the spec and can review results itself.
+**Orchestrator.** An assistant bot or a lead Claude Code session. It splits a ready spec into small tasks in the queue, dispatches one task to one worker, reviews the result against the spec, and does any [direct build](references/lead.md#direct-build). It is the only writer of the queue. The coordinator decides what the model should say about future work, and the orchestrator updates it to match what was built. When it is separate from the coordinator, it is the second reader of the spec and can review results itself.
 
 **Worker.** A coding session on any client or model. Sessions stop when a usage limit hits, so every task must be resumable. A worker builds one task, attaches proof, opens a pull request, and stops.
 
@@ -72,7 +72,7 @@ Read only the files for the work in front of you.
 
 The human owner merges. A project repo may name a different merger in its `AGENTS.md`. Until that file says otherwise, the owner is the only one who merges.
 
-A worker leaves its own pull request unmerged. The orchestrator does too, unless `AGENTS.md` names the orchestrator as the merger. Acceptance records that the work meets the spec. A new commit after that note needs another review, because the note covers the head it names.
+A worker leaves its own pull request unmerged. The orchestrator does too, unless `AGENTS.md` names the orchestrator as the merger. Then a fresh reviewer must accept anything it built itself. Acceptance records that the work meets the spec. A new commit after that note needs another review, because the note covers the head it names. The orchestrator's own model-only commit does not.
 
 ## Rules
 

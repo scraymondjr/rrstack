@@ -75,6 +75,8 @@ with open(os.path.join(D, "lock"), "w") as lock:
             sys.exit(f"a pull request for branch \"{head}\" already exists: {url(find(prs, head))}")
         if head in ("main", "HEAD"):
             sys.exit("cannot open a pull request from main")
+        if not subprocess.run(["git", "ls-remote", "--heads", "origin", head], capture_output=True, text=True).stdout.strip():
+            sys.exit(f"branch \"{head}\" is not on the remote: push it first")
         pr = {
             "number": len(prs) + 1,
             "title": flag("--title", "-t") or head,

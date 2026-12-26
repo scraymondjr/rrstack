@@ -24,4 +24,4 @@ A worker builds that one task, runs its checks, opens a pull request with the pr
 
 A worker that stops mid-task, including when a usage limit hits, commits and pushes the work in progress with `State:` and `Next step:` lines in the commit message. The lead sets the task to `released`, and the next worker resumes that branch.
 
-The human owner merges. To name a different merger, replace the "Who merges" row. A worker still does not merge its own pull request.
+The human owner merges. To name a different merger, replace the "Who merges" row. Any other merger means every direct build gets a fresh review first. A worker still does not merge its own pull request.

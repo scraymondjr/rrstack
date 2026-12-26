@@ -8,7 +8,7 @@ Read this when you build a task. Your brief has the same rules in short form. If
 2. Read the files the brief lists. Do not explore beyond them unless the task cannot be done without it.
 3. Implement the task's acceptance bullets and nothing else. Stay inside `Touches`.
 4. Run every `Verify` command. Keep the output.
-5. Fill in the proof block. Open a pull request with the proof in it. Report the pull request URL to the orchestrator. Stop.
+5. Fill in the proof block. Open a pull request with the proof in it. If you have the [pr-description](../../pr-description/SKILL.md) skill, use it for the text above the proof. Report the pull request URL to the orchestrator. Stop.
 6. If you must stop early, follow [Stopping early](#stopping-early).
 
 You do not edit the queue file or anything under `product/`. You do not merge. If the spec leaves a product decision open, do not guess. Report the question and stop.

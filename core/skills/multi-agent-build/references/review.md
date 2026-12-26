@@ -18,11 +18,11 @@ When none of the three is true, steps 1 to 3 are the whole review.
 
 ## Accept
 
-Set the queue status to `done` and write the review note with the head commit and the date. Update the model from the proof's list of changes: traceability and technical files now, and the use case status when its last task is accepted. Run `python scripts/status.py --check`. Tell the merger the pull request is ready.
+Set the queue status to `done` and write the review note with the head commit and the date. Then, on the pull request's branch, update the model from the proof's list of changes by following [/update-model](../../../commands/update-model.md), and push that as its own commit. The use case becomes `done` when its last task is accepted. If two open pull requests conflict in `product/`, the orchestrator resolves it. Tell the merger the pull request is ready.
 
 `done` on the use case means the implementation is in place. `verified` still follows the product-model skill: mapped tests or evals passed, or a human signed off in the use case file. A pull request is not that sign-off.
 
-A new commit after acceptance needs another review, because the note covers the head it names.
+A new commit after acceptance needs another review, because the note covers the head it names. The one exception is the orchestrator's own commit that changes only `product/`.
 
 ## Send back
 

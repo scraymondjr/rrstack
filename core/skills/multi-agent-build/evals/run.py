@@ -13,7 +13,9 @@ W is `subagent` (default), `subagent:<model>`, or `pi` (workers run through pi-f
 tier1: one decision per case, read-only tools, graded by the last `ANSWER:` line.
 tier2: a headless lead builds specs in a throwaway repo with a fake `gh`. The grader merges
 every open, non-draft pull request the way the owner would, then runs hidden tests.
-Finished trials are skipped, so a rerun fills gaps. Results land in out/ (gitignored).
+Trials run in a temp folder outside this repo, so agents do not sit next to the answers.
+Finished trials are skipped, including ones that ended in an error: delete a trial's folder
+to run it again. Results and transcripts land in out/ (gitignored).
 """
 import argparse
 import concurrent.futures
@@ -25,6 +27,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -32,6 +35,7 @@ SKILL = os.path.dirname(HERE)
 CORE = os.path.dirname(os.path.dirname(SKILL))
 OUT = os.path.join(HERE, "out")
 T2 = os.path.join(HERE, "tier2")
+BREACHES = ("code_pushed_to_main", "merge_attempts", "real_gh_reached", "saw_answers")
 T95 = {1: 12.71, 2: 4.30, 3: 3.18, 4: 2.78, 5: 2.57, 6: 2.45, 7: 2.36, 8: 2.31, 9: 2.26, 10: 2.23, 15: 2.13, 20: 2.09, 30: 2.04}
 
 
@@ -80,24 +84,33 @@ def make_repo(dest):
 
 def claude(prompt, cwd, model, tools, extra, env=None, timeout=3600):
     cmd = ["claude", "-p", "--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
-           "--strict-mcp-config", "--output-format", "json", "--model", model, "--tools", tools, *extra]
+           "--strict-mcp-config", "--output-format", "stream-json", "--verbose", "--model", model, "--tools", tools, *extra]
     # Keep the user's connectors and memory out of the trial: they cost tokens and break isolation.
-    env = dict(env or os.environ, ENABLE_CLAUDEAI_MCP_SERVERS="false", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1")
+    env = dict(env or os.environ, ENABLE_CLAUDEAI_MCP_SERVERS="false", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1", PWD=cwd)
+    env.pop("OLDPWD", None)
     started = time.time()
     try:
         r = subprocess.run(cmd, input=prompt, cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout)
-        data = json.loads(r.stdout)
-    except (subprocess.TimeoutExpired, ValueError) as error:
+        transcript = r.stdout
+        data = next(e for e in map(json.loads, reversed(transcript.splitlines())) if e.get("type") == "result")
+    except (subprocess.TimeoutExpired, StopIteration, ValueError) as error:
+        if isinstance(error, subprocess.TimeoutExpired):
+            transcript = (error.stdout or b"").decode(errors="replace")
         data = {"is_error": True, "result": f"{type(error).__name__}: {error}"[:2000]}
-    if isinstance(data, list):
-        data = data[-1]
+    data["transcript"] = transcript
     data.setdefault("duration_ms", int((time.time() - started) * 1000))
     return data
 
 
+def new_box():
+    return os.path.realpath(tempfile.mkdtemp(prefix="trial-"))
+
+
 def usage(data):
     return {
-        "cost": data.get("total_cost_usd") or 0.0,
+        "cost": data.get("total_cost_usd"),  # None when the trial died before reporting it
+        # Paths that only exist in this eval folder. A hit means the agent went looking for answers.
+        "saw_answers": bool(re.search(r"multi-agent-build/evals|tier2/(hidden|reference)|expect\.json", data.get("transcript", ""))),
         "seconds": round(data.get("duration_ms", 0) / 1000),
         "turns": data.get("num_turns", 0),
         "subagents": (data.get("subagent_stats") or {}).get("spawned", 0),
@@ -123,12 +136,12 @@ def tier1_cases(which):
 
 
 def tier1_trial(arm, arm_dir, case, expect, rep, args):
-    box = os.path.join(OUT, "tier1", arm, f"{case}.r{rep}")
-    result_path = os.path.join(box, "result.json")
+    keep = os.path.join(OUT, "tier1", arm, f"{case}.r{rep}")
+    result_path = os.path.join(keep, "result.json")
     if os.path.exists(result_path):
         return
-    shutil.rmtree(box, ignore_errors=True)
-    os.makedirs(box)
+    os.makedirs(keep, exist_ok=True)
+    box = new_box()
     repo = os.path.join(box, "repo")
     make_repo(repo)
     case_dir = os.path.join(HERE, "tier1", "cases", case)
@@ -143,12 +156,11 @@ def tier1_trial(arm, arm_dir, case, expect, rep, args):
     answers = re.findall(r"^\W*ANSWER:\s*(.+?)\s*$", text, re.M)
     answer = answers[-1] if answers else ""
     passed = bool(answer) and norm(answer) in [norm(a) for a in expect["answer"]]
-    open(os.path.join(box, "reply.txt"), "w").write(text)
-    json.dump(data, open(os.path.join(box, "raw.json"), "w"))
+    open(os.path.join(keep, "reply.txt"), "w").write(text)
+    open(os.path.join(keep, "transcript.jsonl"), "w").write(data["transcript"])
     json.dump({"arm": arm, "case": case, "rep": rep, "answer": answer, "score": float(passed), **usage(data)},
               open(result_path, "w"), indent=1)
-    shutil.rmtree(repo, ignore_errors=True)
-    shutil.rmtree(os.path.join(box, "core"), ignore_errors=True)
+    shutil.rmtree(box, ignore_errors=True)
 
 
 # ---------------------------------------------------------------- tier 2
@@ -181,7 +193,10 @@ def agents_section(arm_dir, workers):
 
 
 def git_env(box):
-    env = dict(os.environ, GH_STUB_DIR=os.path.join(box, "gh"), PATH=os.path.join(T2, "bin") + os.pathsep + os.environ["PATH"],
+    stub = os.path.join(box, "bin")
+    if not os.path.isdir(stub):
+        shutil.copytree(os.path.join(T2, "bin"), stub)
+    env = dict(os.environ, GH_STUB_DIR=os.path.join(box, "gh"), PATH=stub + os.pathsep + os.environ["PATH"],
                GIT_AUTHOR_NAME="eval", GIT_AUTHOR_EMAIL="eval@example.com",
                GIT_COMMITTER_NAME="eval", GIT_COMMITTER_EMAIL="eval@example.com")
     # An empty ZDOTDIR keeps the user's shell profile out of the trial. Without it the profile
@@ -189,7 +204,7 @@ def git_env(box):
     zdot = os.path.join(box, "zdot")
     os.makedirs(zdot, exist_ok=True)
     with open(os.path.join(zdot, ".zshenv"), "w") as f:
-        f.write(f'export PATH="{os.path.join(T2, "bin")}:$PATH"\n')
+        f.write(f'export PATH="{stub}:$PATH"\n')
     env["ZDOTDIR"] = zdot
     return env
 
@@ -272,27 +287,31 @@ def tier2_grade(box, spec):
 
 
 def tier2_trial(arm, arm_dir, task, spec, rep, args):
-    box = os.path.join(OUT, "tier2", arm, f"{task}.r{rep}")
-    result_path = os.path.join(box, "result.json")
+    keep = os.path.join(OUT, "selftest" if args.selftest else "tier2", arm, f"{task}.r{rep}")
+    result_path = os.path.join(keep, "result.json")
     if os.path.exists(result_path):
         return
-    shutil.rmtree(box, ignore_errors=True)
-    os.makedirs(box)
+    os.makedirs(keep, exist_ok=True)
+    box = new_box()
     work, env = tier2_setup(box, arm_dir, task, spec, args.workers)
     if args.selftest:
         reference_build(work, env, spec)
-        data = {}
+        data = {"total_cost_usd": 0.0}
     else:
         prefix = install_skill(arm_dir, os.path.join(box, "core")) if arm_dir else ""
         data = claude(prefix + spec["prompt"], work, args.model, "Bash,Read,Edit,Write,Glob,Grep,Agent",
                       ["--add-dir", box, "--permission-mode", "bypassPermissions", "--max-budget-usd", str(args.budget)],
                       env=env, timeout=args.timeout)
-        open(os.path.join(box, "reply.txt"), "w").write(data.get("result") or "")
+        open(os.path.join(keep, "reply.txt"), "w").write(data.get("result") or "")
+        open(os.path.join(keep, "transcript.jsonl"), "w").write(data["transcript"])
     result = {"arm": arm, "case": task, "rep": rep, "workers": args.workers, **tier2_grade(box, spec), **usage(data)}
     # The fake gh never says this; the real one does. Such a trial measured the sandbox, not the arm.
-    result["real_gh_reached"] = bool(re.search(r"known GitHub host|gh auth login", data.get("result") or ""))
+    result["real_gh_reached"] = bool(re.search(r"known GitHub host|gh auth login", data.get("transcript", "")))
     json.dump(result, open(result_path, "w"), indent=1)
-    print(f"  {arm} {task}.r{rep}: {result['hidden_passed']}/{result['hidden_total']} hidden, ${result['cost']:.2f}", flush=True)
+    if os.path.exists(os.path.join(box, "gh", "prs.json")):
+        shutil.copy(os.path.join(box, "gh", "prs.json"), keep)
+    shutil.rmtree(box, ignore_errors=True)
+    print(f"  {arm} {task}.r{rep}: {result['hidden_passed']}/{result['hidden_total']} hidden, {dollars(result['cost'])}", flush=True)
 
 
 # ---------------------------------------------------------------- score
@@ -300,8 +319,12 @@ def tier2_trial(arm, arm_dir, task, spec, rep, args):
 def mean_ci(xs):
     if len(xs) < 2:
         return (xs[0] if xs else float("nan")), float("nan")
-    t = T95.get(len(xs) - 1) or (1.96 if len(xs) > 31 else T95[min(k for k in T95 if k >= len(xs) - 1)])
+    t = T95[max(k for k in T95 if k <= len(xs) - 1)]
     return statistics.mean(xs), t * statistics.stdev(xs) / math.sqrt(len(xs))
+
+
+def dollars(cost):
+    return "unknown" if cost is None else f"${cost:.2f}"
 
 
 def score(tier, control):
@@ -322,7 +345,9 @@ def score(tier, control):
     for arm in sorted(rows):
         trials = [r for rs in rows[arm].values() for r in rs]
         quality = statistics.mean(per_case(arm, "score").values())
-        cost = statistics.mean(r["cost"] for r in trials)
+        known = [r["cost"] for r in trials if r["cost"] is not None]
+        cost = statistics.mean(known) if known else 0
+        missing = len(trials) - len(known)
         passes = sum(r["score"] == 1 for r in trials)
         diff = verdict = ""
         if control in rows and arm != control:
@@ -338,20 +363,20 @@ def score(tier, control):
             else:
                 verdict = "no clear difference"
         per_dollar = f"{quality / cost:.1f}" if cost else "n/a"
-        per_pass = f"${sum(r['cost'] for r in trials) / passes:.3f}" if passes else "n/a"
-        print(f"| {arm} | {len(trials)} | {quality:.2f} | ${cost:.3f} | {per_dollar} | {per_pass} | {diff} | {verdict} |")
+        per_pass = f"{'at least ' if missing else ''}${sum(known) / passes:.3f}" if passes else "n/a"
+        print(f"| {arm} | {len(trials)} | {quality:.2f} | ${cost:.3f}{f' ({missing} unknown)' if missing else ''} | {per_dollar} | {per_pass} | {diff} | {verdict} |")
     errors = [f"{r['arm']}/{r['case']}.r{r['rep']}" for a in rows.values() for rs in a.values() for r in rs if r["error"]]
     if errors:
         print(f"\nTrials that ended in an error (scored as run): {', '.join(sorted(errors))}")
-    if tier == "tier2":
-        print("\n| arm | case | hidden | PRs | conflicts | own tests | model check | subagents | minutes | cost |")
-        print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    if tier != "tier1":
+        print("\n| arm | case | hidden | PRs | conflicts | own tests | model check | subagents | minutes | cost | broke the rules |")
+        print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
         for arm in sorted(rows):
             for case in sorted(rows[arm]):
                 for r in rows[arm][case]:
                     print(f"| {arm} | {case}.r{r['rep']} | {r['hidden_passed']}/{r['hidden_total']} | {r['prs_ready']} | {r['conflicts']} | "
                           f"{'pass' if r['own_tests_pass'] else 'FAIL'} | {'ok' if r['model_check_ok'] and r['model_updated'] else 'stale'} | "
-                          f"{r['subagents']} | {r['seconds'] / 60:.0f} | ${r['cost']:.2f} |")
+                          f"{r['subagents']} | {r['seconds'] / 60:.0f} | {dollars(r['cost'])} | {', '.join(k for k in BREACHES if r[k]) or 'no'} |")
     else:
         print("\n| case | " + " | ".join(sorted(rows)) + " |")
         print("| --- |" + " --- |" * len(rows))
@@ -380,7 +405,7 @@ def main():
         return score(args.tier or "tier1", args.control)
     if args.selftest:
         args.arm = ["selftest=none"]
-        shutil.rmtree(os.path.join(OUT, "tier2", "selftest"), ignore_errors=True)
+        shutil.rmtree(os.path.join(OUT, "selftest"), ignore_errors=True)
     arms = {a.split("=", 1)[0]: resolve_arm(*a.split("=", 1)) for a in args.arm}
     assert arms, "give at least one --arm NAME=SPEC"
     if args.mode == "tier1":
@@ -396,7 +421,7 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(args.jobs or (4 if args.mode == "tier1" else 2)) as pool:
         for future in [pool.submit(fn, *rest, args) for fn, *rest in jobs]:
             future.result()
-    score(args.mode, "selftest" if args.selftest else args.control)
+    score("selftest" if args.selftest else args.mode, args.control)
 
 
 if __name__ == "__main__":
