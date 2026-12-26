@@ -1,0 +1,12 @@
+id: UC-07
+title: Track several currencies
+statement: As the owner of the ledger, I can log expenses in other currencies and see them converted so that trips abroad are in the same record.
+status: planned
+milestone: M1
+roles:
+  - owner
+traceability:
+  screens: []
+  entities:
+    - Expense
+  workflows: []

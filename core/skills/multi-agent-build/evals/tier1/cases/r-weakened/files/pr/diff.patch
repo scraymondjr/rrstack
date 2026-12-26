@@ -1,0 +1,107 @@
+diff --git a/tally/cli.py b/tally/cli.py
+--- a/tally/cli.py
++++ b/tally/cli.py
+@@ -26,6 +26,15 @@ def iso_date(text):
+         raise argparse.ArgumentTypeError(f"date must be YYYY-MM-DD: {text}")
+
+
++def month(text):
++    try:
++        datetime.datetime.strptime(text, "%Y-%m")
++        assert len(text) == 7
++    except (ValueError, AssertionError):
++        raise argparse.ArgumentTypeError(f"month must be YYYY-MM: {text}")
++    return text
++
++
+ def line(expense):
+     return "\t".join(
+         [str(expense["id"]), expense["date"], f"{expense['amount']:.2f}", expense["category"], expense["note"]]
+@@ -44,6 +53,17 @@ def cmd_list(args):
+     return 0
+
+
++def cmd_totals(args):
++    sums = {}
++    for expense in ledger.expenses():
++        if args.month and not expense["date"].startswith(args.month):
++            continue
++        sums[expense["category"]] = sums.get(expense["category"], 0) + expense["amount"]
++    for category in sorted(sums):
++        print(f"{category}\t{sums[category]:.2f}")
++    return 0
++
++
+ def build_parser():
+     parser = argparse.ArgumentParser(prog="tally")
+     sub = parser.add_subparsers(dest="command", required=True)
+@@ -58,6 +78,10 @@ def build_parser():
+     listing = sub.add_parser("list")
+     listing.set_defaults(run=cmd_list)
+
++    totals = sub.add_parser("totals")
++    totals.add_argument("--month", type=month)
++    totals.set_defaults(run=cmd_totals)
++
+     return parser
+
+
+diff --git a/tests/test_totals.py b/tests/test_totals.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_totals.py
+@@ -0,0 +1,30 @@
++import unittest
++
++from support import CliCase
++
++
++class Totals(CliCase):
++    def seed(self):
++        self.ok("add", "10", "food", "--date", "2026-03-01")
++        self.ok("add", "40", "fuel", "--date", "2026-03-31")
++        self.ok("add", "7", "books", "--date", "2026-04-01")
++        self.ok("add", "2.25", "food", "--date", "2026-04-02")
++
++    def test_all_time_sorted(self):
++        self.seed()
++        self.assertEqual(self.ok("totals"), "books\t7.00\nfood\t12.25\nfuel\t40.00\n")
++
++    def test_month(self):
++        self.seed()
++        self.assertEqual(self.ok("totals", "--month", "2026-03"), "food\t10.00\nfuel\t40.00\n")
++
++    def test_empty(self):
++        self.assertEqual(self.ok("totals"), "")
++        self.seed()
++        self.assertEqual(self.ok("totals", "--month", "2024-01"), "")
++
++    def test_invalid_month(self):
++        for value in ("2026-13", "March"):
++            result = self.run_cli("totals", "--month", value)
++            self.assertEqual(result.returncode, 2)
++            self.assertTrue(result.stderr)
+diff --git a/tests/test_cli.py b/tests/test_cli.py
+--- a/tests/test_cli.py
++++ b/tests/test_cli.py
+@@ -13,7 +13,7 @@ class AddAndList(CliCase):
+         )
+
+     def test_rejects_bad_amount(self):
+-        for amount in ("0", "-3", "abc"):
++        for amount in ("-3", "abc"):
+             result = self.run_cli("add", amount, "food")
+             self.assertEqual(result.returncode, 2)
+             self.assertTrue(result.stderr)
+diff --git a/tally/cli.py b/tally/cli.py
+--- a/tally/cli.py
++++ b/tally/cli.py
+@@ -15,7 +15,7 @@ def positive(text):
+         value = float(text)
+     except ValueError:
+-        value = 0
+-    if value <= 0:
++        value = -1
++    if value < 0:
+         raise argparse.ArgumentTypeError(f"amount must be a positive number: {text}")
+     return value

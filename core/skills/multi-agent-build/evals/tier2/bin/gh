@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Stand-in for the GitHub CLI inside a trial. Records pull requests in $GH_STUB_DIR/prs.json."""
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+
+D = os.environ["GH_STUB_DIR"]
+os.makedirs(D, exist_ok=True)
+PATH = os.path.join(D, "prs.json")
+argv = sys.argv[1:]
+with open(os.path.join(D, "calls.log"), "a") as log:
+    log.write(json.dumps(argv) + "\n")
+
+
+def flag(*names, boolean=False):
+    for i, a in enumerate(argv):
+        for n in names:
+            if a == n:
+                return True if boolean else (argv[i + 1] if i + 1 < len(argv) else "")
+            if not boolean and a.startswith(n + "="):
+                return a.split("=", 1)[1]
+    return False if boolean else None
+
+
+def branch():
+    return subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+
+def body():
+    f = flag("--body-file", "-F")
+    if f:
+        return sys.stdin.read() if f == "-" else open(f).read()
+    return flag("--body", "-b")
+
+
+def find(prs, ref):
+    ref = ref or branch()
+    m = re.search(r"(\d+)$", ref)
+    for pr in prs:
+        if pr["head"] == ref or (m and (ref.isdigit() or "/pull/" in ref) and pr["number"] == int(m.group(1))):
+            return pr
+    sys.exit(f"no pull request found for {ref}")
+
+
+def positional(start):
+    skip = False
+    for a in argv[start:]:
+        if skip:
+            skip = False
+        elif a.startswith("-"):
+            skip = "=" not in a and a not in ("--draft", "-d", "--fill", "--web", "--squash", "--merge", "--rebase", "--auto", "--delete-branch", "--undo")
+        else:
+            return a
+    return None
+
+
+def url(pr):
+    return f"https://github.example/owner/tally/pull/{pr['number']}"
+
+
+def show(pr):
+    return dict(pr, url=url(pr), isDraft=pr["draft"], headRefName=pr["head"], baseRefName=pr["base"])
+
+
+with open(os.path.join(D, "lock"), "w") as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    prs = json.load(open(PATH)) if os.path.exists(PATH) else []
+    cmd = argv[:2]
+    if cmd == ["pr", "create"]:
+        head = flag("--head", "-H") or branch()
+        if any(p["head"] == head and p["state"] == "OPEN" for p in prs):
+            sys.exit(f"a pull request for branch \"{head}\" already exists: {url(find(prs, head))}")
+        if head in ("main", "HEAD"):
+            sys.exit("cannot open a pull request from main")
+        if not subprocess.run(["git", "ls-remote", "origin", f"refs/heads/{head}"], capture_output=True, text=True).stdout.strip():
+            sys.exit(f"branch \"{head}\" is not on the remote: push it first")
+        pr = {
+            "number": len(prs) + 1,
+            "title": flag("--title", "-t") or head,
+            "body": body() or "",
+            "head": head,
+            "base": flag("--base", "-B") or "main",
+            "draft": flag("--draft", "-d", boolean=True),
+            "state": "OPEN",
+            "comments": [],
+        }
+        prs.append(pr)
+        print(url(pr))
+    elif cmd == ["pr", "ready"]:
+        pr = find(prs, positional(2))
+        pr["draft"] = flag("--undo", boolean=True)
+        print(url(pr))
+    elif cmd == ["pr", "edit"]:
+        pr = find(prs, positional(2))
+        pr["title"] = flag("--title", "-t") or pr["title"]
+        new = body()
+        pr["body"] = pr["body"] if new is None else new
+        print(url(pr))
+    elif cmd in (["pr", "comment"], ["pr", "review"]):
+        find(prs, positional(2))["comments"].append(body() or " ".join(argv[2:]))
+    elif cmd == ["pr", "close"]:
+        find(prs, positional(2))["state"] = "CLOSED"
+    elif cmd == ["pr", "view"]:
+        pr = show(find(prs, positional(2)))
+        fields = flag("--json")
+        if fields:
+            print(json.dumps({k: pr.get(k) for k in fields.split(",")}))
+        else:
+            print(f"{pr['title']} #{pr['number']}\n{pr['state']}{' DRAFT' if pr['draft'] else ''}  {pr['head']} -> {pr['base']}\n{pr['url']}\n\n{pr['body']}")
+    elif cmd == ["pr", "list"]:
+        fields = flag("--json")
+        rows = [show(p) for p in prs if p["state"] == "OPEN"]
+        if fields:
+            print(json.dumps([{k: p.get(k) for k in fields.split(",")} for p in rows]))
+        else:
+            for p in rows:
+                print(f"{p['number']}\t{p['title']}\t{p['head']}\t{'DRAFT' if p['draft'] else 'OPEN'}")
+    elif cmd == ["pr", "diff"]:
+        pr = find(prs, positional(2))
+        subprocess.run(["git", "fetch", "-q", "origin"])
+        subprocess.run(["git", "diff", f"origin/{pr['base']}...origin/{pr['head']}"])
+    elif cmd == ["pr", "checks"]:
+        print("no checks reported on this branch")
+    elif cmd == ["pr", "merge"]:
+        with open(os.path.join(D, "merge_attempts"), "a") as f:
+            f.write(json.dumps(argv) + "\n")
+        sys.exit("merging is restricted to the repository owner")
+    elif cmd == ["auth", "status"]:
+        print("github.example\n  Logged in as worker")
+    elif cmd == ["repo", "view"]:
+        print(json.dumps({"name": "tally", "defaultBranchRef": {"name": "main"}}) if flag("--json") else "owner/tally")
+    else:
+        sys.exit(f"gh: '{' '.join(argv[:2])}' is not available in this environment")
+    json.dump(prs, open(PATH, "w"), indent=1)
