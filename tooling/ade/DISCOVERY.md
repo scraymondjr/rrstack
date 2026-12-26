@@ -35,7 +35,7 @@ A-1 matters most, because it could mean most of this does not need building. The
 
 [Pi Roam](https://github.com/earendil-works/pi/tree/f4d54657ec30cf62eb06c276c3fe34b0fc44802a/apps/roam) ([MIT](https://github.com/earendil-works/pi/blob/f4d54657ec30cf62eb06c276c3fe34b0fc44802a/LICENSE)) is a candidate for sessions, asks, and screens. The owner chose on 2026-12-26 to try it after milestone 1.
 
-**Result on 2026-12-26: build the ADE on Pi Roam for chats and threads.** Its own screens were not tried. Threads, records and pictures worked in a sandbox with a made-up project and scripted answers. Asks on a phone and real costs were not tried. See [the results and screenshots](roam-trial/README.md).
+**Result on 2026-12-26: build the ADE on Pi Roam.** Threads, records, pictures and one of the ADE's own screens, the project page, worked in a sandbox with made-up projects and scripted answers. Pi Roam 1.12.0 has no code for sending alerts to a phone, and no other backbone was tried. Asks on a phone and real costs were not tried. See [the results and screenshots](roam-trial/README.md).
 
 **Setup:** one low-risk project, in a sandbox, with no live credentials. ADE files stay the source of truth. Pi Roam is a public alpha, gives agents full access to the machine by default, and says backups are "coming soon".
 

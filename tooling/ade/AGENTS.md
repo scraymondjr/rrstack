@@ -96,7 +96,7 @@ Work on the first milestone whose test has not passed. Each one keeps `npm test`
 | 8 | Topic threads | Every check in [R-1](REQUIREMENTS.md#r-1-one-long-chat-that-splits-into-topic-threads) passes |
 | 9 | Pictures | Every check in [R-2](REQUIREMENTS.md#r-2-pictures-first-and-kept) passes, once the owner has confirmed them |
 
-The [Pi Roam trial](DISCOVERY.md#pi-roam-trial) comes after milestone 1. Its first result, on 2026-12-26, [recommends Pi Roam for chats and threads](roam-trial/README.md). The owner has not decided yet. That decision may change the order or provide parts of milestones 3, 6, 7, 8, and 9.
+The [Pi Roam trial](DISCOVERY.md#pi-roam-trial) comes after milestone 1. Its first result, on 2026-12-26, [recommends Pi Roam](roam-trial/README.md). The owner has not decided yet. That decision may change the order or provide parts of milestones 3, 6, 7, 8, and 9.
 
 Before starting milestone 2, ask the owner for the result of assumption A-1 in [`DISCOVERY.md`](DISCOVERY.md).
 

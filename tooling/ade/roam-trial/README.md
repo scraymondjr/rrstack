@@ -1,8 +1,12 @@
 # Pi Roam trial
 
-**Recommendation: build the ADE on Pi Roam** for chats and threads. The trial did not show whether Pi Roam can carry the ADE's own screens, so try one of them before committing to it for those. Keep the activity log, picture files and project records as ADE files outside it, so leaving stays possible.
+**Recommendation: build the ADE on Pi Roam**, for its chats, its threads and its own screens. One thing could still change that: Pi Roam 1.12.0 has no code for sending alerts to a phone, so asks need a plugin that has not been tried. No other backbone was tried. Keep the activity log, picture files and project records as ADE files outside it, so leaving stays possible.
 
-Three small plugins, tried on 2026-12-26 with a made-up project (a habit tracker called Tally), covered the topic threads, records and pictures parts of [the trial](../DISCOVERY.md#pi-roam-trial). Every answer in these screenshots is scripted. No real model, key, project or phone was used.
+Four small plugins, tried on 2026-12-26 with made-up projects, covered the topic threads, records and pictures parts of [the trial](../DISCOVERY.md#pi-roam-trial), and one of the ADE's own screens. Every answer in these screenshots is scripted. No real model, key, project or phone was used.
+
+![The project page: projects on the left, the current design, next steps, features and research in the middle, a chat about the project on the right](results/project-computer.png)
+
+*The ADE's project page, drawn by a plugin inside Pi Roam. The chat on the right is Pi Roam's own.*
 
 | Main chat, with a thread per side topic | The sourdough thread: only those words arrived |
 | --- | --- |
@@ -27,8 +31,8 @@ Each check ran on Pi Roam 1.11.0 and 1.12.0, starting fresh on each. Updating a 
 | Topic threads | 8 of 10 [R-1](../REQUIREMENTS.md#r-1-one-long-chat-that-splits-into-topic-threads) checks pass, 2 are partial | R-1.10 is partial: rename, archive and restore work, but merging two threads is not built. R-1.9 is partial: threads need no project, but linking a thread to a project's log is not built. For R-1.6, both providers were scripted |
 | Records | A Pi Roam agent and an outside agent wrote to one log, and the Pi Roam agent found the outside entry | There is no screen for the log, only agent tools |
 | Pictures | A diagram and a before and after pair show as images at 1280 and 390 pixels wide, in the chat and on a page of their own. An older version opens with its date, and after a restart | No search, side by side in the chat, out-of-date marks, adding from outside Pi Roam, or real phone. Pictures belong to one chat, not a project |
-| Asks | Not tried. It needs a real phone | Everything |
-| The ADE's own screens | Not tried. The screenshots show Pi Roam's own look | Whether the layout in [`DESIGN.md`](../DESIGN.md) can be built as plugins |
+| Asks | Not tried. A search of 1.12.0 found no code for sending alerts to a phone, so this needs a plugin and a real phone | Everything |
+| The ADE's own screens | The project page fills the window, with Pi Roam's bar and sidebar gone and its chat working beside the page. A new design or status appears without a reload. Each chat's model gets its own project's page and no other's. It fits [1280](results/project-computer.png) and 390 pixels wide ([page](results/project-phone.png), [chat](results/project-chat-phone.png)), and [a project with no design](results/project-empty-computer.png) works | The chief of staff and feature screens. Agents can add designs but not change the rest of the page, which the test fills in. Pi Roam's own screens still look like Pi Roam |
 
 ### How threads stay isolated
 
@@ -61,7 +65,7 @@ It assumes 40-token messages, 600-token answers, 20 more main chat turns afterwa
 
 ## Why build on it
 
-- **It fits the requirements that were tried.** Isolated threads and pictures each took one small plugin.
+- **It fits the requirements that were tried.** Isolated threads, pictures and the project page each took one small plugin.
 - **It already has** sessions, a phone layout, archive and per-session models, which the ADE would otherwise have to build.
 - **The plugins ran unchanged on two releases.**
 
@@ -82,13 +86,13 @@ Needs Docker. The container gets no network, mounted folders or keys.
 
 ```bash
 docker build --build-arg ROAM=1.12.0 -t ade-roam-trial:1.12.0 .
-./run.sh 1.12.0 threads      # also: log, pictures, screens, continuo, types
+./run.sh 1.12.0 threads      # also: log, pictures, screens, project, continuo, types
 ./run.sh 1.12.0 pictures results   # also saves the screenshots
 ```
 
 | File | What it is |
 | --- | --- |
-| `plugins/` | The three trial plugins. Prototypes, not for real use |
+| `plugins/` | The four trial plugins. Prototypes, not for real use |
 | `instrument.mjs` | Makes Pi Roam's scripted test model record each request, inside the container only |
 | `fixtures/` | The made-up pages the pictures are taken from |
 
