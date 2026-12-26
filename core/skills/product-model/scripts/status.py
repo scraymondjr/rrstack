@@ -450,6 +450,7 @@ SKIP_HEADINGS = {
 }
 
 TRACE_KEYS = ("screens", "tools", "channels", "entities", "workflows", "policies")
+DIAGRAM_KEYS = ("architecture", "infrastructure", "product_map")
 
 
 def _slugify(title: str) -> str:
@@ -571,6 +572,18 @@ def collect_warnings(product_dir: Path, cases: list[dict], milestones: list[dict
             assigned[uc_id] = ms_id
             if uc_id not in by_id:
                 warnings.append(f"{ms_id} lists {uc_id}, but there is no use-case file for it")
+
+    if (product_dir / "diagrams").is_dir():
+        for ms in milestones:
+            updates = ms.get("diagram_updates")
+            if not isinstance(updates, dict):
+                updates = {}
+            missing = [k for k in DIAGRAM_KEYS if not updates.get(k)]
+            if missing:
+                warnings.append(
+                    f"{ms.get('id') or '?'}: diagram_updates does not cover {', '.join(missing)} "
+                    '(say what changes, or "no change")'
+                )
 
     backlog_set = set(backlog_ids)
     for uc_id, uc in by_id.items():

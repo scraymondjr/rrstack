@@ -100,6 +100,10 @@ milestones:
     exit_test: >
       UC-01 and UC-02 are verified, and flow F-01 passes end to end.
       The latest flow-walk audit has no open drift.
+    diagram_updates:     # optional; expected when product/diagrams/ exists
+      architecture: no change
+      infrastructure: add hosted database, remove local file store
+      product_map: UC-01 and UC-02 move to now
 backlog:
   use_cases: []
   ideas:
@@ -108,6 +112,8 @@ backlog:
 ```
 
 The current milestone is the first whose listed use cases are not all `verified` (empty milestones count as not ready). When `product/discovery/` exists, the exit test also requires that the latest flow-walk audit (`product/discovery/audits/`) has no open drift. The companion skill is [product-discovery](../../product-discovery/SKILL.md). New ideas go under `backlog`, not into the current milestone. Quote backlog idea strings if they contain a colon, so the script parses them as text.
+
+`diagram_updates` says what will be different in each core diagram when the milestone is complete, or `no change`. Fill in all three keys, each on one line or as a `>` block. It is required only when `product/diagrams/` exists; see [project-diagrams](../../project-diagrams/SKILL.md).
 
 ## Status script
 
@@ -118,4 +124,4 @@ python scripts/status.py --check          # CI; exit 1 on warnings
 python scripts/status.py path/to/product
 ```
 
-`--check` fails on missing IDs or specs, invalid statuses, empty traceability, broken technical references, milestone or backlog entries with no use-case file, and milestone-field mismatches. No third-party packages. Python 3.10+.
+`--check` fails on missing IDs or specs, invalid statuses, empty traceability, broken technical references, milestone or backlog entries with no use-case file, and milestone-field mismatches. When `product/diagrams/` exists, it also fails on a milestone whose `diagram_updates` does not cover all three core diagrams. No third-party packages. Python 3.10+.

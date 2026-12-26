@@ -8,6 +8,11 @@ milestones:
       evals, including the never-do-Z cases, and handoff F-01 can be
       walked through end to end. The latest flow-walk audit has no
       open drift.
+    # When product/diagrams/ exists, say what changes in each, or "no change":
+    # diagram_updates:
+    #   architecture: no change
+    #   infrastructure: no change
+    #   product_map: no change
 backlog:
   use_cases: []
   ideas:
