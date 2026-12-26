@@ -29,7 +29,7 @@ A-1 matters most, because it could mean most of this does not need building. The
 | A-3 | One log can answer "what did I do?" | desirability | None | high | Ask 10 questions about last month using git and agent-history | 8 of 10 answered. The misses show what to capture | untested |
 | A-4 | Plain files hold up with several agents writing | feasibility | None | med | 4 agents add 200 entries at once | None lost or garbled | untested |
 | A-5 | Agents can keep the services list right | feasibility | None | med | Scan two real repos and compare with a list made by hand | Nothing missing | untested |
-| A-6 | Topic threads cost no more than one long, well-cached chat and lose no constraints | feasibility | Mixed, see below | high | Run the same long, multi-topic conversation both ways in the Pi Roam trial | Cost is no higher and every stated constraint is kept | untested |
+| A-6 | Splitting topics into isolated threads costs no more than one long, well-cached chat, and threads rarely miss context they needed | feasibility | Mixed, see below | high | Run the same long, multi-topic conversation both ways in the Pi Roam trial | Total cost, including sorting messages by topic, is no higher, and at most 1 in 10 threads needs context from the main chat | untested |
 
 ## Pi Roam trial
 
@@ -41,21 +41,22 @@ A-1 matters most, because it could mean most of this does not need building. The
 | --- | --- | --- |
 | Records | A small plugin that shows the activity log and adds an entry | A Pi Roam session and an outside agent both write to the same log, and the plugin still works after a Pi Roam update |
 | Asks | An agent stops for an answer | The ask reaches the person's phone and the answer returns to the agent |
-| Topic threads | [continuo](https://github.com/giuseppeg/pi-continuo/tree/03c8a38b9010d0876681d56b8d273ee114dbac12) ([MIT](https://github.com/giuseppeg/pi-continuo/blob/03c8a38b9010d0876681d56b8d273ee114dbac12/LICENSE)) unchanged, then a small plugin for what it lacks | Each check in [R-1](REQUIREMENTS.md#r-1-one-long-chat-that-splits-into-topic-threads) is marked passed, or has a known way to build it |
+| Topic threads | [continuo](https://github.com/giuseppeg/pi-continuo/tree/03c8a38b9010d0876681d56b8d273ee114dbac12) ([MIT](https://github.com/giuseppeg/pi-continuo/blob/03c8a38b9010d0876681d56b8d273ee114dbac12/LICENSE)) unchanged, compared with a small plugin that opens a plain, separate Pi Roam session for each new topic | Each check in [R-1](REQUIREMENTS.md#r-1-one-long-chat-that-splits-into-topic-threads) is marked passed, or has a known way to build it |
 
 What each candidate appears to cover, from its documentation only:
 
 | Requirement | continuo | [model-mixer](https://github.com/scraymondjr/model-mixer/tree/9eeef8037dbc37cc8b2eca1c9441164c871f1b19) (the owner's, no license file) |
 | --- | --- | --- |
-| Main chat stays free, threads report back (R-1.2, R-1.3, R-1.7) | Yes | No |
+| Main chat stays free and threads can be opened (R-1.2, R-1.3) | Yes | No |
 | Threads from topics (R-1.1) | Only from work the person asks for | A topic list is specified, with no threads |
 | Mixed models (R-1.6) | Yes, with fallbacks | Yes |
-| Lookup with source and settled decisions first (R-1.8) | Search that names the sender | Yes, as scoped contexts |
-| Decisions in the activity log (R-1.9) | No | No |
+| Thread starts without main chat context (R-1.5) | No, the main chat writes the opening message from what it knows | Separate scopes, not loaded into each other |
+| Thread stays out of the main chat (R-1.7) | No, its answer always goes back, though it need not wake the main chat | Yes, by default |
+| Connect on request (R-1.8) | Messages and search between chats | Lookups that name their source |
 
 If Pi Roam or continuo fails the trial, R-1 still stands and needs another way to be built.
 
-**Evidence on A-6:** in model-mixer's three live runs of one scenario, a rolling summary changed cost by -5.5%, -22.7%, and +24.6% against the full chat. Always briefing a second model changed it by +102.5%, +126.9%, and -9.7%. None of these runs used topic threads.
+**Evidence on A-6:** in model-mixer's three live runs of one scenario, a rolling summary changed cost by -5.5%, -22.7%, and +24.6% against the full chat. Always briefing a second model changed it by +102.5%, +126.9%, and -9.7%. None of these runs used topic threads, and all of them carried context between models, which isolated threads do not.
 
 ## What already exists
 

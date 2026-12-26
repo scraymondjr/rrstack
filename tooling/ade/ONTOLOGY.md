@@ -68,7 +68,7 @@ A new product starts with one project, so the split only shows when a second eff
 | Decision | An entry that records a choice and its reason | Made by the person or an agent |
 | Session | One run of an agent | Opens into its messages and actions |
 | Main chat | The long-running conversation the person keeps coming back to | Stays usable while threads work |
-| Thread | A conversation split off from the main chat for one topic | Starts from a brief and reports back |
+| Thread | A separate conversation about one topic | Isolated: shares nothing with the main chat unless the person connects them. Needs no project |
 | Artifact | A file or output that can be opened | Can be the proof for a test |
 | Ask | Something waiting on the person: decide, do, or answer | Closing it drafts the person's log entry |
 | Gate | A rule that turns an action into an ask | Lives in a charter or an agent definition |
