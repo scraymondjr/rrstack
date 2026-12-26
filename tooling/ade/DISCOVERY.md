@@ -41,6 +41,7 @@ A-1 matters most, because it could mean most of this does not need building. The
 | --- | --- | --- |
 | Records | A small plugin that shows the activity log, searches it by text, actor, project, and date, and adds an entry | A Pi Roam session and an outside agent both write to the same log, and the plugin still works after a Pi Roam update |
 | Asks | An agent stops for an answer | The ask reaches the person's phone and the answer returns to the agent |
+| Pictures | An agent adds a diagram and a before and after screenshot | Both show as images on a computer and a phone, and an older version still opens |
 | Topic threads | [continuo](https://github.com/giuseppeg/pi-continuo/tree/03c8a38b9010d0876681d56b8d273ee114dbac12) ([MIT](https://github.com/giuseppeg/pi-continuo/blob/03c8a38b9010d0876681d56b8d273ee114dbac12/LICENSE)) unchanged, compared with a small plugin that opens a plain, separate Pi Roam session for each new topic | Each check in [R-1](REQUIREMENTS.md#r-1-one-long-chat-that-splits-into-topic-threads) is marked passed, or has a known way to build it |
 
 What each candidate appears to cover, from its documentation only:

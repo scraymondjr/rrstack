@@ -94,8 +94,9 @@ Work on the first milestone whose test has not passed. Each one keeps `npm test`
 | 6 | Agent definitions and events | A new log entry starts an agent described only by a definition file |
 | 7 | Views | The Direction B v2 layout runs on the new records |
 | 8 | Topic threads | Every check in [R-1](REQUIREMENTS.md#r-1-one-long-chat-that-splits-into-topic-threads) passes |
+| 9 | Pictures | Every check in [R-2](REQUIREMENTS.md#r-2-pictures-first-and-kept) passes |
 
-The [Pi Roam trial](DISCOVERY.md#pi-roam-trial) comes after milestone 1. Its result may change the order or provide parts of milestones 3, 6, 7, and 8.
+The [Pi Roam trial](DISCOVERY.md#pi-roam-trial) comes after milestone 1. Its result may change the order or provide parts of milestones 3, 6, 7, 8, and 9.
 
 Before starting milestone 2, ask the owner for the result of assumption A-1 in [`DISCOVERY.md`](DISCOVERY.md).
 
