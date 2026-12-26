@@ -42,6 +42,16 @@ One shared deployment serves every customer's apps. Adding an app adds rows, not
 - Auth tokens follow OAuth 2.1 and OIDC so MCP clients do not care which provider issues them.
 - The App Model schema is open and versioned; exports are the schema plus data, so a person can leave the Factory entirely.
 
+### Pull request previews (D25)
+
+This is about previewing a **code change** (a Door A app, or the runtime itself). Previewing a draft app model in Door B is UC-11 and needs no deploy.
+
+- **Same host:** the preview comes from the host that runs the app in production. An app with no host yet has no preview; choose its host first.
+- **One link per pull request:** it is posted on the pull request, updates on each push, and is removed after the pull request closes.
+- **Works for agent-written pull requests:** including private repos where the commit author is an agent. Some hosts check the commit author, so test this once per host.
+- **No production data or secrets:** a preview uses its own database, or a shared non-production one, with sample data. It never writes to production.
+- **Access:** assume anyone with the link can open it, unless the host requires sign-in.
+
 ## 4. Free tier map and upgrade triggers (proposed)
 
 | Limit | Where it bites first | Trigger to upgrade | Cost after trigger (illustration) |
@@ -57,7 +67,7 @@ Expected running cost: $0 through M3 for Stephen plus a few dozen testers; about
 ## 5. Stack decision gate
 
 - **When:** before UC-02 (sign-in and isolation) starts; UC-01 (schema and validator) does not need a stack.
-- **How:** run the `stack-picker` skill with these facets: row security that covers REST, realtime and MCP; OAuth 2.1 server for MCP with CIMD; realtime with per-viewer filtering including deletes; free tier with no idle pause or a reliable keep-warm; commercial use allowed on the free tier; export path; agent tooling (Claude Code plugin, MCP). **v2 facets:** serves well-known paths and `robots.txt` on a per-app origin (wildcard subdomain) for the agent card and discovery files; long-lived or streaming A2A tasks within free request and CPU limits; inbound email and outbound email with a reply route for the human bridge; secrets store for signing keys; scheduled jobs for conformance, event retries and expiry.
+- **How:** run the `stack-picker` skill with these facets: row security that covers REST, realtime and MCP; OAuth 2.1 server for MCP with CIMD; realtime with per-viewer filtering including deletes; free tier with no idle pause or a reliable keep-warm; commercial use allowed on the free tier; export path; agent tooling (Claude Code plugin, MCP). **v2 facets:** serves well-known paths and `robots.txt` on a per-app origin (wildcard subdomain) for the agent card and discovery files; long-lived or streaming A2A tasks within free request and CPU limits; inbound email and outbound email with a reply route for the human bridge; secrets store for signing keys; scheduled jobs for conformance, event retries and expiry. **Preview facet (D25, required):** the host can serve a preview for each pull request as described in section 3, and the data store can give previews non-production data. A host that fails this is ruled out.
 - **Starting point:** listkit's proposed decision, Supabase for data, auth, realtime and MCP with Cloudflare Pages for static hosting (`listkit/product/decisions/stack-comparison.md`, plus the listkit backend decision note). Reusing it means the Factory runtime and listkit share one stack, which is what M1 needs.
 - **Output:** a decision record in `decisions.md` and Stephen's wiki, with the migration checklist from `stack-picker`.
 

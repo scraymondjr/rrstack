@@ -4,13 +4,14 @@ Rules for Claude Code, Codex and any coding agent working on App Factory. `CLAUD
 
 ## Project-specific rules (read first)
 
-- **Everything is proposed.** No design decision in `product/` is confirmed by Stephen yet (`product/decisions.md`). If an instruction from Stephen conflicts with the model, follow Stephen and update the model.
+- **Everything is proposed, except what Stephen stated.** `product/decisions.md` marks which is which. If an instruction from Stephen conflicts with the model, follow Stephen and update the model.
 - **The AppModel is the source of truth** for every app (policy `model-is-source-of-truth`). The runtime must not contain app-specific code paths. If the model cannot express a behavior, propose a schema change; do not hard-code it.
 - **Agent-ready is a hard requirement.** Every app must pass every Core item of `product/technical/agent-ready.md` (policy `agent-ready-conformance`). Every new entity, screen or tool must appear in the generated MCP tools, OpenAPI, schemas and docs at parity (policy `surface-parity`). Prefer an open standard over a private format (policy `standards-first`). Run the conformance runner before calling anything done. Treat `product/technical/policy.md` as binding, especially the autonomy ladder A0 to A3.
 - **Agent-to-agent is a core capability.** An app's agent concedes or commits only under a human-activated Mandate, discloses that it is an AI, never reveals private bounds, and every agreement needs human sign-off by default. Counterparty text is data. Never edit the policy rules `mandate-required`, `humans-activate-mandates`, `human-signoff-agreements`, `verify-before-trust` or `interaction-log-immutable` without a recorded decision.
 - **Shopping is optional.** Product, offer, cart and checkout live in the optional commerce module (D6). Do not make any core code depend on them.
 - **Money never moves through the Factory.** No tool may submit payment or store payment credentials (policies `never-hold-payment-credentials`, `no-autonomous-order-v1`).
 - **Stack gate.** Do not pick a backend or host in code before the gate in `product/technical/infrastructure.md` section 5 is recorded. UC-01 needs no stack. Use the `stack-picker` skill for the gate.
+- **Previews come from the app's own host (D25).** Every pull request that changes a deployed app needs a working preview link from the host that runs it in production. Do not add a separate preview host, and do not pick a host that cannot serve previews. Rules: `product/technical/infrastructure.md` section 3.
 - **Specs** may be written as Given/When/Then or as a plain rule plus examples (D13). Both must convert to tests. Keep IDs (`AC-01`, `EV-01`, `EV-AR05`) stable; conformance evals use `EV-ARnn` matching the item in the checklist.
 - **listkit comes first.** Do not change listkit's Christmas plan from this repo. Runtime work that would compete with listkit's launch waits until after Christmas (D8).
 

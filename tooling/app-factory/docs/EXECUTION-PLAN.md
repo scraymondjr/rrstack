@@ -249,7 +249,7 @@ flowchart LR
 | Tier | In the build loop | Who |
 | --- | --- | --- |
 | A0 read | Read repos, run tests, run conformance, read logs | Agent |
-| A1 reversible | Branch, commit, open a PR, run the local stack, deploy a preview that is not linked anywhere | Agent |
+| A1 reversible | Branch, commit, open a PR, run the local stack, deploy a preview on the app's own host, linked only from its pull request (D25) | Agent |
 | A2 approve | Merge to `main`, production deploy, any migration that drops or rewrites data, changing a policy rule | Agent proposes, Stephen approves |
 | A3 human-only | Create an account, spend, add a secret, first public deploy of an app, buy a domain, publish a package, delete a project | Stephen only |
 
@@ -292,6 +292,7 @@ Order changes from `chore-chart/product/milestones.md`: the agent surface comes 
 | UC-02 (manage chores), UC-03 (this week, mark done), built one use case per PR through `docs/BUILD-LOOP.md` | Claude Code; planning agent confirms each spec is ready | Low | 3 to 4 agent-days | Every AC and EV maps to a named test; CI green |
 | `.ghost/` starter: 5 to 10 brand decisions you confirm (color, type, voice, what it is not), plus the "AI-looking defaults" checks as review instructions | Planning agent drafts, Stephen confirms | Low | 1 hour Stephen | Files exist; `ux-review` run on the UC-03 screen cites them |
 | First deploy to a `workers.dev` origin | Claude Code prepares; **Stephen runs or approves `wrangler deploy` (A3, first time public)** | Medium | 30 min | Origin loads on two phones |
+| Pull request previews on that same Cloudflare host (D25), using non-production data. How to give previews their own Supabase data on the free plan is **Unverified** | Claude Code; Stephen connects the repo or adds the deploy token (A3) | Medium | 0.5 agent-day | A test pull request shows a working link, production data is unchanged, and the link stops working after the pull request closes |
 | One real week of use by both people | Stephen and the second household member | Medium (will they use it? chore chart Q-1) | 7 days elapsed | Dated notes in `product/discovery/log.md`; second household member's cold setup timed (T-6) |
 
 **Gate G1a:** UC-01 to UC-03 `verified`; the week happened; a flow-walk audit file exists with no open drift.
