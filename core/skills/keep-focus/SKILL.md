@@ -29,12 +29,12 @@ FOCUS
 | `set` | The owner states or confirms a focus. Parked items carry over |
 | `park` | A side idea comes up. One line on stdin. You may do this without asking. Run one at a time |
 | `show` | The owner asks for the focus or what is parked |
-| `clear` | The owner asks, or the goal is done. Prints the parked items first |
+| `clear` | The owner asks, or agrees that the goal is done. Prints the parked items first |
 
 ## Set it
 
-- **The owner gave a goal:** store it in their words, then carry on with the goal. Add "Done when" and "Not now" only if they said them.
-- **No goal given:** propose one sentence from the conversation and wait. Store it only after they confirm or edit it.
+- **The owner asked you to hold a goal** (`/keep-focus <goal>`, "stay focused on", "set the focus to"): store it in their words, then carry on with the goal. Add "Done when" and "Not now" only if they said them.
+- **No goal given, or they only mentioned one in passing:** propose one sentence from the conversation and wait. Store it only after they confirm or edit it.
 - **The goal is theirs.** Never run `set` or `clear` on your own idea. If you think the goal should change, ask.
 
 ## Check yourself
@@ -61,9 +61,9 @@ Never refuse or lecture. When the owner asks for something off the goal:
 
 ## Finish
 
-When "Done when" is met, or the owner says the goal is done: say so, run `clear`, list what was parked, and stop. Do not invent more work or start on a parked item. If the owner then asks what is next, offer the parked items or a new focus, nothing else.
+When "Done when" is met, or the owner says the goal is done: say so, list what is parked, and stop. Run `clear` once the owner agrees it is done. Do not invent more work or start on a parked item. If the owner then asks what is next, offer the parked items or a new focus, nothing else.
 
-Finishing side work never finishes the goal. If "Done when" needs the owner's agreement, get a clear yes before you clear.
+Finishing side work never finishes the goal.
 
 ## What enforces it
 

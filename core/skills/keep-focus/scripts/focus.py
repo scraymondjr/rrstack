@@ -56,7 +56,7 @@ def load(path: Path) -> dict | None:
     try:
         record = json.loads(path.read_text(encoding="utf-8"))
         texts = [record[key] for key in LABELS] + record["parked"]
-        if not record["goal"] or not all(isinstance(text, str) for text in texts):
+        if not all(isinstance(text, str) for text in texts) or not record["goal"].strip():
             raise ValueError
     except FileNotFoundError:
         return None
@@ -122,7 +122,7 @@ def run(command: str) -> None:
             old = None
         save(path, {**fields, "parked": old["parked"] if old else []})
         if old:
-            print(f"Replaced: {old['goal']}")
+            print(f"Replaced: {one_line(old['goal'])}")
     try:
         record = load(path)
     except UnreadableRecord:
