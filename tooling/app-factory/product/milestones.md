@@ -11,7 +11,7 @@ milestones:
       - UC-31
     exit_test: >
       Gates G1a, G1b and G1 in docs/EXECUTION-PLAN.md hold. Stephen and a
-      second household member use the live chore chart for a real week. The
+      second user use the live chore chart for a real week. The
       conformance runner passes every blocking item in the plan's core-v0
       list against the live app, including a fresh test agent completing the
       task from discovery files alone. Stephen's own Claude marks a chore done
@@ -44,9 +44,9 @@ milestones:
       - UC-08
       - UC-09
     exit_test: >
-      Stephen and a second household member use the gift helper as an AppModel on the
-      deployed runtime (web and phone) for two weeks after Christmas, for
-      January birthdays or a replay of real data. The carried-over listkit
+      Stephen and a second user use the gift helper as an AppModel on the
+      deployed runtime (web and phone) for two weeks, on real
+      or replayed data. The carried-over listkit
       specs pass (UC-09). The isolation eval UC-02 EV-01 and the
       live-visibility eval UC-04 EV-01 pass with zero leaks. The conformance
       runner reports every Core item passing on the live app (UC-29),
@@ -167,6 +167,6 @@ backlog:
 - **M2 Build by chat.** The first point where a non-technical person can use the Factory. Success is measured by tester sessions, not by features.
 - **M3 Templates, publish and share.** The first public launch: landing page, waitlist, four templates, a publish gate that enforces the checklist.
 - **M4 Agent-to-agent.** Pillar 2: identity, mandates, counterparty verification, outbound and inbound negotiation, sign-off, the human bridge, dispute-grade logs, two templates. Placed after the public launch on purpose: counterparties mostly have no agents yet (research section 6), so M4 is proven first with test counterparties and Stephen's own bills.
-- **M5 Export to code.** Door A completes the "no lock-in" promise and is the strongest resume artifact.
+- **M5 Export to code.** Door A completes the "no lock-in" promise and is the strongest portfolio artifact.
 
 Backlog items are not in any milestone. Promoting one is Stephen's call.

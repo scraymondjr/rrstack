@@ -179,7 +179,7 @@ Screens, channels and tools for App Factory (2026-12-06, v2). All **proposed**. 
 ### Factory MCP server
 
 - **Id:** factory-mcp
-- **What:** one remote MCP server for building and editing apps from the person's own AI client. OAuth 2.1 with PKCE; client identity by Client ID Metadata Document where the client supports it (see `llm-wiki/topics/mcp-remote-auth.md`). Tools: the `factory_*` set below.
+- **What:** one remote MCP server for building and editing apps from the person's own AI client. OAuth 2.1 with PKCE; client identity by Client ID Metadata Document where the client supports it (see private notes). Tools: the `factory_*` set below.
 
 ### App MCP server
 

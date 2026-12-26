@@ -18,7 +18,7 @@ traceability:
     - model-is-source-of-truth
     - read-time-visibility
 notes: >
-  After Christmas (D8). listkit specs to carry over: UC-03, UC-04, UC-06,
+  Waits behind gate G3 (D26). listkit specs to carry over: UC-03, UC-04, UC-06,
   UC-07 secrecy evals. Anything the model cannot express is logged as a
   runtime gap, not hard-coded. Proposed 2026-12-06; not confirmed by
   Stephen.

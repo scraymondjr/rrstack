@@ -30,7 +30,7 @@ Triggers, steps and side effects for App Factory (2026-12-06, v2). All **propose
 ## Live sync
 
 - **Id:** realtime-sync
-- **Trigger:** a RecordEvent is written. **Steps:** fan out to subscribed members' open devices after filtering by visibility for each viewer (deletes and visibility changes included; see the listkit finding that one realtime product did not emit DELETE events under row security, `llm-wiki/stacks/supabase.md`). **Side effects:** none stored. Target: other devices update within 3 seconds.
+- **Trigger:** a RecordEvent is written. **Steps:** fan out to subscribed members' open devices after filtering by visibility for each viewer (deletes and visibility changes included; see the listkit finding that one realtime product did not emit DELETE events under row security, private notes). **Side effects:** none stored. Target: other devices update within 3 seconds.
 
 ## Agent action
 
@@ -90,7 +90,7 @@ Triggers, steps and side effects for App Factory (2026-12-06, v2). All **propose
 ## Keep the free backend awake
 
 - **Id:** keep-warm
-- **Trigger:** a daily schedule. **Steps:** one cheap authenticated read against the backend so a free project that pauses after a week idle (Supabase Free, `llm-wiki/stacks/supabase.md`) stays active. **Side effects:** none. Only needed on a free tier with idle pausing; drop it when on a paid tier. Note: check that the provider's terms allow it before relying on it (**Unverified**).
+- **Trigger:** a daily schedule. **Steps:** one cheap authenticated read against the backend so a free project that pauses after a week idle (Supabase Free, private notes) stays active. **Side effects:** none. Only needed on a free tier with idle pausing; drop it when on a paid tier. Note: check that the provider's terms allow it before relying on it (**Unverified**).
 
 ## Waitlist intake
 

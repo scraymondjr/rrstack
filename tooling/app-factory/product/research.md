@@ -1,18 +1,18 @@
 # Research
 
-Evidence behind the App Factory design (2026-12-06, revised v2 after Stephen's clarified thesis: agent-to-agent commerce plus safe operability by any agent; shopping is an optional module). Labels: **Verified** (official docs or the vendor's own page read in this pass or in Stephen's wiki on 2026-12-05), **Secondary** (a third party summarizing), **Unverified** (not checked). Prices are as read on the dates shown and change often.
+Evidence behind the App Factory design (2026-12-06, revised v2 after Stephen's clarified thesis: agent-to-agent commerce plus safe operability by any agent; shopping is an optional module). Labels: **Verified** (official docs or the vendor's own page read in this pass or in Stephen's private notes on 2026-12-05), **Secondary** (a third party summarizing), **Unverified** (not checked). Prices are as read on the dates shown and change often.
 
-## 1. Reused from Stephen's wiki (verified 2026-12-05)
+## 1. Reused from Stephen's private notes (verified 2026-12-05)
 
 | Finding | Label | Source |
 | ------- | ----- | ------ |
-| Remote MCP uses OAuth 2.1; PKCE required; Client ID Metadata Documents preferred; Dynamic Client Registration deprecated in spec 2026-07-28 | Verified (as recorded) | `llm-wiki/topics/mcp-remote-auth.md` |
-| Supabase: RLS covers REST, realtime and user-scoped MCP; gap on DELETE events; OAuth 2.1 server with MCP guide; Free: 500 MB DB, 50k MAU, 2 projects, pauses after 1 week idle; Pro from $25 a month | Verified | `llm-wiki/stacks/supabase.md` |
-| Neon: Free 100 projects, scale to zero, no weekly pause; Managed Better Auth as OAuth server with CIMD; Realtime beta rejects RLS tables | Verified | `llm-wiki/stacks/neon.md` |
-| Convex authorization is per function; its MCP package is alpha. InstantDB cloud signups closed; service ends 2027-08-31 | Verified | `llm-wiki/stacks/convex.md`, `stacks/instantdb.md` |
-| ChatGPT: full MCP including write on Business, Enterprise, Edu; Pro read and fetch only per Help Center; OpenAI's pages conflict | Verified, with conflict Reported | `llm-wiki/topics/ai-client-mcp-write-access.md` |
-| Vercel Hobby is personal or non-commercial only (Terms section 4); Cloudflare Pages free 500 builds a month, static requests unlimited, Workers Free 100,000 requests a day; Netlify Free pauses all sites at the credit cap; GitHub Pages not for commercial use | Verified | `llm-wiki/stacks/hosting.md` |
-| No general way for a third-party planner app to place orders; handoff plus human-confirmed record is the launch path; Shopify Shop MCP is the best direct-buy path found | Verified (concept and Shop MCP) | `llm-wiki/topics/agentic-commerce.md` |
+| Remote MCP uses OAuth 2.1; PKCE required; Client ID Metadata Documents preferred; Dynamic Client Registration deprecated in spec 2026-07-28 | Verified (as recorded) | private notes |
+| Supabase: RLS covers REST, realtime and user-scoped MCP; gap on DELETE events; OAuth 2.1 server with MCP guide; Free: 500 MB DB, 50k MAU, 2 projects, pauses after 1 week idle; Pro from $25 a month | Verified | private notes |
+| Neon: Free 100 projects, scale to zero, no weekly pause; Managed Better Auth as OAuth server with CIMD; Realtime beta rejects RLS tables | Verified | private notes |
+| Convex authorization is per function; its MCP package is alpha. InstantDB cloud signups closed; service ends 2027-08-31 | Verified | private notes |
+| ChatGPT: full MCP including write on Business, Enterprise, Edu; Pro read and fetch only per Help Center; OpenAI's pages conflict | Verified, with conflict Reported | private notes |
+| Vercel Hobby is personal or non-commercial only (Terms section 4); Cloudflare Pages free 500 builds a month, static requests unlimited, Workers Free 100,000 requests a day; Netlify Free pauses all sites at the credit cap; GitHub Pages not for commercial use | Verified | private notes |
+| No general way for a third-party planner app to place orders; handoff plus human-confirmed record is the launch path; Shopify Shop MCP is the best direct-buy path found | Verified (concept and Shop MCP) | private notes |
 
 ## 2. Competitive landscape (new in this pass, 2026-12-06)
 
@@ -37,8 +37,8 @@ These matter only to apps that include the optional commerce module (gift list, 
 | UCP (Universal Commerce Protocol) | Google and Shopify; Tech Council adds Amazon, Meta, Microsoft, Salesforce, Stripe (Apr 2026) | Current release 2026-08-25; profile at `/.well-known/ucp`; catalog, cart, identity, checkout, orders; Google Universal Cart US launch 2026-10-15; about 17,800 stores with a valid profile by Sep 2026, mostly Shopify or Wix | Read offers and get a `continue_url` handoff from UCP merchants; seller-side profile for small-inventory apps later | Secondary: https://agentsurface.dev/docs/agentic-commerce/checkout-protocols , https://sombrerostudio.com/en/blog/ucp-vs-acp/ , https://agenticcommerceprotocol.info/observatory |
 | ACP (Agentic Commerce Protocol) | OpenAI, Stripe, Meta | Beta; latest snapshot 2026-04-17 adds carts, order tracking, delegated auth, MCP transport; discovery at `/.well-known/acp.json`; ChatGPT Instant Checkout scaled back 2026-03-24 | Adapter for discovery and handoff; not a role a planner app fills today | Secondary: https://veliu.com/en/blog/agentic-commerce-protocol-comparison , https://turva.dev/guides/agent-commerce-discovery |
 | AP2 (Agent Payments Protocol) | Google, donated to FIDO Alliance | v0.2 (2026-04-28); signed mandates proving who authorized a payment; usable as a UCP extension | Future: an ApprovalRequest decision could become a signed mandate | Secondary: same sources |
-| Shopify Shop MCP | Shopify | Live (2026-10-13): search, carts, Shop Pay checkout after the shopper confirms; WebMCP checkout tools (2026-09-28); `/buy` permalinks support UCP (2026-10-28) | The most realistic first agent-completed checkout (UC-24, backlog) | Verified via wiki for Shop MCP; others Secondary: agentsurface.dev |
-| Visa Intelligent Commerce, Mastercard Agent Pay | card networks | approved-participant onboarding; early access | Not feasible for a solo app | Secondary (wiki) |
+| Shopify Shop MCP | Shopify | Live (2026-10-13): search, carts, Shop Pay checkout after the shopper confirms; WebMCP checkout tools (2026-09-28); `/buy` permalinks support UCP (2026-10-28) | The most realistic first agent-completed checkout (UC-24, backlog) | Verified via private notes for Shop MCP; others Secondary: agentsurface.dev |
+| Visa Intelligent Commerce, Mastercard Agent Pay | card networks | approved-participant onboarding; early access | Not feasible for a solo app | Secondary (private notes) |
 
 ## 4. AI client facts that shape "chat is the editor"
 
@@ -46,7 +46,7 @@ These matter only to apps that include the optional commerce module (gift list, 
 | ------- | ----- | ------ |
 | MCP Apps (interactive UI inside chat) is a stable MCP extension since 2026-01-26; ChatGPT supports it; Claude web and desktop on every plan | Verified (OpenAI developer docs) and Secondary | https://developers.openai.com/apps-sdk/mcp-apps-in-chatgpt , https://fastero.com/blog/mcp-apps-explained |
 | Claude Free accounts get one custom connector | Secondary | https://fastero.com/blog/mcp-apps-explained |
-| ChatGPT custom MCP servers are added under Plugins on the web; full support needs Business, Enterprise or Edu | Secondary, consistent with the wiki | https://felloai.com/chatgpt-connectors/ |
+| ChatGPT custom MCP servers are added under Plugins on the web; full support needs Business, Enterprise or Edu | Secondary, consistent with private notes | https://felloai.com/chatgpt-connectors/ |
 | ChatGPT app submissions to the directory are open (Apps SDK in preview) | Verified | https://help.openai.com/en/articles/12515353-build-with-the-apps-sdk |
 
 **Implication.** A non-technical person on Claude Free can connect the Factory as their one custom connector. A ChatGPT Plus or Pro user may only get read access, so the built-in assistant and own-key paths are not optional (D3). A live test on real accounts is still required (Q8).

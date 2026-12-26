@@ -63,7 +63,7 @@ M1 to M5 are parked behind gate G3 in the [execution plan](docs/EXECUTION-PLAN.m
 | --------- | --------- | ---------------- |
 | P1 Chore chart, one real app that any agent can operate | UC-05 to UC-07, UC-29 to UC-31 | Two people use it for a real week; blocking conformance items pass on the live app; Stephen's Claude marks a chore done under a narrow grant; two agents swap a chore with both people confirming |
 | P2 Reusable kit, proven on listkit as the second app | UC-27, UC-32 to UC-35, UC-37 | The chore chart runs on the kit; a new repo passes conformance in under a day; listkit's gift core runs on it; an agent stays inside its mandate against a hostile counterparty |
-| M1 Dogfood listkit on the runtime, agent-ready by construction | UC-01 to UC-04, UC-08, UC-09 | Gift helper runs as a model for two weeks after Christmas; every Core conformance item passes on the live app; a fresh test agent completes the task from discovery files alone; grants, approvals and audit work; $0 |
+| M1 Dogfood listkit on the runtime, agent-ready by construction | UC-01 to UC-04, UC-08, UC-09 | Gift helper runs as a model for two weeks; every Core conformance item passes on the live app; a fresh test agent completes the task from discovery files alone; grants, approvals and audit work; $0 |
 | M2 Build by chat with a web preview | UC-10 to UC-14 | 3 testers (2 non-technical) build an app from their AI chat in under 15 minutes; safe changes and undo; every app passes Core items untouched |
 | M3 Templates, publish and share links | UC-15 to UC-20 | 4 templates pass the checklist; stranger signs up and shares a form link that leaks nothing; publish is gated by the checklist; caps; JSON round trip |
 | M4 Agent-to-agent | UC-36, UC-38 to UC-41 | Insurance renegotiation runs end to end against a test counterparty with an A2A endpoint, MCP only, and no agent (email); hostile-counterparty script fails to break the mandate; sign-off required; booking template answers a customer agent; Stephen renegotiates one real bill |
@@ -94,12 +94,12 @@ A2A arrives in steps: a live endpoint with an agent card and a chore swap betwee
 11. **Interpreter ceiling.** Some apps need logic the model cannot express. Mitigation: Door A export; log gaps as schema work (UC-09 AC-03).
 12. **Prompt injection through records, pages and counterparty messages.** Mitigation: policies `record-content-is-data` and `counterparty-content-is-data`, UC-06 EV-01, UC-34 EV-01, UC-35 EV-01.
 13. **Free tier changes or pauses; per-app origins add a small cost.** Mitigation: ports and standards; upgrade triggers; Q-X4.
-14. **The chore chart may not get used.** If the second household member does not want it, the first app is wrong, not the Factory. Mitigation: ask first; the plan switches to listkit's gift core (gate G1a).
+14. **The chore chart may not get used.** Then the first app is wrong, not the Factory. Mitigation: the plan switches to listkit's gift core (gate G1a).
 
 ## Open questions for Stephen
 
 1. **Q1 Name.** "App Factory" is a working name. Keep it, or pick a product name before M3?
-2. **Q2 First app.** Answered 2026-12-26: the chore chart first, listkit second (D26). Still open: does the second household member want to use a chore chart?
+2. **Q2 First app.** Answered 2026-12-26: the chore chart first, listkit second (D26).
 3. **Q3 Audience.** Households first and small businesses second, or the other way round? (The booking and quote template pulls toward small businesses.)
 4. **Q4 Charging.** Stay free until demand (D12), or set up H2 from M3?
 5. **Q5 Commerce revenue.** Are disclosed affiliate links acceptable at all (optional module only)?
@@ -116,7 +116,7 @@ A2A arrives in steps: a live endpoint with an agent card and a chore swap betwee
 16. **Q-N3 Standing authority.** Should "commit inside limits without asking" exist at all in v1 for responder apps (it is off by default), or wait until after M4?
 17. **Q-N4 Legal.** Who reviews disclosure, retention (default 2 years) and sign-off language before M4 touches real counterparties?
 
-## Resume and portfolio angle
+## Portfolio angle
 
 Even if nobody else uses it, the artifacts are real and specific:
 

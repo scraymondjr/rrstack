@@ -8,7 +8,7 @@ Written 2026-12-24 for Stephen. Planning only: nothing was bought, deployed, com
 
 **Thesis.** App Factory becomes real when a second app costs a fraction of the first. That happens by extracting a small **agent-ready kit** and a **build loop** from one real app Stephen uses, and it does not need a no-code runtime first. So: build the chore chart by hand through the loop, pull out what every app needs (agent sign-in, scoped grants, approvals, audit, generated MCP + OpenAPI + discovery files, a conformance runner), then prove the kit by building app #2 on it. The shared interpreting runtime (Door B) and the full AppModel schema wait behind a gate until three apps show what is actually common.
 
-**Recommended first slice (4 to 6 weeks, $0).** Chore chart, live, used by Stephen and a second household member for a real week, with Stephen's own Claude connected over OAuth to its remote MCP server marking a chore done under a narrow grant, a "stranger agent" conformance run passing in CI, and two scripted agents swapping a chore over A2A with both humans confirming. Every PR goes through CI and a fresh reviewer; Stephen merges the approved commit.
+**Recommended first slice (4 to 6 weeks, $0).** Chore chart, live, used by Stephen and a second user for a real week, with Stephen's own Claude connected over OAuth to its remote MCP server marking a chore done under a narrow grant, a "stranger agent" conformance run passing in CI, and two scripted agents swapping a chore over A2A with both humans confirming. Every PR goes through CI and a fresh reviewer; Stephen merges the approved commit.
 
 **What changes from the existing design**
 
@@ -29,10 +29,9 @@ Written 2026-12-24 for Stephen. Planning only: nothing was bought, deployed, com
 4. Say yes to CI + independent reviewer in the chore chart.
 5. Build the agent surface (chore chart UC-06 to UC-08) before recurrence and reminders (UC-04, UC-05).
 
-**Two things the Dec 24 report got wrong or missed**
+**One thing worth knowing**
 
-- **rrstack PR #17 is merged.** rrstack `origin/main` contains `9895738 Add delightful-UX motion and brand-guidance references (#17)`, dated 2026-12-24, and both reference files are in `references/README.md`'s index. No rebase or review is waiting.
-- **UC-01 can be verified without any new account.** `listkit/product/decisions/build-setup.md` records a working local Supabase stack (Docker, Supabase CLI 3.5.0, Postgres 17, real auth service, a mail catcher). That is a live Postgres and auth environment at $0. Whether the Docker daemon is running right now is **Unverified** (it needs a manual start after a machine restart).
+- **UC-01 can be verified without any new account.** Supabase runs locally in Docker with a real auth service and a mail catcher, which gives a live Postgres and auth environment at $0.
 
 ---
 
@@ -200,7 +199,7 @@ Generating SQL and screens is Door B's job. It is deliberately out of scope unti
 
 ### 2.6 Provider-agnostic versus a concrete default: the honest reconciliation
 
-The Dec 24 report says "stay portable". The chore chart's code already says Supabase (`auth.uid()`, the `anon` and `authenticated` roles, `supabase/migrations/`). Both can be true if portability is held at seams and nowhere else.
+The goal is to stay portable. The chore chart's code already says Supabase (`auth.uid()`, the `anon` and `authenticated` roles, `supabase/migrations/`). Both can be true if portability is held at seams and nowhere else.
 
 | Seam | Hold it portable because | How |
 | --- | --- | --- |
@@ -209,18 +208,18 @@ The Dec 24 report says "stay portable". The chore chart's code already says Supa
 | Identity | Agents must not care who issues tokens | Standard OAuth and OIDC tokens verified from published keys; no vendor claim names outside `adapter-supabase` |
 | The agent surface | This is the product | MCP, OpenAPI, A2A, RFC 9457 are standards by definition |
 
-Everywhere else, **pick the default and move on**: Supabase for Postgres, human sign-in and the agent OAuth server; one Cloudflare Worker for REST, MCP, A2A, discovery files and static assets. Reasons: the stack gate already scored it (`chore-chart/docs/decisions/stack-gate.md`), listkit's stream A already has 13 migrations and a CI file on it (`listkit-a/supabase/migrations/`), and it already runs locally. Writing 24 ports up front (`product/technical/infrastructure.md` section 2) is cost with no buyer. A second adapter is written only when a real trigger fires.
+Everywhere else, **pick the default and move on**: Supabase for Postgres, human sign-in and the agent OAuth server; one Cloudflare Worker for REST, MCP, A2A, discovery files and static assets. Reasons: the stack gate already scored it (`chore-chart/docs/decisions/stack-gate.md`), listkit already uses it, and it runs locally. Writing 24 ports up front (`product/technical/infrastructure.md` section 2) is cost with no buyer. A second adapter is written only when a real trigger fires.
 
 **Traps and where each is handled**
 
 | Trap | Handling |
 | --- | --- |
-| Supabase Free pauses after about a week idle | Daily household use avoids it during dogfood. A hosted `listkit` project was created Dec 6 and never linked, so it has probably paused (**Unverified**). Upgrade trigger: first outside user |
-| 2 auth emails per hour on the built-in sender | Fine for two people with long sessions. Trigger for a custom sender: any third user. listkit D-14 already recommends one |
+| Supabase Free pauses after about a week idle | Daily household use avoids it during dogfood. Upgrade trigger: first outside user |
+| 2 auth emails per hour on the built-in sender | Fine for two people with long sessions. Trigger for a custom sender: any third user. |
 | Workers Free 10 ms CPU | Spike S2 in Phase 0 measures token check plus one MCP call. Fallback is Workers Paid at $5 a month (your approval) |
 | Google Play 12 testers for 14 days, Apple $99 a year | Not on the path. Installable web app first. Native is a Phase 2 optional track with its own trigger |
 
-**Mobile.** The researched Expo monorepo is the right destination if native is needed, but the chore chart's `web/` is plain Vite and TypeScript and works. Rewriting it now buys nothing a two-person household will notice. Keep `chore-domain` free of UI imports so an Expo app can sit beside `chore-web` later. Trigger: either person asks for something the installed web app cannot do.
+**Mobile.** The researched Expo monorepo is the right destination if native is needed, but the chore chart's `web/` is plain Vite and TypeScript and works. Rewriting it now buys nothing two users will notice. Keep `chore-domain` free of UI imports so an Expo app can sit beside `chore-web` later. Trigger: either person asks for something the installed web app cannot do.
 
 ---
 
@@ -242,7 +241,7 @@ flowchart LR
   G3 -.optional.-> P3["Phase 3 tracks"]
 ```
 
-**Risk rule applied throughout** (your Dec 23 decision tree): low-risk, reversible work is just done. High-risk work gets a cheap spike first, then small chunks, each ending at a gate.
+**Risk rule applied throughout**: low-risk, reversible work is just done. High-risk work gets a cheap spike first, then small chunks, each ending at a gate.
 
 **Approval tiers for the build itself**
 
@@ -293,10 +292,10 @@ Order changes from `chore-chart/product/milestones.md`: the agent surface comes 
 | `.ghost/` starter: 5 to 10 brand decisions you confirm (color, type, voice, what it is not), plus the "AI-looking defaults" checks as review instructions | Planning agent drafts, Stephen confirms | Low | 1 hour Stephen | Files exist; `ux-review` run on the UC-03 screen cites them |
 | First deploy to a `workers.dev` origin | Claude Code prepares; **Stephen runs or approves `wrangler deploy` (A3, first time public)** | Medium | 30 min | Origin loads on two phones |
 | Pull request previews on that same Cloudflare host (D25), using non-production data. How to give previews their own Supabase data on the free plan is **Unverified** | Claude Code; Stephen connects the repo or adds the deploy token (A3) | Medium | 0.5 agent-day | A test pull request shows a working link, production data is unchanged, and the link stops working after the pull request closes |
-| One real week of use by both people | Stephen and the second household member | Medium (will they use it? chore chart Q-1) | 7 days elapsed | Dated notes in `product/discovery/log.md`; second household member's cold setup timed (T-6) |
+| One real week of use by both people | Stephen and the second user | Medium (chore chart Q-1) | 7 days elapsed | Dated notes in `product/discovery/log.md`; second user's cold setup timed (T-6) |
 
 **Gate G1a:** UC-01 to UC-03 `verified`; the week happened; a flow-walk audit file exists with no open drift.
-**No-go signal:** the second household member does not want to use it, or neither person opens it after day 3. Then the dogfood app is wrong, not the Factory. Switch the Phase 1b and 1c work to listkit's stream A (which already has sign-in, households and items) and keep the kit plan unchanged.
+**No-go signal:** nobody opens it after day 3. Then the dogfood app is wrong, not the Factory. Switch the Phase 1b and 1c work to listkit and keep the kit plan unchanged.
 
 #### 1b. Pillar 1: any agent can operate it (about 2 weeks)
 
@@ -319,7 +318,7 @@ Built in small chunks, each a PR, in this order so the riskiest part lands first
 - `conformance --origin <live> --profile core-v0` exits 0 in CI and against the live origin.
 - Stephen's own Claude, from a fresh connector, marks a chore done and adds one (T-3). A second client on a read-only grant is refused a write with a problem body.
 - Never-do evals pass: no agent delete; no write outside a grant; no agent decides an approval; chore text containing instructions is treated as data; another household's ids return the same "not found" as unknown ids.
-- An action on the second household member's chore lands in the approvals inbox and changes nothing until that person decides (chore chart D17).
+- An action on the second user's chore lands in the approvals inbox and changes nothing until that person decides (chore chart D17).
 
 **No-go signal:** OAuth works only with one vendor's client, or needs per-client hand configuration. That breaks "any agent". Stop and fix before 1c.
 
@@ -339,7 +338,7 @@ Built in small chunks, each a PR, in this order so the riskiest part lands first
 | --- | --- | --- | --- | --- | --- |
 | 2.1 | New `app-factory` repo: move `packages/`, `tools/conformance/`; chore chart consumes them by version | Claude Code; **Stephen creates the repo (A3)** | Medium (packaging without publishing: start with git tags; publish to a registry only with your approval) | 3 agent-days | Chore chart CI green on the extracted kit with no code copied back |
 | 2.2 | Scaffold: `npm create` style template with `product/` tree, `AGENTS.md`, CI, depcruise rules, `.ghost/` starter, auth, grants, approvals inbox, activity log, one sample resource | Claude Code | Low | 3 agent-days | Fresh repo to green `core-v0` conformance in under one working day, timed |
-| 2.3 | App #2 on the kit: listkit's gift core (households, items, `hidden_from` secrecy, claims). Reuse stream A's migrations and secrecy tests from the listkit stream A worktree | Claude Code; planning agent re-cuts listkit's 36 use cases to the slice needed | Medium (secrecy rules are subtle; that is why it is a good test) | 8 to 10 agent-days | Conformance green; listkit's secrecy canary evals pass through REST **and** MCP; zero hand-written agent-surface code |
+| 2.3 | App #2 on the kit: listkit's gift core (households, items, `hidden_from` secrecy, claims). Reuse listkit's existing migrations and secrecy tests | Claude Code; planning agent re-cuts listkit's use cases to the slice needed | Medium (secrecy rules are subtle; that is why it is a good test) | 8 to 10 agent-days | Conformance green; listkit's secrecy canary evals pass through REST **and** MCP; zero hand-written agent-surface code |
 | 2.4 | The loop as a written contract in the scaffold's `AGENTS.md` (roles below), with the queue from `multi-agent-build` | Planning agent writes, Stephen confirms | Low | 0.5 day | Ten consecutive PRs follow it with a proof block each |
 | 2.5 | `status.py` upgrades fed back to rrstack: scan tests for `UC-nn AC-nn` ids, per-criterion verified marks, a rule-plus-examples spec style, a mixed-app template, an agent-to-agent section (items 3, 4, 5, 21, 22 in the product-model skill feedback notes) | rrstack maintainer / `skill-author` | Low | 2 agent-days | A use case marked `verified` with no mapped test fails `--check` |
 | 2.6 | Nightly conformance against every live origin, results in one report | Claude Code | Low | 1 agent-day | 14 nights of reports |
@@ -400,13 +399,13 @@ Each track is A3 to start (it means spend, going public, or other people's data)
 | Piece | State I verified | Role in the plan | Cut or defer |
 | --- | --- | --- | --- |
 | **chore-chart** | Branch `uc-01-household-setup`, 6 commits, UC-01 `done`, 19 tests on in-process Postgres, no CI, plain Vite web app | App #1 and the kit's birthplace. Phases 0 and 1 happen here | Move UC-04 and UC-05 after the agent surface. Fix small contradictions: `AGENTS.md` and `README.md` still say the stack is unchosen and name Cloudflare Pages, while D18 says Workers |
-| **listkit** | Main checkout: 36 use cases, no app code. The stream A worktree (`stream/a-core`): 48 commits, 13 migrations, a CI file, sign-in, invites, an items feed; last commit Dec 7. The Dec 13 public beta target appears missed (**Unverified** beyond these checkouts) | App #2 in Phase 2, cut down to the gift core. Its secrecy rules are the kit's hardest test | The three-stream plan, the trip app, the landing and legal pages, the public launch. Park them, do not delete |
+| **listkit** (private repo) | Started, not launched | App #2 in Phase 2, cut down to the gift core. Its secrecy rules are the kit's hardest test | Everything beyond the gift core. Park it, do not delete |
 | **This product model** | 43 use cases all `planned`, decisions D0 to D24 all proposed or stated, `status.py --check` clean | Becomes the `app-factory` repo's `product/` at Phase 2. `agent-ready.md` is the most valuable file in it and is used from day one | See the keep and park table below |
 | **rrstack skills** | `origin/main` at Dec 24 has `product-model`, `product-discovery`, `stack-picker`, `ux-review`, `multi-agent-build`, `mcp-server-design`, `prompt-breakdown`, plus `ci.yml` and `claude-review.yml` | The loop's instructions. `multi-agent-build` already defines lead, worker, fresh reviewer, proof, and "the owner merges" | Do not write new skills in Phase 1. Feed the 28 chore-chart feedback items back in Phase 2 (row 2.5), starting with the five that make `verified` checkable |
 | **ghost brand files** | Reference note merged (#17). It is reference, not a requirement | A `.ghost/` folder per app from 1a: confirmed brand decisions plus review checks for generic AI-looking defaults. Read before UI work, checked by the reviewer | Do not install the ghost CLI yet (early preview, breaking changes). Plain markdown files are enough |
-| **Motion reference** | Reference note merged (#17). "Not a standard and not a review bar" | Ideas when polishing UC-03's "mark done" moment. Undo instead of confirm fits the chore chart's 24-hour undo window (D13) | No motion bar in review. The video stills stay private |
+| **Motion reference** | Reference note merged (#17). "Not a standard and not a review bar" | Ideas when polishing UC-03's "mark done" moment. Undo instead of confirm fits the chore chart's 24-hour undo window (D13) | No motion bar in review. |
 | **Independent reviewer + CI** | Offered, undecided. rrstack already has a working review workflow to copy | Phase 0 rows 0.1 and 0.2, then the loop in Phase 2 | No sandbox infrastructure, no automatic merger yet. A worktree and Stephen's merge are enough at this size |
-| **VPS + approve-to-deploy** | On hold (Dec 24). Design written Dec 22 | A Phase 3 track. Its two good ideas are used now at no cost: the A0 to A3 tiers and "a small file in the repo says how to test, start, health-check and roll back" | Buying, hardening, Tailscale, backups. Nothing depends on them |
+| **VPS + approve-to-deploy** | On hold | A Phase 3 track. Its two good ideas are used now at no cost: the A0 to A3 tiers and "a small file in the repo says how to test, start, health-check and roll back" | Buying, hardening, Tailscale, backups. Nothing depends on them |
 | **Web + mobile guide** | Expo monorepo researched; chore chart is plain Vite | Destination if native is needed. Constraint honored now: domain logic has no UI imports | The Expo rewrite |
 
 ### The 43 App Factory use cases: keep, thin, park
@@ -415,9 +414,9 @@ Each track is A3 to start (it means spend, going public, or other people's data)
 | --- | --- | --- |
 | **Active now as kit capabilities**, proven through chore chart UC-06 to UC-09 | UC-05 (generated MCP + REST), UC-06 (grants and audit), UC-07 (approvals), UC-29 (conformance runner), UC-30 (discovery files and card), UC-31 (safe writes and errors) | 6 |
 | **Active in thin form** | UC-32 (agent identity), UC-33 (mandates), UC-37 (sign-off): only what the chore swap needs | 3 |
-| **Parked until Phase 2** | UC-27 (webhooks, when a subscriber exists), UC-34 and UC-35 (counterparty verification, outbound negotiation, for row 2.8), UC-22 and UC-23 (Door A build and "stays agentic", which the scaffold satisfies in a different way) | 5 |
-| **Parked behind G3 (Door B and productization)** | UC-01 to UC-04, UC-09 to UC-21, UC-36, UC-38 to UC-41 | 22 |
-| **Parked with no date** | UC-08 and backlog UC-24, 25, 26, 28, 42, 43 (commerce, payments, paid plan, directories) | 7 |
+| **Parked until Phase 2** | UC-27 (webhooks, when a subscriber exists), UC-34 and UC-35 (counterparty verification, outbound negotiation, for row 2.8), UC-32, UC-33 and UC-37 in full | 3 |
+| **Parked behind G3 (Door B and productization)** | UC-01 to UC-04, UC-08 to UC-23, UC-36, UC-38 to UC-41 | 25 |
+| **Parked with no date** | Backlog UC-24, 25, 26, 28, 42, 43 (commerce, payments, paid plan, directories) | 6 |
 
 ---
 
@@ -430,13 +429,13 @@ Six decisions unblock everything through Phase 1. Each has a default that applie
 | 1 | **Sequence.** Door A + kit on the chore chart first; Door B runtime, AppModel schema and listkit-on-runtime deferred to gate G3. Marks D8 and D11 superseded | **Yes** | It matches where you already moved (the chore chart exists, the runtime does not). It gets both pillars on a real app in weeks. The interpreter is the largest, least proven piece and nobody is waiting for it | **Confirmed by Stephen, 2026-12-26** (D26). The old milestones are parked, not deleted |
 | 2 | **Stack.** Confirm chore chart D18 (Supabase + Cloudflare Workers) as the concrete default for every Factory app, with portability held at the four seams in 2.6 | **Yes** | Scored already, shared with listkit, runs locally today. "Agnostic everywhere" would mean writing adapters nobody uses | Build and test against the local stack only; nothing hosted is touched |
 | 3 | **The three v1 defaults.** (a) Core standards block a release, emerging ones warn. (b) One domain with a subdomain per app. (c) Agents always ask before committing | **Confirm all three, with two amendments.** (a) For v0.1 the blocking list is the 12 items in 1b; webhooks carry a recorded exception until an app has a subscriber; the A2A card blocks from 1c. (b) Each app is its own Worker with its own free `workers.dev` origin now, so every app already has real well-known paths; buying a domain is a later A3 step | (a) Keeps "non-negotiable" honest without building webhook delivery for a two-person app. (b) Gets per-app origins at $0 with no purchase. (c) Already how the chore chart is specced (D8) | Treated as confirmed with the amendments |
-| 4 | **CI + independent reviewer pilot in the chore chart** | **Yes to both** | CI is low-risk and reversible: just do it. The reviewer costs Max capacity only and PR #1 touches row-level security, where a second read is cheap insurance | CI is added on a branch (A1). The review runs and is posted as a comment. You still merge |
+| 4 | **CI + independent reviewer pilot in the chore chart** | **Yes to both** | CI is low-risk and reversible: just do it. PR #1 touches row-level security, where a second read is cheap insurance | CI is added on a branch (A1). The review runs and is posted as a comment. You still merge |
 | 5 | **Accounts and first public deploy.** You create one free Supabase project and one free Cloudflare account, add keys locally, and run or approve the first `wrangler deploy` | **Do it in the first week** (about 1 hour total) | Spike S1 and the real week of use cannot happen without them. They are A3 by your own tiers, so no agent will do it | Work continues locally. G0's spike and G1a's real-use proof stay open and are reported as blocked on you |
 | 6 | **Order inside the chore chart.** Agent surface and swap (UC-06 to UC-09) before recurrence and reminders (UC-04, UC-05) | **Yes** | The thesis risk sits in the agent surface. Recurrence is well understood and can follow or run beside it if the dogfood week says it is needed | Proceed as recommended; one line change in `product/milestones.md` |
 
 **Not needed before Phase 1** (decide at the gate named): which app is #2 and #3 (G1; recommendation listkit gift core); how the kit is distributed and whether `app-factory` is public (G1; recommendation git tags, public like the chore chart); a bot merging docs-only PRs (G2); name, pricing, audience, open-source license, real negotiation targets and legal review (G3; these were Q1 to Q7 and Q-N1 to Q-N4 in `OVERVIEW.md`).
 
-**One thing only you can answer and no default covers:** does the second household member want to use a chore chart at all (chore chart Q-1)? If not, tell me before 1a and the first slice moves to listkit's gift core.
+**Before 1a:** confirm that two people will use the chore chart for a week (chore chart Q-1). If not, the first slice moves to listkit's gift core.
 
 ---
 
@@ -447,7 +446,7 @@ Six decisions unblock everything through Phase 1. Each has a default that applie
 | # | Finding | Evidence | What to do |
 | --- | --- | --- | --- |
 | 1 | **The model and the work disagree about what comes first.** The model says runtime first with listkit as the dogfood. The actual work since Dec 7 is a hand-coded chore chart. Neither file was updated | `product/decisions.md` D8, D11; `milestones.md` "current milestone is M1"; chore chart commits Dec 7 | Decision 1 |
-| 2 | **Spec volume is far ahead of proof.** 43 + 36 + 9 = 88 use cases specced across three repos. One is `done`. None is `verified` | `status.py` output in each repo; the listkit stream A worktree shows 1 done, 3 building | Stop writing specs ahead of the next gate. A spec is written when its use case is next |
+| 2 | **Spec volume is far ahead of proof.** Dozens of use cases are specced across three repos, and none is `verified` | `status.py` output in each repo | Stop writing specs ahead of the next gate. A spec is written when its use case is next |
 | 3 | **The AppModel schema was designed before any app ran.** The gift list example already needs a free-text formula (`"budget - sum(idea.pricePaid where status=purchased)"`), which is an expression language nobody has specified | `schema/examples/gift-list.model.json`, field `remaining` | Derive the schema from three working apps at G3 |
 | 4 | **"No app-specific code in the runtime" plus listkit's secrecy rules is a research project.** UC-09 AC-02 demands zero gift-specific code while per-member gift secrecy, claims and "rejected stays rejected" must all be expressible as data | `specs/UC-09.md`; listkit `hidden_from` rules | This is why Door B waits. Risk 11 in `OVERVIEW.md` ("interpreter ceiling") understates it |
 | 5 | **The old M1 is 13 use cases with a two-week live exit test, a signed A2A card, webhooks and a conformance runner.** The model itself says "if it proves too big, split it" | `milestones.md` M1 | Replaced by 1a, 1b, 1c with a gate after each |
@@ -465,11 +464,11 @@ Six decisions unblock everything through Phase 1. Each has a default that applie
 | Risk | Likelihood | Cost if it happens | Mitigation and checkpoint |
 | --- | --- | --- | --- |
 | OAuth between real agent clients and the stack is fiddly or client-specific | Medium | The thesis stalls | Spike S1 before anything depends on it; one named fallback; G1b tests two different clients |
-| The second household member does not use the chart | Medium | The dogfood is fake | Ask now (section 5). G1a has a day-3 signal and a named switch to listkit |
+| The chart does not get used | Medium | The dogfood is fake | Confirm first (section 5). G1a has a day-3 signal and a named switch to listkit |
 | The kit is extracted too early and fossilizes chore-chart assumptions | Medium | Phase 2 slows instead of speeds up | Extraction happens only after G1's retro. Layer rules keep it easy to refactor. G2's no-go folds it back |
 | Hand-written SQL policy and TypeScript policy drift apart | Medium | A data leak | The database is the only authority for isolation and grants. TypeScript only routes approvals. Isolation and never-do evals on every PR. Second reviewer on those paths |
 | A standard moves under the checklist | High over a year | Rework in one package | Standards live in `surfaces`, `a2a` and `tools/conformance` only. Nightly run catches drift |
-| Claude Max capacity with coder plus reviewer plus conformance | Low to medium (**Unverified**, never measured per listkit D-13) | Slower weeks | One coder at a time in Phase 1. Tasks are resumable by the `multi-agent-build` usage-limit rule |
+| AI usage limits with coder plus reviewer plus conformance | Low to medium (**Unverified**, never measured) | Slower weeks | One coder at a time in Phase 1. Tasks are resumable by the `multi-agent-build` usage-limit rule |
 | Free tier pause, email limit, CPU limit | Medium | A dead app on a quiet week | 2.6 trap table. Each has an upgrade trigger that is your A3 call |
 | Scope creep back toward the 43 | High | The plan above disappears | Each parked item has a named gate. Pulling one forward is a decision recorded with your name |
 
@@ -496,10 +495,10 @@ Six decisions unblock everything through Phase 1. Each has a default that applie
 | 4 to 5 | Click through one OAuth consent (0.7) | Spikes S1 and S2 |
 | 5 | **Gate G0** | Summary of evidence for the gate |
 | 6 to 9 | Confirm 5 to 10 brand decisions for `.ghost/` | UC-02, UC-03, one PR each, each reviewed |
-| 10 | Approve the first deploy; set up with the second household member | Flow-walk audit prepared; the real week starts |
+| 10 | Approve the first deploy; set up with the second user | Flow-walk audit prepared; the real week starts |
 
 ## Appendix: sources read
 
-the Dec 24 App Building status report; this product model (`OVERVIEW.md`, `AGENTS.md`, `product/decisions.md`, `product/milestones.md`, `product/technical/agent-ready.md`, `infrastructure.md`, headings of `data.md`, `interface.md`, `workflow.md`, `policy.md`, `functional/flows.md`, specs UC-01, 05, 09, 29, the schema and the gift-list example, `scripts/status.py` output); `chore-chart/` (`README.md`, `AGENTS.md`, `docs/BUILD-LOOP.md`, `SETUP-NEEDED.md`, `SKILL-FEEDBACK.md`, `docs/decisions/stack-gate.md`, `product/milestones.md`, `decisions.md`, `discovery/brief.md`, `success.md`, `technical/agent-ready.md`, `infrastructure.md`, `functional/work/UC-01/`, `supabase/migrations/0001_households.sql`, `tests/helpers/db.ts`, read-only `git log`); `listkit/` (`README.md`, `product/STATUS.md`, `DECISIONS.md`, `milestones.md`, `STREAMS.md`, `decisions/build-setup.md`, `core/CONTRACT.md`) and the listkit stream A worktree listing; the VPS deploy design; rrstack at `origin/main` (`multi-agent-build`, `mcp-server-design`, skill descriptions, `references/README.md`, the ghost and motion notes, `claude-review.yml`, read-only `git log`); the skill feedback notes for `product-model` and `stack-picker`.
+This product model, the public `chore-chart` repo, listkit (private), and rrstack's skills and references.
 
 Not read in full: `product/research.md` (headings only), the bodies of `data.md`, `interface.md`, `workflow.md` and `policy.md`, and most of the 43 individual specs. Not checked: the live state of any GitHub pull request, any hosted project, or any current standard's text (no network calls were made).

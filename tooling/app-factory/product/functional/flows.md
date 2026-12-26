@@ -5,7 +5,7 @@ End-to-end journeys (2026-12-06, revised v2, all **proposed**). Each cites use c
 ## F-01: Stephen dogfoods the gift helper on the runtime (M1)
 
 1. Stephen imports the listkit gift helper model; the validator accepts it (UC-01, UC-09).
-2. He signs in, his workspace is created, he invites the other household member from `share-settings` (UC-02, UC-04).
+2. He signs in, his workspace is created, he invites a second user from `share-settings` (UC-02, UC-04).
 3. Both use `app-view` on their phones; changes show within seconds (UC-03, UC-04).
 4. Stephen connects his Claude to the App MCP with a narrow grant on `agent-access` (UC-05, UC-06).
 5. **Agent alone:** Claude reads Grandma's notes and adds three ideas under $50 (`app_create_record`).
@@ -69,12 +69,12 @@ End-to-end journeys (2026-12-06, revised v2, all **proposed**). Each cites use c
 4. A public link is probed for hidden fields; nothing leaks (UC-16 EV-01).
 5. Another workspace probes ids on every path; nothing leaks (UC-02 EV-01).
 
-## F-08: Revoke and pause (M1, M4)
+## F-08: Revoke and pause (P1, P2)
 
 1. On `agent-access` Stephen pauses Claude's grant; its next call is refused with the reason (UC-06).
-2. In M4 he pauses the app's own agent on `agent-identity`; inbound agents see a paused state and nothing goes out (UC-32).
+2. In P2 he pauses the app's own agent on `agent-identity`; inbound agents see a paused state and nothing goes out (UC-32).
 
-## F-09: My agent renegotiates my insurance premium (M4, the worked flow)
+## F-09: My agent renegotiates my insurance premium (M4, the worked flow; its mandate, verification and sign-off parts are built in P2)
 
 Modeled on Stephen's example. Template: my accounts (UC-41). Customer side: the person's app and its agent. Business side: the insurer, in three possible conditions.
 
