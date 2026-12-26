@@ -1,0 +1,28 @@
+{
+  "description": "Puts the session focus set with the keep-focus skill back in front of the agent. Prints nothing when no focus is set.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/keep-focus/scripts/focus.py\" hook || true",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/keep-focus/scripts/focus.py\" hook || true",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -20,6 +20,7 @@ python bin/validate
 python bin/validate --self-test
 python -m unittest discover -s core/skills/agent-history/tests
 python -m unittest discover -s core/skills/artifact-source-map/tests
+python -m unittest discover -s core/skills/keep-focus/tests
 python bin/check-privacy
 python bin/check-privacy --staged
 python bin/check-privacy --diff origin/main

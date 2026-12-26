@@ -58,6 +58,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 | [eval-skill](core/skills/eval-skill/SKILL.md) | Evaluates a skill or a change to one with blind runs, an A/A noise floor, swapped-order A/B, and a held-out set. |
 | [agent-history](core/skills/agent-history/SKILL.md) | Ingests Claude Code and Codex session logs into SQLite, redacts secrets, and reports repeated commands, token cost, and runaway sessions. [Details](#agent-session-history). |
 | [artifact-source-map](core/skills/artifact-source-map/SKILL.md) | Records where each extracted field in an artifact came from. |
+| [keep-focus](core/skills/keep-focus/SKILL.md) | Holds a session to one main goal you set, parks side ideas, and names drift. In Claude Code a hook repeats the goal on every prompt. [Turn on the hook](#keep-focus). |
 | [layered-architecture](core/skills/layered-architecture/SKILL.md) | Puts every package in a numbered layer and fails on upward dependencies, package cycles, and unassigned packages, checked against the real import graph. |
 
 ### Review and verify
@@ -100,6 +101,12 @@ Agents rarely load this skill from its description alone. Add this line to your 
 Before coding a prompt that adds a feature or has several requirements, load the prompt-breakdown skill. Skip it for questions, small fixes, and follow-ups.
 ```
 
+### keep-focus
+
+`/keep-focus design the general framework` sets the goal for this session (`/rrstack:keep-focus` if another command has the short name). With no text, the agent proposes a goal and you confirm it.
+
+The plugin installs the hook that repeats the goal. `bin/sync` links files and does not edit your settings, so add the hook once from [What enforces it](core/skills/keep-focus/SKILL.md#what-enforces-it). Without the hook, including in Codex, Cursor, and Gemini CLI, the skill works by instruction only and is not enforced.
+
 ## How I think
 
 [`brain/`](brain/README.md) is where the reasoning lives. Each page is current best thinking above a line and a dated timeline below it. Start at [`brain/index.md`](brain/index.md).
@@ -135,7 +142,7 @@ This repo also runs on its own advice. [REVIEW.md](REVIEW.md) is the determinist
 
 | Client | How | What you get |
 | --- | --- | --- |
-| Claude Code | Plugin, or `bin/sync` | Skills, commands, subagents |
+| Claude Code | Plugin, or `bin/sync` | Skills, commands, subagents. The plugin also installs the `keep-focus` hook |
 | Codex | `bin/sync` to `~/.agents/skills` | Skills |
 | Cursor | `bin/sync` to `~/.cursor/skills` | Skills |
 | Gemini CLI | `bin/sync` to `~/.agents/skills`, which Gemini CLI already reads. `--gemini` is only for setups that do not. | Skills |
@@ -158,7 +165,7 @@ Material is split so the same sync tool can install a different mix on each mach
 `bin/sync` walks the selected layers from left to right. Later layers win when two skills, commands, or agents share a destination name. An extra checkout passed with `--from` (or `RRSTACK_FROM`) is applied after this repo and wins the same way.
 
 ```text
-core/         generic skills, commands, agents, MCP examples; the plugin root
+core/         generic skills, commands, agents, hooks, MCP examples; the plugin root
 personal/     same shape, publishable personal material
 work/         README only, on purpose
 brain/        principles, patterns, ideas, and source notes
@@ -216,7 +223,7 @@ Pass `--home` to target a directory other than `$HOME`. That is how the smoke te
 
 ### Claude Code plugin
 
-You can install the core layer as a plugin instead of, or in addition to, `bin/sync`. The marketplace file is `.claude-plugin/marketplace.json`. The plugin manifest is `core/.claude-plugin/plugin.json`, and the plugin source is `./core`, which is the standard skills / commands / agents layout.
+You can install the core layer as a plugin instead of, or in addition to, `bin/sync`. The marketplace file is `.claude-plugin/marketplace.json`. The plugin manifest is `core/.claude-plugin/plugin.json`, and the plugin source is `./core`, which is the standard skills / commands / agents / hooks layout.
 
 In a Claude Code session:
 
