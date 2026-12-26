@@ -46,12 +46,16 @@ function translate(r, project) {
   };
 }
 
-/** Every record in the log as an entry, oldest first. */
+const readable = r => [r?.at, r?.atLocal, r?.what, r?.why, r?.project, r?.actor?.type].every(x => typeof x === 'string') && r.links && typeof r.links === 'object';
+
+/** Every record in the log as an entry, oldest first. A hand-written entry with missing parts is skipped, like a torn line. */
 function entries(cfg) {
-  const { project } = loadChecklist(cfg);
-  const list = readLines(logFile(cfg)).map(r => (r.kind === 'entry' ? r : translate(r, project)));
+  let project = ''; // the log stays readable while the checklist needs a fix
+  try { ({ project } = loadChecklist(cfg)); } catch (e) { if (!(e instanceof Refused)) throw e; }
+  const list = readLines(logFile(cfg)).filter(r => r && (r.kind !== 'entry' || readable(r))).map(r => (r.kind === 'entry' ? r : translate(r, project)));
   const fixes = Map.groupBy(list.filter(e => e.corrects), e => e.corrects);
-  return list.map(e => (fixes.has(e.id) ? { ...e, correctedBy: fixes.get(e.id).map(x => x.id) } : e));
+  const undone = new Map(list.filter(e => e.kind === 'undone').map(e => [e.undoes, e.id]));
+  return list.map(e => ({ ...e, ...(fixes.has(e.id) && { correctedBy: fixes.get(e.id).map(x => x.id) }), ...(undone.has(e.id) && { undoneBy: undone.get(e.id) }) }));
 }
 
 function day(value, label) {

@@ -79,6 +79,24 @@ test('an entry dressed as an approval passes nothing, and Undo still reaches the
   const r = await a.post('/api/undo', { id }); assert.equal(r.status, 200); assert.equal(r.json.boxes[0].state, 'waiting on you');
 });
 
+test('search tells a typed "Approved" from a real one, and marks an undone decision', async t => {
+  const a = await app(); t.after(a.stop);
+  const { id } = (await decide(a, 'approve')).recent[0], real = ok(a, 'search').find(e => e.id === id);
+  ok(a, 'add', '--actor', 'person', '--what', real.what);
+  const heads = () => log(a, 'search', 'approved').stdout.split('\n').filter(l => /\[.+\]/.test(l));
+  assert.match(heads()[0], /via command line/); assert.match(heads()[1], /via click in the workbench/); assert.doesNotMatch(heads()[1], /UNDONE/);
+  await a.post('/api/undo', { id });
+  assert.match(heads()[1], /UNDONE by/); assert.doesNotMatch(heads()[0], /UNDONE/);
+});
+
+test('search still works with a broken checklist or a hand-written entry that is missing parts', async t => {
+  const a = await app(); t.after(a.stop);
+  const { id } = ok(a, 'add', '--actor', 'person', '--what', 'Kept');
+  fs.appendFileSync(logOf(a), '{"kind":"entry","what":"no actor or links"}\nnull\n');
+  fs.writeFileSync(a.cfg.stateFile, '{}');
+  assert.deepEqual(ok(a, 'search').map(e => e.id), [id]);
+});
+
 test('an entry can\'t drive the terminal or fake another line', async t => {
   const a = await app(); t.after(a.stop);
   ok(a, 'add', '--actor', 'agent', '--what', 'one\nJan 1, 2026  person  fake\u001b[2J\u202e');

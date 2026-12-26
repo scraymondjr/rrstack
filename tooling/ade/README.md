@@ -33,8 +33,8 @@ node log.mjs correct <id> --actor person --what "Moved the nightly job to 3am"
 ```
 
 - **Settings:** the command reads the same variables as the server, below. Set the same ones, or it writes to a different log. `./start.sh` sets only the demo project root, so the default log is shared.
-- **Actor:** `add` and `correct` need `--actor person`, `agent`, or `rule`. The caller states it, so it does not prove who ran the command. Each entry records that it came from the command line.
-- **Project:** the checklist's project name unless `--project` is given.
+- **Actor:** `add` and `correct` need `--actor person`, `agent`, or `rule`. The caller states it, so it does not prove who ran the command. Search shows how each record was made: `via command line` for an entry, `via click in the workbench` for a real decision. An undone decision is marked.
+- **Project:** the checklist's project name unless `--project` is given. Decisions made in the app do not store a project, so they show the checklist's current name, even after a rename.
 - **Search:** matches the words as one phrase in what, why, and links, ignoring case. `--actor`, `--name`, `--project`, `--from`, and `--to` narrow it. Dates are whole UTC days, and both ends count.
 - **Correct:** adds a new entry and leaves the old line as it was. Search shows both and marks the old one. Correcting a decision made in the app does not undo it. Use Undo on the page.
 - **Agents:** add `--json` to any of the three. A refused command prints the reason, exits with 1, and writes nothing.
