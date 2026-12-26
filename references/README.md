@@ -58,8 +58,8 @@ One line on what we do with this in rrstack.
 | [icm-architect.md](icm-architect.md) | ICM Architect (Interpretable Context Methodology) | context-engineering, folder-architecture, agent-workflows |
 | [mcp-server-cleanup-prompt.md](mcp-server-cleanup-prompt.md) | MCP Server Cleanup Prompt | mcp, tool-design, context-engineering |
 | [motion-ui-november-recap-delightful-ux.md](motion-ui-november-recap-delightful-ux.md) | November recap 🍂 Used @motiondotdev | delightful-ux, motion, interaction-design, ui-reference |
-| [visual-explainer.md](visual-explainer.md) | visual-explainer | diagrams, html, agent-skill |
 | [nurijanian-prompt-stack.md](nurijanian-prompt-stack.md) | A three-prompt stack for deeper work | prompting, prompt-engineering, reasoning, critique |
+| [visual-explainer.md](visual-explainer.md) | visual-explainer | diagrams, html, agent-skill |
 
 ## Skill-local copies
 
