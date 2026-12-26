@@ -69,7 +69,7 @@ End-to-end journeys (2026-12-06, revised v2, all **proposed**). Each cites use c
 4. A public link is probed for hidden fields; nothing leaks (UC-16 EV-01).
 5. Another workspace probes ids on every path; nothing leaks (UC-02 EV-01).
 
-## F-08: Revoke and pause (P1, P2)
+## F-13: Revoke and pause (P1, P2)
 
 1. On `agent-access` Stephen pauses Claude's grant; its next call is refused with the reason (UC-06).
 2. In P2 he pauses the app's own agent on `agent-identity`; inbound agents see a paused state and nothing goes out (UC-32).

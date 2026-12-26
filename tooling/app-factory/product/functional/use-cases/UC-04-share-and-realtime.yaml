@@ -20,5 +20,4 @@ traceability:
   policies:
     - read-time-visibility
 notes: >
-  listkit spec 'No double-buying' (Purchased by Stephen within seconds) is
-  the reference case. Proposed 2026-12-06; not confirmed by Stephen.
+  Reference case: two people never buy the same gift. Proposed 2026-12-06; not confirmed by Stephen.

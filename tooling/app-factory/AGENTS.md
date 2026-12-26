@@ -18,7 +18,7 @@ Rules for Claude Code, Codex and any coding agent working on App Factory. `CLAUD
 ## Before you write code
 
 1. Read `product/`: `milestones.md`, the current milestone's use cases, their specs, and the technical files they point at (`data.md`, `interface.md`, `workflow.md`, `policy.md`, `infrastructure.md`).
-2. Run `python scripts/status.py --next` and start from the next unverified use case in the current milestone. Do not start a later-milestone use case unless Stephen redirects you. For P1, follow the phase order in `docs/EXECUTION-PLAN.md` in the chore chart's repo: Phase 0 and 1a come before the use cases listed here, which are marked from the 1b evidence.
+2. Run `python scripts/status.py --next` and start from the next unverified use case in the current milestone. Do not start a later-milestone use case unless Stephen redirects you. For P1, follow the phase order in this folder's `docs/EXECUTION-PLAN.md`; the work itself happens in the chore chart's repo. Phase 0 and 1a come before the use cases listed here, which are marked from the 1b evidence.
 3. Stay at the "what exists" level in every `product/` file.
 
 ## While you work

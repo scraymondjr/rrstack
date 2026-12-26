@@ -30,7 +30,7 @@ Triggers, steps and side effects for App Factory (2026-12-06, v2). All **propose
 ## Live sync
 
 - **Id:** realtime-sync
-- **Trigger:** a RecordEvent is written. **Steps:** fan out to subscribed members' open devices after filtering by visibility for each viewer (deletes and visibility changes included; see the listkit finding that one realtime product did not emit DELETE events under row security, private notes). **Side effects:** none stored. Target: other devices update within 3 seconds.
+- **Trigger:** a RecordEvent is written. **Steps:** fan out to subscribed members' open devices after filtering by visibility for each viewer (deletes and visibility changes included; one realtime product was found not to send delete events under row security). **Side effects:** none stored. Target: other devices update within 3 seconds.
 
 ## Agent action
 

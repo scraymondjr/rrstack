@@ -19,6 +19,5 @@ traceability:
   policies:
     - tenant-isolation
 notes: >
-  Starts after the stack gate (infrastructure.md section 5). Reuse listkit
-  UC-27 and UC-29 specs where they fit. Proposed 2026-12-06; not confirmed
+  Starts after the stack gate (infrastructure.md section 5). Proposed 2026-12-06; not confirmed
   by Stephen.

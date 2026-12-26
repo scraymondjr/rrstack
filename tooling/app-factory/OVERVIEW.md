@@ -1,6 +1,6 @@
 # App Factory: overview (proposed, revised v2, 2026-12-06)
 
-*Written with the `product-model` skill. Every design decision is proposed; Stephen stated the goals and two requirements (D0, D4, D16). Evidence is in `product/research.md`, reasons in `product/decisions.md`.*
+*Written with the `product-model` skill. Design decisions are proposed, except what Stephen stated (D0, D4, D16, D25) or confirmed (D26). Evidence is in `product/research.md`, reasons in `product/decisions.md`.*
 
 **What it is.** One engine, two doors. The engine is the product model of an app (entities, fields, views, statuses, workflows, policies, use cases and specs) stored as one structured **AppModel** document validated by an open schema (`schema/app-model.v0.schema.json`). **Door A** is Stephen's: the model is turned into real code with Claude Code and rrstack skills. **Door B** is no-code: one shared multi-tenant runtime reads the model and runs the app directly, with no per-app build, deploy or database.
 
@@ -48,12 +48,6 @@ Differentiation, in order of how defensible it is:
 | H4 | Paid templates or a Door A "export and setup" service | revenue without running cost |
 
 Competitor price points for context: Lovable Pro $25 a month, Bolt Pro $25, Replit Core $20, GlideOS from $25 (research section 2, secondary sources).
-
-## Cost model (proposed)
-
-- Door B: one shared deployment; apps are rows. Expected $0 through M3; about $30 a month once the backend must stay on a paid tier (estimate). Upgrade triggers in `product/technical/infrastructure.md` section 4.
-- AI: people's own subscriptions or keys; built-in assistant capped at 20 turns a day per workspace and $5 a month total (proposed).
-- Known free-tier traps: Supabase Free pauses after a week idle; Vercel Hobby is non-commercial only; Netlify Free pauses all sites at its cap; GitHub Pages is not for commercial use (stack research notes).
 
 ## Milestones (order confirmed, D26; contents proposed)
 
@@ -126,7 +120,7 @@ Even if nobody else uses it, the artifacts are real and specific:
 - An **agent-to-agent layer**: identity and cards, mandates, counterparty verification, negotiation with escalation and human sign-off, hash-chained dispute logs, and a bridge to email and forms, demonstrated by an insurance renegotiation against test counterparties.
 - An **agent permission system**: principals, scoped grants, approvals, audit, and prompt-injection evals, including hostile counterparties.
 - **Model-to-code export** with product-model files, contract tests and the conformance runner, built with Stephen's own rrstack skills and multi-agent workflow.
-- A real app in daily use (the gift helper), a real bill renegotiated, and a near-$0 cost story with documented upgrade triggers.
+- A real app in daily use (the chore chart), a real bill renegotiated, and a near-$0 cost story with documented upgrade triggers.
 
 ## Files
 

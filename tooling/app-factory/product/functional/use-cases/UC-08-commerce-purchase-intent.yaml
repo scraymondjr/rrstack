@@ -34,6 +34,6 @@ traceability:
     - honest-commerce-disclosure
 notes: >
   Optional commerce module, demoted from core (D6): only apps that list it
-  get these tools. Buyer side only. Matches listkit's purchase ladder
-  (handoff, one-tap bought, pending AI-recorded purchases). Proposed
+  get these tools. Buyer side only. Checkout stays
+  with a person. Proposed
   2026-12-06; not confirmed by Stephen.
