@@ -1,7 +1,7 @@
 {
   "name": "rrstack",
   "displayName": "rrstack",
-  "description": "Generic skills, commands, and agents from the rrstack core layer.",
+  "description": "Generic skills, commands, agents, and one hook from the rrstack core layer.",
   "author": {
     "name": "Stephen Raymond Jr",
     "url": "https://github.com/scraymondjr"
