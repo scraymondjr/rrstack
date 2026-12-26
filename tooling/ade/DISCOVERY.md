@@ -33,7 +33,9 @@ A-1 matters most, because it could mean most of this does not need building. The
 
 ## Pi Roam trial
 
-[Pi Roam](https://github.com/earendil-works/pi/tree/f4d54657ec30cf62eb06c276c3fe34b0fc44802a/apps/roam) ([MIT](https://github.com/earendil-works/pi/blob/f4d54657ec30cf62eb06c276c3fe34b0fc44802a/LICENSE)) is a candidate for sessions, asks, and screens. The owner chose on 2026-12-26 to try it after milestone 1. Nothing has been installed yet.
+[Pi Roam](https://github.com/earendil-works/pi/tree/f4d54657ec30cf62eb06c276c3fe34b0fc44802a/apps/roam) ([MIT](https://github.com/earendil-works/pi/blob/f4d54657ec30cf62eb06c276c3fe34b0fc44802a/LICENSE)) is a candidate for sessions, asks, and screens. The owner chose on 2026-12-26 to try it after milestone 1.
+
+**Result on 2026-12-26: build the ADE on Pi Roam.** Threads, records and pictures worked in a sandbox with a made-up project and scripted answers. Asks on a phone and real costs were not tried. See [the results and screenshots](roam-trial/README.md).
 
 **Setup:** one low-risk project, in a sandbox, with no live credentials. ADE files stay the source of truth. Pi Roam is a public alpha, gives agents full access to the machine by default, and says backups are "coming soon".
 
@@ -55,7 +57,7 @@ What each candidate appears to cover, from its documentation only:
 | Thread stays out of the main chat (R-1.7) | No, its answer always goes back, though it need not wake the main chat | Yes, by default |
 | Connect on request (R-1.8) | Messages and search between chats | Lookups that name their source |
 
-If Pi Roam or continuo fails the trial, R-1 still stands and needs another way to be built.
+continuo did not isolate threads in the trial. A small plugin that opens a plain, separate session did.
 
 **Evidence on A-6:** in model-mixer's three live runs of one scenario, a rolling summary changed cost by -5.5%, -22.7%, and +24.6% against the full chat. Always briefing a second model changed it by +102.5%, +126.9%, and -9.7%. None of these runs used topic threads, and all of them carried context between models, which isolated threads do not.
 
