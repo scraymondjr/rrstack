@@ -63,7 +63,7 @@ flowchart LR
 | R-2.4 | Keep every version | Given a picture that was replaced, the older version still opens and shows its date |
 | R-2.5 | Tie each picture to its reason | Given a picture, its activity log entry is one step away, and the entry shows the picture |
 | R-2.6 | Find pictures | Given a project, date, or word in its title or description, search returns the picture as a thumbnail |
-| R-2.7 | Take pictures from any agent | Given an agent outside the ADE, one command adds a picture with its title, description, project, source files if any, and the reason, which becomes its activity log entry |
+| R-2.7 | Take pictures from any agent | Given an agent outside the ADE, one command adds a picture with its title, description, project and source files if any, and the reason, which becomes its activity log entry |
 | R-2.8 | Say when a picture is out of date | Given a picture that lists source files, when one of them changes after the picture was made, it is marked as possibly out of date |
 | R-2.9 | Make pictures readable anywhere | Given a phone-width screen, a picture can be opened full screen and zoomed, and it has a text description |
 
@@ -73,7 +73,8 @@ The [project-diagrams](../../core/skills/project-diagrams/SKILL.md) skill decide
 
 - Whether the person can flip through recent pictures as a short replay and send a step back from there. Proposed, not tried.
 - What "everything" covers beyond project diagrams and screen changes, such as asks, activity, and threads, and who makes those pictures.
-- Where pictures sit in the Direction B layout. [`DESIGN.md`](DESIGN.md) rules out a Map tab.
+- Where pictures sit in the Direction B layout. [`DESIGN.md`](DESIGN.md) rules out a Map tab. If the owner confirms R-2.2, it overrides the Overview tab described there, which has not been updated.
+- What makes an added picture a new version of an existing one.
 - How to tell that a screenshot is out of date, since it has no source file.
 - Where a picture goes when its thread has no project.
 - Where picture files live, so that versions are kept without filling a project's git history.
