@@ -1,10 +1,12 @@
 # Pull request review
 
-This is the rubric for pull request review on this repository. Claude Code follows it when it reviews. The Grok coordinator follows the same rules when it writes the `@claude` brief and when it decides whether to merge.
+This is the rubric for pull request review on this repository. Claude Code follows it when it reviews. `bin/merge-gate` applies the merge policy at the end.
 
-The coordinator posts one comment that mentions `@claude` and states the intent, what is out of scope, and a risk floor from the paths touched. `.github/workflows/claude-review.yml` runs Claude only for that comment when the comment author is trusted. Claude reads this file and the diff, then posts one comment that ends with the verdict block below. Claude does not push, and it does not merge. The coordinator merges from outside this repository, with the `scjr-grok-bot` GitHub App.
+`.github/workflows/claude-review.yml` reviews a pull request by `scraymondjr` from a branch in this repository when it is opened, reopened, marked ready, or gets new commits. Drafts wait. `scraymondjr` can also comment `@claude` to ask for another review. That comment is the brief: it can state the intent, what is out of scope, and a risk floor. Without a brief, the stated intent is the pull request description.
 
-The brief's risk floor is a hint. The floors in this file are the minimum. Use the higher of the two, then raise the risk when a rule below says to.
+Claude reads this file and the diff, then writes one review that ends with the verdict block below. The workflow posts it as a comment. Claude does not push, comment, or merge.
+
+A risk floor in a brief is a hint. The floors in this file are the minimum. Use the higher of the two, then raise the risk when a rule below says to.
 
 ## What to check
 
@@ -13,7 +15,7 @@ The brief's risk floor is a hint. The floors in this file are the minimum. Use t
 - Skill format matches this repo. A skill is `skills/<name>/SKILL.md` with YAML frontmatter. `name` equals the directory name. `description` says when to load the skill. `bin/validate` is the check.
 - Docs agree with the code they describe. `references/<slug>.md` is a kebab-case slug with frontmatter `title` and `url`, and the body is a short summary in our own words.
 - A citation of another repository names the full commit SHA and links the license at that commit, as `AGENTS.md` describes. Open the license link and check that it matches the license the pull request claims. A missing or wrong pin is a `major` finding.
-- `bin/` and CI stay safe. `python bin/validate`, its `--self-test`, `python bin/check-privacy`, its `--self-test`, `scripts/status.py --check` on both product-model examples, and `bin/smoke-sync` still pass when those are in scope. This repo stores git objects as SHA-256, so any `actions/checkout` is v7 or newer. Workflows use `pull_request` or comment events, never `pull_request_target`.
+- `bin/` and CI stay safe. `python bin/validate`, its `--self-test`, `python bin/check-privacy`, its `--self-test`, `python bin/merge-gate --self-test`, `scripts/status.py --check` on both product-model examples, and `bin/smoke-sync` still pass when those are in scope. This repo stores git objects as SHA-256, so any `actions/checkout` is v7 or newer. Workflows never use `pull_request_target`. A workflow with write access or the review secret runs only on events that use the default branch's copy of the file, such as `workflow_run` and `issue_comment`.
 - Marketplace and plugin manifests stay valid. `.claude-plugin/marketplace.json` and `core/.claude-plugin/plugin.json` agree. The plugin name is `rrstack`, the source is `./core`, and neither manifest sets a `version`.
 
 ## Hard blockers
@@ -33,9 +35,11 @@ Set `risk` to the highest floor that applies.
 
 | Floor | When it applies |
 | --- | --- |
-| `high` | A hard blocker. A workflow change that alters permissions, secrets, which events run, who can start a job, or auto-merge behavior. An edit to the merge policy or the trusted-author set in this file. |
-| `medium` | Any change under `.github/workflows/`, `bin/`, or `.claude-plugin/`. Any MCP config (`*/mcp/**`, `.mcp.json`, or an `mcpServers` field). Any license or attribution file (`LICENSE`, `COPYING`, `NOTICE`, and third-party license files). |
-| `low` | Docs and skill text only, when no higher floor applies. |
+| `high` | A hard blocker. A workflow change that alters permissions, secrets, which events run, who can start a job, or auto-merge behavior. An edit to the merge policy in this file, to `bin/merge-gate`, or to who is trusted. |
+| `medium` | Everything that is not `low` below. That includes any script or other non-Markdown file, also inside a skill folder. Any change under `.github/`, `bin/`, or `.claude-plugin/`. MCP config, hooks, and agent and command definitions. `REVIEW.md`, `CONTRIBUTING.md`, and any `AGENTS.md` or `CLAUDE.md`, templates included. Any license or attribution file (`LICENSE`, `COPYING`, `NOTICE`, and third-party license files). Symlinks, submodules, and file mode changes. Skill text that adds `hooks`, `allowed-tools`, or a command that runs when the skill loads. |
+| `low` | Only Markdown docs and skill text: `README.md` files, `brain/`, `references/`, `docs/`, and Markdown inside `core/skills/<name>/` or `personal/skills/<name>/`. |
+
+`bin/merge-gate` checks the paths on its own with an allowlist, and an unknown path is not `low`. A review can raise the risk above that check. It cannot lower it.
 
 A pull request that mixes floors takes the highest one. A docs-only change that trips a hard blocker is `high`.
 
@@ -49,7 +53,7 @@ The copy of this file on the default branch is the rubric. A `REVIEW.md` that ex
 
 ## Verdict
 
-End the review comment with one fenced block. The info string is `review-verdict`. Nothing follows the closing fence. Use LF line endings, one space after each colon, and no blank lines inside the block.
+End the review with one fenced block. The info string is `review-verdict`. Nothing follows the closing fence. Use LF line endings, one space after each colon, and no blank lines inside the block.
 
 ```review-verdict
 REVIEW-VERDICT
@@ -72,15 +76,15 @@ findings:
 
 `approve` allows `- none` or only `minor` findings. Any `major` or `blocker` requires `changes-requested`. Any `blocker` requires `risk: high`. `risk` is never below the floor in this file.
 
-To parse, take the last `review-verdict` fence in the comment and match its body with:
+The review holds exactly one `review-verdict` fence, at the end. To parse, match its body with:
 
 ```regex
 \AREVIEW-VERDICT\r?\nverdict: (approve|changes-requested)\r?\nrisk: (low|medium|high)\r?\nsummary: ([^\r\n]+)\r?\nfindings:\r?\n((?:- none\r?\n)|(?:- (?:blocker|major|minor): \S+:[0-9]+ [^\r\n]+ -> [^\r\n]+\r?\n)+)\Z
 ```
 
-Group 1 is the verdict, group 2 is the risk, group 3 is the summary, and group 4 is the findings. A missing block, a block that does not match, a risk below the floor, or a verdict that disagrees with the finding severities is not an approval. Treat that comment as `changes-requested` and `risk: high`.
+Group 1 is the verdict, group 2 is the risk, group 3 is the summary, and group 4 is the findings. A missing block, a second block, a block that does not match, a risk below the floor, or a verdict that disagrees with the finding severities is not an approval. Treat that review as `changes-requested` and `risk: high`.
 
-A `changes-requested` comment with a real finding:
+A `changes-requested` review with a real finding:
 
 ```review-verdict
 REVIEW-VERDICT
@@ -93,16 +97,17 @@ findings:
 
 ## Merge policy
 
-The coordinator enforces this. Nothing in this repository merges a pull request.
+`.github/workflows/merge-gate.yml` runs `bin/merge-gate` each time `ci` or `claude-review` finishes. It squash-merges only when all of these are true for the current head commit:
 
-Auto-merge only when all of these are true:
+- the pull request is open, not a draft, has base `main`, and has no conflicts
+- the author is `scraymondjr` and the head branch is in this repository
+- it does not have the `no-automerge` label
+- the `ci` workflow passed on that exact commit
+- the Claude review of that exact commit has a valid verdict block with `verdict: approve` and `risk: low`
+- every changed path passes the low-risk path check, counting both sides of a rename
 
-- `verdict` is `approve`
-- `risk` is not `high`
-- the `ci` workflow on the pull request head is green
-- the pull request author's login is `scraymondjr` or `scjr-grok-bot[bot]`
-- the pull request does not have the `no-automerge` label
+Anything else, `medium` included, stays open for the owner. The job summary of the `merge-gate` run says why. A skipped review, such as when the secret is missing, is not an approval.
 
-If `risk` is `high`, tell the owner (`scraymondjr`). Do not merge. If any other condition fails, send the findings to the author agent. Do not merge.
+The gate reads the verdict from the artifact of a `claude-review` run, never from a comment. It accepts only runs that used the workflow file on `main`, so a pull request cannot approve itself by editing a workflow. The merge names the reviewed commit, so a later push makes it fail.
 
-The coordinator merges with the `scjr-grok-bot` GitHub App. A merge made with `GITHUB_TOKEN` does not start downstream workflows, so the job token in `claude-review.yml` is not a merge credential.
+A merge made with `GITHUB_TOKEN` does not start the push run of `ci`, so the gate then starts `ci` on `main` with `workflow_dispatch`.

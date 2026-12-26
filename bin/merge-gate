@@ -1,0 +1,464 @@
+#!/usr/bin/env python3
+"""Pick the pull request Claude reviews, and squash-merge the low-risk ones.
+
+    bin/merge-gate review-target   # .github/workflows/claude-review.yml
+    bin/merge-gate merge           # .github/workflows/merge-gate.yml
+    bin/merge-gate --self-test
+
+`merge` needs all of these for the current head commit: ci passed, Claude
+approved it at low risk, and every changed path is on the low-risk
+allowlist. Anything else stays open, and the job summary says why.
+
+A verdict counts only as an artifact of a claude-review.yml run. That
+workflow has only triggers that run the file on main, so a pull request
+cannot supply its own version. Comments are never read as verdicts.
+
+Pull request code is fetched as git objects to list changed paths. It is
+never checked out or run. Text from a pull request is data: it reaches this
+script through the API or the environment, never through a shell command.
+"""
+
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import zipfile
+from pathlib import Path
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+OWNER = "scraymondjr"
+BASE = "main"
+OPT_OUT_LABEL = "no-automerge"
+CI_WORKFLOW = ".github/workflows/ci.yml"
+REVIEW_WORKFLOW = ".github/workflows/claude-review.yml"
+# Both events always run the workflow file on the default branch.
+REVIEW_EVENTS = {"workflow_run", "issue_comment"}
+ARTIFACT_PREFIX = "claude-verdict-"
+SHA_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+MENTION_RE = re.compile(r"(?<![\w-])@claude(?![\w-])")
+
+# Low risk is an allowlist. A path that matches nothing here is not low.
+SAFE_PATH = re.compile(r"[A-Za-z0-9._/-]+")
+LOW_PATH = re.compile(r"(?:.*/)?readme\.md|(?:brain|references|docs)/.+|(?:core|personal)/skills/[^/]+/.+", re.I)
+# Never low, even inside an allowed folder.
+PROTECTED_DIR = re.compile(r"\..*|bin|(?:.*-)?(?:agents|commands|hooks|mcp)", re.I)
+PROTECTED_NAME = re.compile(r"(?:agents|claude|gemini)(?:\.[a-z]+)?\.md|review\.md|contributing\.md|\..*", re.I)
+LICENSE_PART = re.compile(r"licen[sc]e|copying|copyright|notice|attribution|credits|authors|third[-_]party", re.I)
+FILE_MODES = {"000000", "100644"}
+
+# The strict format from REVIEW.md.
+FENCE_RE = re.compile(r"^[ \t]*(?:`{3,}|~{3,})[ \t]*review-verdict", re.M)
+VERDICT_RE = re.compile(
+    r"^```review-verdict\r?\n"
+    r"REVIEW-VERDICT\r?\nverdict: (approve|changes-requested)\r?\nrisk: (low|medium|high)\r?\n"
+    r"summary: ([^\r\n]+)\r?\nfindings:\r?\n"
+    r"((?:- none\r?\n)|(?:- (?:blocker|major|minor): \S+:[0-9]+ [^\r\n]+ -> [^\r\n]+\r?\n)+)"
+    r"```\s*\Z",
+    re.M,
+)
+
+
+def path_problem(path: str) -> str | None:
+    """Why this path is not low risk, or None when it is."""
+    if not SAFE_PATH.fullmatch(path):
+        return "has unusual characters"
+    *dirs, name = path.split("/")
+    if any(PROTECTED_DIR.fullmatch(part) for part in dirs) or PROTECTED_NAME.fullmatch(name):
+        return "is a protected path"
+    if any(LICENSE_PART.search(part) for part in [*dirs, name]):
+        return "is a license or attribution file"
+    if not name.lower().endswith(".md"):
+        return "is not Markdown"
+    if not LOW_PATH.fullmatch(path):
+        return "is not on the low-risk list"
+    return None
+
+
+def parse_changes(raw: str) -> list[tuple[str, str, str]]:
+    """(old mode, new mode, path) from `git diff --raw -z --no-renames`."""
+    fields = raw.split("\0")[:-1]
+    changes = []
+    for meta, path in zip(fields[::2], fields[1::2], strict=True):
+        old_mode, new_mode = meta.lstrip(":").split()[:2]
+        changes.append((old_mode, new_mode, path))
+    return changes
+
+
+def change_problems(changes: list[tuple[str, str, str]]) -> list[str]:
+    problems = [] if changes else ["no changed files, or no single merge base with main"]
+    for old_mode, new_mode, path in changes:
+        problem = path_problem(path)
+        # Anything but a plain file: symlink, submodule, executable, or a mode change.
+        if problem is None and not {old_mode, new_mode} <= FILE_MODES:
+            problem = "is not a plain file or changes its file mode"
+        if problem:
+            problems.append(f"`{ascii(path)[1:-1].replace('`', '?')}` {problem}")
+    return problems
+
+
+def verdict_problem(text: str | None) -> str | None:
+    """Why this review is not a low-risk approval, or None when it is."""
+    if text is None:
+        return "no finished Claude review of this commit"
+    fences = len(FENCE_RE.findall(text))
+    match = VERDICT_RE.search(text)
+    if fences != 1 or match is None:
+        return f"Claude's verdict block is missing, malformed, or duplicated ({fences} found)"
+    verdict, risk, _, findings = match.groups()
+    if verdict != "approve" or risk != "low":
+        return f"Claude's verdict is {verdict} with {risk} risk"
+    if re.search(r"^- (?:blocker|major):", findings, re.M):
+        return "Claude's verdict approves despite a blocker or major finding"
+    return None
+
+
+def ci_problem(runs: list[dict], sha: str) -> str | None:
+    """Why ci has not passed on this commit, or None when it has.
+
+    The push run is required because it runs the ci.yml in the commit itself.
+    A pull_request run can use a ci.yml from whatever base branch was set then.
+    """
+    newest: dict[str, dict] = {}
+    for run in runs:
+        if run["head_sha"] == sha and run["path"] == CI_WORKFLOW:
+            if run["event"] not in newest or run["id"] > newest[run["event"]]["id"]:
+                newest[run["event"]] = run
+    if "push" not in newest:
+        return "ci has no push run on this commit"
+    for event, run in sorted(newest.items()):
+        if run["status"] != "completed":
+            return f"ci ({event}) is still running"
+        if run["conclusion"] != "success":
+            return f"ci ({event}) did not pass"
+    return None
+
+
+def is_review_run(run: dict, repo: str) -> bool:
+    """True when the run used main's claude-review.yml in this repository."""
+    return (
+        run["path"] == REVIEW_WORKFLOW
+        and run["event"] in REVIEW_EVENTS
+        and run["head_branch"] == BASE
+        and run["repository"]["full_name"] == repo
+        and (run["head_repository"] or {}).get("full_name") == repo
+    )
+
+
+def eligibility_problems(pr: dict, repo: str) -> list[str]:
+    """Problems shared by automatic review and merge."""
+    problems = []
+    if pr["state"] != "open":
+        problems.append("the pull request is not open")
+    if pr["draft"]:
+        problems.append("the pull request is a draft")
+    if pr["user"]["login"] != OWNER:
+        problems.append(f"the author is not {OWNER}")
+    if (pr["head"]["repo"] or {}).get("full_name") != repo:
+        problems.append("the head branch is not in this repository")
+    return problems
+
+
+def merge_problems(
+    pr: dict, sha: str, changes: list[tuple[str, str, str]], ci_runs: list[dict], review: str | None, repo: str
+) -> list[str]:
+    """Every reason not to merge `sha`. Empty means merge."""
+    problems = eligibility_problems(pr, repo)
+    if pr["head"]["sha"] != sha:
+        problems.append("the head commit changed")
+    if pr["base"]["ref"] != BASE:
+        problems.append(f"the base is not {BASE}")
+    if pr["mergeable"] is not True:
+        problems.append("it conflicts with the base, or GitHub has not finished checking")
+    if any(label["name"].lower() == OPT_OUT_LABEL for label in pr["labels"]):
+        problems.append(f"it has the `{OPT_OUT_LABEL}` label")
+    problems += [problem for problem in (ci_problem(ci_runs, sha), verdict_problem(review)) if problem]
+    return problems + change_problems(changes)
+
+
+# GitHub and git access. Everything above is pure and covered by --self-test.
+
+
+def gh(*args: str) -> bytes:
+    return subprocess.run(["gh", "api", *args], check=True, stdout=subprocess.PIPE).stdout
+
+
+def get(path: str) -> dict:
+    return json.loads(gh(path))
+
+
+def get_all(path: str, key: str | None = None) -> list[dict]:
+    items: list[dict] = []
+    page = 1
+    while True:
+        data = get(f"{path}{'&' if '?' in path else '?'}per_page=100&page={page}")
+        batch = data[key] if key else data
+        items += batch
+        if len(batch) < 100:
+            return items
+        page += 1
+
+
+def git(*args: str) -> str:
+    result = subprocess.run(["git", *args], cwd=REPO_ROOT, check=True, stdout=subprocess.PIPE)
+    return os.fsdecode(result.stdout)
+
+
+def list_changes(sha: str) -> list[tuple[str, str, str]]:
+    git("fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "origin", sha)
+    bases = git("merge-base", "--all", f"origin/{BASE}", sha).split()
+    if len(bases) != 1:
+        return []
+    # --no-renames lists both the old and the new path of a rename.
+    return parse_changes(git("diff", "--raw", "-z", "--no-renames", "--no-abbrev", bases[0], sha))
+
+
+def find_review(repo: str, sha: str) -> str | None:
+    """Text of the newest trusted review of this commit, if that run succeeded."""
+    name = f"{ARTIFACT_PREFIX}{sha}"
+    artifacts = get_all(f"repos/{repo}/actions/artifacts?name={name}", "artifacts")
+    for artifact in sorted(artifacts, key=lambda item: item["id"], reverse=True):
+        run = get(f"repos/{repo}/actions/runs/{artifact['workflow_run']['id']}")
+        if not is_review_run(run, repo):
+            continue
+        if run["conclusion"] != "success" or artifact["expired"]:
+            return None
+        archive = zipfile.ZipFile(io.BytesIO(gh(f"repos/{repo}/actions/artifacts/{artifact['id']}/zip")))
+        return archive.read("review.md").decode("utf-8", "replace")
+    return None
+
+
+def open_pulls(repo: str, sha: str) -> list[dict]:
+    return [pr for pr in get_all(f"repos/{repo}/pulls?state=open") if pr["head"]["sha"] == sha]
+
+
+def get_pull(repo: str, number: int) -> dict:
+    for _ in range(10):
+        pr = get(f"repos/{repo}/pulls/{number}")
+        if pr["mergeable"] is not None or pr["state"] != "open":
+            break
+        time.sleep(3)  # GitHub works out `mergeable` in the background.
+    return pr
+
+
+def append_env_file(variable: str, text: str) -> None:
+    path = os.environ.get(variable)
+    if path:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(text + "\n")
+    else:
+        print(text)
+
+
+def summarize(text: str) -> None:
+    append_env_file("GITHUB_STEP_SUMMARY", text)
+
+
+def review_target() -> int:
+    """Write the pull request number and commit to review as step outputs."""
+    repo = os.environ["GITHUB_REPOSITORY"]
+    number = os.environ.get("PR_NUMBER")
+    if number:
+        if not MENTION_RE.search(os.environ.get("COMMENT_BODY", "")):
+            return 0
+        pulls = [get(f"repos/{repo}/pulls/{int(number)}")]
+        # The owner asked for this one, so a draft or another author is fine.
+        pulls = [pr for pr in pulls if pr["state"] == "open" and (pr["head"]["repo"] or {}).get("full_name") == repo]
+    else:
+        pulls = [pr for pr in open_pulls(repo, os.environ["HEAD_SHA"]) if not eligibility_problems(pr, repo)]
+    if not pulls:
+        summarize("No review: the pull request is closed, a draft, from a fork, by another author, or has a newer commit.")
+        return 0
+    pr = pulls[0]
+    if os.environ.get("HAS_TOKEN") != "true":
+        print("::notice title=Claude review skipped::The CLAUDE_CODE_OAUTH_TOKEN secret is not set.")
+        summarize(
+            f"No review of #{pr['number']}: the `CLAUDE_CODE_OAUTH_TOKEN` secret is not set. "
+            "This is not an approval. CONTRIBUTING.md has the setup steps."
+        )
+        return 0
+    append_env_file("GITHUB_OUTPUT", f"number={pr['number']}\nsha={pr['head']['sha']}")
+    return 0
+
+
+def merge(repo: str, number: int, sha: str) -> bool:
+    try:
+        # `sha` makes GitHub refuse if anything was pushed since the review.
+        gh("-X", "PUT", f"repos/{repo}/pulls/{number}/merge", "-f", f"sha={sha}", "-f", "merge_method=squash")
+        return True
+    except subprocess.CalledProcessError:
+        time.sleep(5)
+        return get(f"repos/{repo}/pulls/{number}")["merged"]  # Another gate run may have merged it.
+
+
+def run_gate() -> int:
+    repo = os.environ["GITHUB_REPOSITORY"]
+    run = get(f"repos/{repo}/actions/runs/{int(os.environ['RUN_ID'])}")
+    if run["path"] == CI_WORKFLOW:
+        shas = {run["head_sha"]}
+    elif is_review_run(run, repo):
+        names = [item["name"] for item in get_all(f"repos/{repo}/actions/runs/{run['id']}/artifacts", "artifacts")]
+        shas = {name.removeprefix(ARTIFACT_PREFIX) for name in names if name.startswith(ARTIFACT_PREFIX)}
+    else:
+        shas = set()
+    status = 0
+    found = False
+    for sha in sorted(shas):
+        if not SHA_RE.fullmatch(sha):
+            continue
+        for number in [pr["number"] for pr in open_pulls(repo, sha)]:
+            found = True
+            changes = list_changes(sha)
+            ci_runs = get_all(f"repos/{repo}/actions/workflows/ci.yml/runs?head_sha={sha}", "workflow_runs")
+            review = find_review(repo, sha)
+            # Read the pull request last, so labels and state are as fresh as possible.
+            problems = merge_problems(get_pull(repo, number), sha, changes, ci_runs, review, repo)
+            if not problems:
+                if merge(repo, number, sha):
+                    append_env_file("GITHUB_OUTPUT", "merged=true")
+                    summarize(f"Merged #{number} at `{sha[:12]}`.")
+                    continue
+                problems = ["GitHub refused the merge; the job log has its answer"]
+                status = 1
+            more = [f"and {len(problems) - 15} more"] if len(problems) > 15 else []
+            summarize("\n".join([f"#{number} stays open for the owner:", ""] + [f"- {item}" for item in problems[:15] + more]))
+    if not found:
+        summarize("Nothing to do: no open pull request has a commit from this run.")
+    return status
+
+
+def self_test() -> int:
+    failures: list[str] = []
+    repo, sha, other = "octo/demo", "a" * 64, "b" * 64
+
+    def pull(**changes: object) -> dict:
+        pr = {
+            "state": "open", "draft": False, "mergeable": True, "labels": [], "user": {"login": OWNER},
+            "head": {"sha": sha, "repo": {"full_name": repo}}, "base": {"ref": BASE},
+        }
+        return {**pr, **changes}
+
+    def run(event: str, conclusion: str | None = "success", **changes: object) -> dict:
+        status = "completed" if conclusion else "in_progress"
+        return {"id": 1, "path": CI_WORKFLOW, "event": event, "head_sha": sha, "status": status, "conclusion": conclusion, **changes}
+
+    def review(verdict: str = "approve", risk: str = "low", findings: str = "- none") -> str:
+        body = f"REVIEW-VERDICT\nverdict: {verdict}\nrisk: {risk}\nsummary: Fine.\nfindings:\n{findings}\n"
+        return f"Looks fine.\n\n```review-verdict\n{body}```\n"
+
+    def edit(path: str, old: str = "100644", new: str = "100644") -> tuple[str, str, str]:
+        return (old, new, path)
+
+    green = [run("push"), run("pull_request")]
+    docs = [edit("README.md"), edit("references/a.md", "000000"), edit("core/skills/x/SKILL.md"), edit("brain/log.md", new="000000")]
+    good = {"pr": pull(), "sha": sha, "changes": docs, "ci_runs": green, "review": review(), "repo": repo}
+
+    def expect(ok: bool, label: str, **changes: object) -> None:
+        problems = merge_problems(**{**good, **changes})
+        if (not problems) != ok:
+            failures.append(f"{label}: expected {'merge' if ok else 'no merge'}, got {problems}")
+
+    expect(True, "docs-only change")
+    expect(True, "minor finding", review=review(findings="- minor: README.md:3 typo -> fix it"))
+    expect(True, "review without a trailing newline", review=review().rstrip())
+
+    for path in (
+        "core/skills/x/scripts/run.py", "core/skills/x/template.html", "references/data.json", "README",
+        ".github/README.md", ".github/workflows/ci.yml", "bin/README.md", "bin/validate",
+        ".claude-plugin/README.md", "core/skills/x/.claude-plugin/plugin.json", "core/mcp/README.md", ".mcp.json",
+        "core/hooks/README.md", "core/skills/x/hooks/a.md", "core/agents/a.md", "core/commands/a.md",
+        "core/skills/x/commands/a.md", "core/skills/x/templates/claude-commands/a.md",
+        "REVIEW.md", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md", "core/skills/x/templates/AGENTS.md",
+        "core/skills/x/templates/claude.md", "LICENSE", "core/skills/x/LICENSE.md", "core/skills/x/NOTICE.md",
+        "core/skills/x/licenses/icons.md", "core/skills/x/THIRD_PARTY_LICENSES.md",
+        "templates/skill/SKILL.md", "tooling/ade/CHARTER.md", "new-folder/a.md", "SECURITY.md",
+        "references/a\nb.md", "references/caf\u00e9.md",
+    ):  # fmt: skip
+        expect(False, f"path {path!r}", changes=[*docs, edit(path)])
+    expect(False, "symlink", changes=[edit("references/a.md", "000000", "120000")])
+    expect(False, "submodule", changes=[edit("references/a.md", "000000", "160000")])
+    expect(False, "mode change", changes=[edit("references/a.md", "100644", "100755")])
+    expect(False, "empty diff", changes=[])
+
+    renamed = parse_changes(
+        f":100755 000000 {sha} {'0' * 64} D\0bin/validate\0:000000 100644 {'0' * 64} {sha} A\0references/validate.md\0"
+    )
+    if [change[2] for change in renamed] != ["bin/validate", "references/validate.md"]:
+        failures.append(f"raw diff parser: {renamed}")
+    expect(False, "rename from a protected path", changes=renamed)
+
+    expect(False, "stale commit", pr=pull(head={"sha": other, "repo": {"full_name": repo}}))
+    expect(False, "missing review", review=None)
+    expect(False, "missing verdict", review="Looks fine.")
+    expect(False, "malformed verdict", review=review().replace("risk: low", "risk:low"))
+    expect(False, "text after the verdict", review=review() + "\nOne more thing.")
+    expect(False, "duplicate verdict", review=review() + "\n" + review())
+    expect(False, "medium risk", review=review(risk="medium"))
+    expect(False, "changes requested", review=review(verdict="changes-requested"))
+    expect(False, "approve with a major finding", review=review(findings="- major: README.md:3 wrong -> fix it"))
+
+    expect(False, "failed ci", ci_runs=[run("push", "failure"), run("pull_request")])
+    expect(False, "failed pull request ci", ci_runs=[run("push"), run("pull_request", "failure")])
+    expect(False, "pending ci", ci_runs=[run("push", None)])
+    expect(False, "no ci", ci_runs=[])
+    expect(False, "ci on another commit", ci_runs=[run("push", head_sha=other)])
+    expect(False, "pull_request ci alone", ci_runs=[run("pull_request")])
+    expect(False, "newest ci failed", ci_runs=[run("push"), run("push", "failure", id=2)])
+    expect(False, "ci from another file", ci_runs=[run("push", path=".github/workflows/fake.yml")])
+
+    expect(False, "opt-out label", pr=pull(labels=[{"name": OPT_OUT_LABEL}]))
+    expect(False, "draft", pr=pull(draft=True))
+    expect(False, "fork", pr=pull(head={"sha": sha, "repo": {"full_name": "someone/demo"}}))
+    expect(False, "deleted fork", pr=pull(head={"sha": sha, "repo": None}))
+    expect(False, "wrong author", pr=pull(user={"login": "someone"}))
+    expect(False, "closed", pr=pull(state="closed"))
+    expect(False, "conflict", pr=pull(mergeable=False))
+    expect(False, "mergeable not known", pr=pull(mergeable=None))
+    expect(False, "wrong base", pr=pull(base={"ref": "other"}))
+
+    here = {"full_name": repo}
+    trusted = run("workflow_run", path=REVIEW_WORKFLOW, head_branch=BASE, repository=here, head_repository=here)
+    for label, ok, changes in (
+        ("automatic review", True, {}),
+        ("comment review", True, {"event": "issue_comment"}),
+        ("pull request's own workflow", False, {"event": "pull_request"}),
+        ("push run", False, {"event": "push"}),
+        ("another branch", False, {"head_branch": "evil"}),
+        ("another workflow", False, {"path": CI_WORKFLOW}),
+        ("a fork", False, {"head_repository": {"full_name": "someone/demo"}}),
+    ):
+        if is_review_run({**trusted, **changes}, repo) != ok:
+            failures.append(f"review source {label}: expected trusted={ok}")
+
+    for text, ok in (("@claude look again", True), ("hi @claude.", True), ("@claude-bot", False), ("me@claude", False)):
+        if bool(MENTION_RE.search(text)) != ok:
+            failures.append(f"mention {text!r}: expected {ok}")
+
+    if failures:
+        for failure in failures:
+            print(f"self-test failed: {failure}", file=sys.stderr)
+        return 1
+    print("self-test ok")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="bin/merge-gate", description="Review target and low-risk merge gate.")
+    parser.add_argument("command", nargs="?", choices=["review-target", "merge"])
+    parser.add_argument("--self-test", action="store_true", help="Check the merge rules, then exit.")
+    args = parser.parse_args(argv)
+    if args.self_test:
+        return self_test()
+    if args.command is None:
+        parser.error("choose review-target, merge, or --self-test")
+    return review_target() if args.command == "review-target" else run_gate()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

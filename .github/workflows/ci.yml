@@ -3,6 +3,10 @@ name: ci
 on:
   push:
   pull_request:
+    # ready_for_review is here so that claude-review starts when a draft is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review]
+  # merge-gate starts this on main, because its merge does not start a push run.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,6 +31,8 @@ jobs:
         run: python bin/check-privacy
       - name: Privacy scanner self-test
         run: python bin/check-privacy --self-test
+      - name: Merge gate self-test
+        run: python bin/merge-gate --self-test
       - name: Agent history tests
         run: python -m unittest discover -s core/skills/agent-history/tests -v
       - name: Artifact source map tests
@@ -41,10 +47,10 @@ jobs:
         if: github.event_name == 'pull_request'
         run: bin/package --base "${{ github.event.pull_request.base.sha }}"
       - name: Package every skill
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: bin/package --all
       - name: Upload skill zips
-        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v7
         with:
           name: skills

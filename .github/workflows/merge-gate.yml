@@ -1,0 +1,54 @@
+name: merge-gate
+
+# Squash-merges a low-risk pull request once ci and the Claude review have both
+# passed on its head commit. bin/merge-gate holds the rules. REVIEW.md explains them.
+#
+# workflow_run always uses this file and bin/merge-gate from the default branch,
+# so a pull request cannot change its own gate. It runs after either workflow, so
+# the order they finish in does not matter, and running twice is harmless.
+on:
+  workflow_run:
+    workflows: [ci, claude-review]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  gate:
+    if: github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # merge
+      pull-requests: read
+      actions: read # ci runs and the verdict artifact
+    outputs:
+      merged: ${{ steps.gate.outputs.merged }}
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge if every rule holds
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 bin/merge-gate merge
+
+  # A merge made with GITHUB_TOKEN does not start the push run on main.
+  # workflow_dispatch is an exception to that rule, so start ci that way.
+  ci-on-main:
+    needs: gate
+    if: needs.gate.outputs.merged == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start ci on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/dispatches" -f ref=main
