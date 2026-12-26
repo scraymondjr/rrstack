@@ -44,7 +44,7 @@ Put a word tag on every box and card, with the same meanings on every diagram. T
 
 - A part that works today is `NOW` even if more is coming to it. Note the additions inside the box ("payments: later").
 - When something exists but its host, vendor, or location is unrecorded, keep `NOW` and write "unknown" for that detail. Put it in a zone named "Hosting: unknown" rather than guessing one.
-- A line takes the later status of its two ends. Tag a line only when it differs from that.
+- A line takes the later status of its two ends, in the order `NOW`, `PART`, `NEXT`, `LATER`. A line to a `GOING` or `?` box takes that box's tag; if it has both, `GOING` wins. Tag a line only when it differs from that.
 - An idea on a backlog is not a decision. Leave it out.
 - A mock, a plan, or a README claim is not evidence that something exists. Neither is `product/technical/`: those files can describe planned parts in the present tense, so take the status from the use case and claim no more than its notes do.
 
@@ -87,7 +87,7 @@ product/diagrams/
 4. Draw the three core diagrams.
 5. Use [references/more-diagrams.md](references/more-diagrams.md) to decide whether any other diagram earns a place. Often none does.
 6. Copy [templates/index.md](templates/index.md) to `README.md` in the diagram folder and fill it in.
-7. Add diagram changes to every open milestone (below).
+7. Add diagram changes to every milestone (below). Finished ones get `no change`.
 8. Run the check, then show the user the diagrams and the Unknowns.
 
 ### Update
@@ -117,13 +117,13 @@ Run this when an index trigger fires, or when the code, config, or a decision co
 - [ ] The diagrams agree with each other. A part on `architecture` runs somewhere on `infrastructure`.
 - [ ] A reader can tell today from planned in grayscale.
 - [ ] Each unknown on a diagram is in the index, and each core diagram is either present or under Skipped.
-- [ ] Every open milestone states its change for each core diagram.
+- [ ] Every milestone states its change for each core diagram.
 
 ## Milestones state their diagram changes
 
 Each milestone says up front what will be different in each core diagram when it is complete, or `no change`. Write the change, not the task: "add hosted database, remove local file store", not "update diagram".
 
-**With [product-model](../product-model/SKILL.md)**, use `diagram_updates` in `product/milestones.md`:
+**With [product-model](../product-model/SKILL.md)**, use `diagram_updates` in `product/milestones.md`. The key is `product_map`, with an underscore:
 
 ```yaml
     diagram_updates:
