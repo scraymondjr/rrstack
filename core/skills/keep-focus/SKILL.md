@@ -27,7 +27,7 @@ FOCUS
 | Command | Use it when |
 | --- | --- |
 | `set` | The owner states or confirms a focus. Parked items carry over |
-| `park` | A side idea comes up. One line on stdin. You may do this without asking |
+| `park` | A side idea comes up. One line on stdin. You may do this without asking. Run one at a time |
 | `show` | The owner asks for the focus or what is parked |
 | `clear` | The owner asks, or the goal is done. Prints the parked items first |
 

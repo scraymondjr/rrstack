@@ -45,8 +45,10 @@ class UnreadableRecord(FocusError):
 def record_path(session_id: object) -> Path:
     if not isinstance(session_id, str) or not SESSION_ID.fullmatch(session_id):
         raise FocusError("no usable session ID, so there is nowhere to store a focus")
-    base = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
-    return Path(base) / "rrstack" / "focus" / f"{session_id}.json"
+    base = Path(os.environ.get("XDG_DATA_HOME", ""))
+    if not base.is_absolute():  # A relative path would put the record in the current repo.
+        base = Path.home() / ".local" / "share"
+    return base / "rrstack" / "focus" / f"{session_id}.json"
 
 
 def load(path: Path) -> dict | None:
@@ -64,7 +66,7 @@ def load(path: Path) -> dict | None:
 
 
 def save(path: Path, record: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     temporary = path.with_suffix(f".{os.getpid()}.tmp")
     temporary.write_text(json.dumps(record, indent=2), encoding="utf-8")
     os.replace(temporary, path)
@@ -89,7 +91,7 @@ def parse(text: str) -> dict:
 
 
 def describe(record: dict) -> list[str]:
-    return [f"{label}: {record[key]}" for key, label in LABELS.items() if record[key]]
+    return [f"{label}: {one_line(record[key])}" for key, label in LABELS.items() if record[key]]
 
 
 def reminder(record: dict) -> str:
@@ -136,7 +138,7 @@ def run(command: str) -> None:
             raise FocusError("no idea on stdin")
         record["parked"].append(idea)
         save(path, record)
-    print("\n".join(describe(record) + [f"Parked: {idea}" for idea in record["parked"]]))
+    print("\n".join(describe(record) + [f"Parked: {one_line(idea)}" for idea in record["parked"]]))
     if command == "clear":
         path.unlink()
         print("Focus cleared. Do not propose new work. If asked what is next, offer only the parked items or a new focus.")
