@@ -401,7 +401,7 @@ Each track is A3 to start (it means spend, going public, or other people's data)
 | Piece | State I verified | Role in the plan | Cut or defer |
 | --- | --- | --- | --- |
 | **chore-chart** | Branch `uc-01-household-setup`, 6 commits, UC-01 `done`, 19 tests on in-process Postgres, no CI, plain Vite web app | App #1 and the kit's birthplace. Phases 0 and 1 happen here | Move UC-04 and UC-05 after the agent surface. Fix small contradictions: `AGENTS.md` and `README.md` still say the stack is unchosen and name Cloudflare Pages, while D18 says Workers |
-| **listkit** (private repo) | Started, not launched | App #2 in Phase 2, cut down to the gift core. Its secrecy rules are the kit's hardest test | Everything beyond the gift core. Park it, do not delete |
+| **listkit** (private repo) | Planned as the second app | App #2 in Phase 2, cut down to the gift core. Its secrecy rules are the kit's hardest test | Everything beyond the gift core. Park it, do not delete |
 | **This product model** | 43 use cases all `planned`, decisions D0 to D24 all proposed or stated, `status.py --check` clean | Becomes the `app-factory` repo's `product/` at Phase 2. `agent-ready.md` is the most valuable file in it and is used from day one | See the keep and park table below |
 | **rrstack skills** | `origin/main` at Dec 24 has `product-model`, `product-discovery`, `stack-picker`, `ux-review`, `multi-agent-build`, `mcp-server-design`, `prompt-breakdown`, plus `ci.yml` and `claude-review.yml` | The loop's instructions. `multi-agent-build` already defines lead, worker, fresh reviewer, proof, and "the owner merges" | Do not write new skills in Phase 1. Feed the 28 chore-chart feedback items back in Phase 2 (row 2.5), starting with the five that make `verified` checkable |
 | **ghost brand files** | Reference note merged (#17). It is reference, not a requirement | A `.ghost/` folder per app from 1a: confirmed brand decisions plus review checks for generic AI-looking defaults. Read before UI work, checked by the reviewer | Do not install the ghost CLI yet (early preview, breaking changes). Plain markdown files are enough |
@@ -424,7 +424,7 @@ Each track is A3 to start (it means spend, going public, or other people's data)
 
 ## 5. Open decisions required from Stephen
 
-Six decisions unblock everything through Phase 1. Each has a default that applies if you do not answer, chosen so the work that proceeds is reversible.
+Six decisions unblock everything through Phase 1. Each except decision 3 has a default that applies if you do not answer, chosen so the work that proceeds is reversible.
 
 | # | Decision | Recommendation | Why | Default if no answer |
 | --- | --- | --- | --- | --- |
@@ -447,7 +447,7 @@ Six decisions unblock everything through Phase 1. Each has a default that applie
 
 | # | Finding | Evidence | What to do |
 | --- | --- | --- | --- |
-| 1 | **The model and the work disagree about what comes first.** The model says runtime first with listkit as the dogfood. The actual work since Dec 7 is a hand-coded chore chart. Neither file was updated | `product/decisions.md` D8, D11; `milestones.md` "current milestone is M1"; chore chart commits Dec 7 | Decision 1 |
+| 1 | **The model and the work disagree about what comes first.** The model says runtime first with listkit as the dogfood. The actual work since Dec 7 is a hand-coded chore chart. Neither file was updated | `product/decisions.md` D8, D11; `milestones.md` "current milestone is M1" (as of Dec 24, since fixed); chore chart commits Dec 7 | Decision 1 |
 | 2 | **Spec volume is far ahead of proof.** Dozens of use cases are specced across three repos, and none is `verified` | `status.py` output in each repo | Stop writing specs ahead of the next gate. A spec is written when its use case is next |
 | 3 | **The AppModel schema was designed before any app ran.** The gift list example already needs a free-text formula (`"budget - sum(idea.pricePaid where status=purchased)"`), which is an expression language nobody has specified | `schema/examples/gift-list.model.json`, field `remaining` | Derive the schema from three working apps at G3 |
 | 4 | **"No app-specific code in the runtime" plus listkit's secrecy rules is a research project.** UC-09 AC-02 demands zero gift-specific code while the rules for who may see which gift must all be expressible as data | `specs/UC-09.md` | This is why Door B waits. Risk 11 in `OVERVIEW.md` ("interpreter ceiling") understates it |
