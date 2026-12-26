@@ -1,0 +1,23 @@
+id: UC-40
+title: Template: a small business that answers customer agents with quotes and bookings
+statement: As a small business owner, I can start from a booking and quote template whose price list, availability and rules my app's agent uses with customer agents and with people, so that I can be booked any time.
+status: planned
+milestone: M4
+roles:
+  - person
+  - agent
+traceability:
+  entities:
+    - Template
+    - AgentSkill
+    - Mandate
+  workflows:
+    - template-instantiate
+    - negotiation-inbound
+  policies:
+    - skills-opt-in
+    - human-signoff-agreements
+notes: >
+  Also usable by people through a public form (UC-16). Inventory and
+  commerce parts are optional. Proposed 2026-12-06; not confirmed by
+  Stephen.

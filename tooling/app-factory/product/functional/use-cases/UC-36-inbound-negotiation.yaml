@@ -1,0 +1,28 @@
+id: UC-36
+title: Outside agents can ask my app for a quote or booking and negotiate within my rules
+statement: As a small business owner, my app answers a customer's agent with availability and a quote, counters within my price rules, and holds a slot until I sign off, so that customer agents can book me without me being online.
+status: planned
+milestone: M4
+roles:
+  - person
+  - agent
+traceability:
+  tools:
+    - app_respond_to_proposal
+  channels:
+    - a2a-endpoint
+  entities:
+    - Negotiation
+    - Proposal
+    - Agreement
+  workflows:
+    - a2a-inbound
+    - negotiation-inbound
+  policies:
+    - mandate-required
+    - verify-before-trust
+    - human-signoff-agreements
+    - skills-opt-in
+notes: >
+  Template: UC-40. Standing commit authority exists but is off by default.
+  Proposed 2026-12-06; not confirmed by Stephen.

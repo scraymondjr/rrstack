@@ -1,0 +1,27 @@
+id: UC-01
+title: Describe an app as a structured model
+statement: As Stephen (builder), I can describe an app as one AppModel document that a validator accepts or rejects with clear reasons, so that both doors build from the same source of truth.
+status: planned
+milestone: M1
+roles:
+  - builder
+traceability:
+  entities:
+    - AppModel
+    - ModelVersion
+    - EntityDef
+    - FieldDef
+    - ViewDef
+    - StatusSet
+    - WorkflowDef
+    - PolicyDef
+    - SpecDef
+  workflows:
+    - model-validate
+  policies:
+    - model-is-source-of-truth
+    - proposed-until-confirmed
+notes: >
+  Not blocked by the stack gate; pure schema plus validator. Draft schema in
+  schema/app-model.v0.schema.json with the gift list example. Proposed
+  2026-12-06; not confirmed by Stephen.

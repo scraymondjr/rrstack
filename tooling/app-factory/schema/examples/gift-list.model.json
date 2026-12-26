@@ -1,0 +1,208 @@
+{
+  "schemaVersion": "0",
+  "app": {
+    "id": "gift-list",
+    "name": "Gift list",
+    "description": "Plan gifts together: people, ideas, budgets, who bought what.",
+    "template": "gift-list"
+  },
+  "entities": [
+    {
+      "id": "recipient",
+      "name": "Recipient",
+      "plural": "Recipients",
+      "titleField": "name",
+      "fields": [
+        {
+          "id": "name",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "id": "likes",
+          "kind": "longText"
+        },
+        {
+          "id": "dislikes",
+          "kind": "longText"
+        },
+        {
+          "id": "budget",
+          "kind": "money"
+        },
+        {
+          "id": "remaining",
+          "kind": "computed",
+          "computed": {
+            "op": "remaining",
+            "of": "budget - sum(idea.pricePaid where status=purchased)"
+          }
+        }
+      ]
+    },
+    {
+      "id": "idea",
+      "name": "Gift idea",
+      "plural": "Gift ideas",
+      "titleField": "title",
+      "statusSet": "giftStates",
+      "commerceType": "product",
+      "fields": [
+        {
+          "id": "title",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "id": "recipient",
+          "kind": "relation",
+          "relation": "recipient",
+          "required": true
+        },
+        {
+          "id": "link",
+          "kind": "link"
+        },
+        {
+          "id": "price",
+          "kind": "money"
+        },
+        {
+          "id": "pricePaid",
+          "kind": "money"
+        },
+        {
+          "id": "buyer",
+          "kind": "person"
+        },
+        {
+          "id": "rejectReason",
+          "kind": "text"
+        },
+        {
+          "id": "hiddenFrom",
+          "kind": "person",
+          "visibility": "hiddenFromNamed"
+        }
+      ]
+    }
+  ],
+  "statusSets": [
+    {
+      "id": "giftStates",
+      "statuses": [
+        "idea",
+        "favorite",
+        "rejected",
+        "claimed",
+        "purchased"
+      ],
+      "transitions": [
+        {
+          "from": "idea",
+          "to": "favorite",
+          "agent": "allowed"
+        },
+        {
+          "from": "idea",
+          "to": "rejected",
+          "reasonRequired": true,
+          "agent": "allowed"
+        },
+        {
+          "from": "favorite",
+          "to": "claimed",
+          "agent": "forbidden"
+        },
+        {
+          "from": "claimed",
+          "to": "purchased",
+          "agent": "approval"
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "id": "board",
+      "entity": "idea",
+      "kind": "board",
+      "groupBy": "status",
+      "fields": [
+        "title",
+        "recipient",
+        "price",
+        "buyer"
+      ]
+    },
+    {
+      "id": "people",
+      "entity": "recipient",
+      "kind": "table",
+      "fields": [
+        "name",
+        "budget",
+        "remaining"
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "notifyPurchase",
+      "trigger": {
+        "on": "statusChanged",
+        "entity": "idea",
+        "to": "purchased"
+      },
+      "actions": [
+        {
+          "do": "notify"
+        }
+      ]
+    }
+  ],
+  "policy": {
+    "agentDefaults": {
+      "tools": [
+        "read",
+        "create",
+        "setStatus",
+        "findOffers",
+        "purchaseIntent"
+      ],
+      "spendLimitPerAction": 0,
+      "approvalThreshold": 0
+    }
+  },
+  "useCases": [
+    {
+      "id": "UC-1",
+      "statement": "As a member, I can see that an idea was rejected and why before I add it again.",
+      "specs": [
+        {
+          "id": "AC-01",
+          "rule": "Rejected ideas can't be re-added silently.",
+          "examples": [
+            "Mom's Kindle was rejected with 'she already has one'; pasting the same link warns and shows the note."
+          ]
+        }
+      ]
+    }
+  ],
+  "modules": [
+    "commerce"
+  ],
+  "agent": {
+    "represents": "the family that owns this gift list",
+    "disclosure": "I am an AI agent for this family's gift list.",
+    "humanContact": "owner via app inbox",
+    "skills": [
+      {
+        "id": "ask-list",
+        "name": "Ask what is on the list",
+        "visibility": "extended",
+        "kind": "read"
+      }
+    ]
+  }
+}

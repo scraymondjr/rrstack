@@ -1,0 +1,23 @@
+id: UC-19
+title: Export my app and data, and re-import
+statement: As a person, I can export my app's model and data as JSON (and CSV) at any time and import it into a new app, so that I am never locked in.
+status: planned
+milestone: M3
+roles:
+  - person
+traceability:
+  screens:
+    - export-center
+  tools:
+    - factory_export
+  entities:
+    - ExportJob
+    - AppModel
+    - Record
+  workflows:
+    - export-model
+  policies:
+    - export-always-available
+    - tenant-isolation
+notes: >
+  Proposed 2026-12-06; not confirmed by Stephen.

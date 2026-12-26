@@ -1,0 +1,21 @@
+id: UC-43
+title: Find a company's agent endpoint before falling back to a human channel
+statement: As a person, I want my agent to look for a counterparty's A2A card or AI catalog from its website before it emails, so that coordination uses an agent whenever one exists.
+status: planned
+milestone: backlog
+roles:
+  - agent
+traceability:
+  channels:
+    - a2a-endpoint
+    - human-channel-bridge
+  entities:
+    - Counterparty
+  workflows:
+    - negotiation-outbound
+    - counterparty-verify
+  policies:
+    - verify-before-trust
+notes: >
+  Few companies publish cards today; value grows with adoption. Proposed
+  2026-12-06; not confirmed by Stephen.

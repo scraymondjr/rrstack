@@ -1,0 +1,18 @@
+id: UC-20
+title: Find the Factory and join the waitlist
+statement: As a stranger, I can read what the Factory does, try a sample app and join a waitlist, so that Stephen learns who wants it.
+status: planned
+milestone: M3
+roles:
+  - stranger
+traceability:
+  screens:
+    - marketing-landing
+  entities:
+    - WaitlistEntry
+    - FeedbackItem
+  workflows:
+    - waitlist-intake
+notes: >
+  No checkout and no prices to pay; price hypotheses may show as information
+  only. Proposed 2026-12-06; not confirmed by Stephen.
