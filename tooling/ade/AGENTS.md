@@ -23,6 +23,7 @@ cd tooling/ade
 ./stop.sh
 npm test
 node --test test/*.test.mjs
+node log.mjs --help   # add, search, or correct activity log entries
 ```
 
 `./start.sh` uses `fixtures/project` when no project root is set. Point `ADE_PROJECT_ROOT` at a real project to follow that project instead.
@@ -99,15 +100,17 @@ Before starting milestone 2, ask the owner for the result of assumption A-1 in [
 
 **Outcome:** the person can find what they did on a project, and why, next to what agents did.
 
-**What exists:** `log.jsonl` in the data folder, written through `lib/store.mjs`. It holds approvals, change requests, undos, and applied drafts. `core/skills/agent-history` holds agent sessions in SQLite.
+**What exists:** `log.jsonl` in the data folder, written through `lib/store.mjs`. It holds approvals, change requests, undos, applied drafts, and plain entries. `core/skills/agent-history` holds agent sessions in SQLite.
 
 **Build:**
 
-- One entry shape: ID, time, project, actor (the person, an agent, or a rule), what happened, why, and optional links to a session, commit, or file.
-- A command to add an entry and a command to search entries by text, actor, project, and date.
-- The same search on the web page.
+- [x] One entry shape: ID, time, project, actor (the person, an agent, or a rule), what happened, why, and optional links to a session, commit, or file. In `lib/activity.mjs`. Older records are translated when read and never rewritten.
+- [x] A command to add an entry and a command to search entries by text, actor, project, and date. In `log.mjs`, which also corrects entries.
+- Moved: the same search on a screen. On 2026-12-26 the owner moved it to the Pi Roam trial. Do not build it on the web page.
 
-**Acceptance:**
+Plain entries have `kind: "entry"`. `view()` in `lib/checklist.mjs` leaves them out, because in `recent` they would push the latest decision out of Undo's reach. Keep it that way.
+
+**Acceptance** (tests in `test/activity.test.mjs`):
 
 - Given an entry from the person and one from an agent, when searching a word they share, then both appear and each shows its actor.
 - Given a filter for the person, when searching, then no agent entries appear.

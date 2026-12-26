@@ -27,8 +27,19 @@ A-1 matters most, because it could mean most of this does not need building. The
 | A-1 | An existing tool plus a little glue is not enough | viability | Mixed, see below | high | Run one real project in Linear for a week | It misses 2 or more of the 5 target outcomes | untested |
 | A-2 | People confirm drafted entries instead of ignoring them | usability | Requested by the owner, not tried | high | Have agents draft entries in a plain file for 5 days | 8 of 10 finished tasks get logged | untested |
 | A-3 | One log can answer "what did I do?" | desirability | None | high | Ask 10 questions about last month using git and agent-history | 8 of 10 answered. The misses show what to capture | untested |
-| A-4 | Plain files hold up with several agents writing | feasibility | None | med | 4 agents add 200 entries at once | None lost or garbled | untested |
+| A-4 | Plain files hold up with several agents writing | feasibility | 800 of 800 entries kept, see below | med | 4 agents add 200 entries each at once | None lost or garbled | passed 2026-12-26 |
 | A-5 | Agents can keep the services list right | feasibility | None | med | Scan two real repos and compare with a list made by hand | Nothing missing | untested |
+
+### A-4 result
+
+Tested on 2026-12-26 with Node 24 on Linux, on a local ext4 disk. No lock was needed.
+
+| Test | Result |
+| --- | --- |
+| 4 processes start together and add 200 entries each, up to about 12 KB a line | 800 of 800 present, readable, and in each writer's order, in 25 of 25 repeat runs |
+| The same through `node log.mjs add`, one process per entry | 800 of 800 present and readable |
+
+The writers really overlapped: in the runs checked, the writer changed more than 700 times in 800 lines. The first test runs in `npm test`. macOS and network drives were not tested.
 
 ## What already exists
 
