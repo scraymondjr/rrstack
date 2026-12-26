@@ -2,7 +2,7 @@
 
 What the ADE is for, and how to settle a tradeoff while building it. Terms are defined in [`ONTOLOGY.md`](ONTOLOGY.md). The assumptions behind this page, and the build order, are in [`DISCOVERY.md`](DISCOVERY.md).
 
-**Version 1, decided 2026-12-25.** To change it, edit this page, raise the version, and add the reason under [Decisions](#decisions).
+**Version 2, decided 2026-12-26.** Version 1 was decided on 2026-12-25. To change it, edit this page, raise the version, and add the reason under [Decisions](#decisions).
 
 The ADE is where one person runs several products with agents. It keeps what exists, what happened, and what is waiting on the person.
 
@@ -42,6 +42,7 @@ The kernel holds no opinion about what an agent may do. That lives in the agent'
 | Work continues without the person | 3 or fewer asks per project per day | Not measured |
 | Nothing runs unseen | Every service listed for every product | Not recorded |
 | Agents can run all of it | Every action has a command | Actions go through the web page |
+| Go deep on several topics without leaving one long chat | Every check in [requirement R-1](REQUIREMENTS.md#r-1-one-long-chat-that-splits-into-topic-threads) passes | One conversation at a time, with no topic threads |
 
 ## 3. Non-Goals (Anti-Scope)
 
@@ -71,7 +72,7 @@ These apply to building the ADE itself:
 
 ## Decisions
 
-The owner settled these for version 1 on 2026-12-25.
+The owner settled the first four for version 1 on 2026-12-25, and the last for version 2 on 2026-12-26.
 
 | Question | Decision | Why |
 | --- | --- | --- |
@@ -79,3 +80,4 @@ The owner settled these for version 1 on 2026-12-25.
 | Who owns a project's hard gates? | That project's charter. The kernel only pauses, asks, and records | A default list in the kernel would decide what agents may do, which is a non-goal |
 | Who is it for? | One person first | Sharing it adds accounts and permissions to every record |
 | What gets built first? | The activity log, with the person in it as an actor | It answers the stated problem, and every other part writes to it |
+| Must one long chat split into topic threads? | Yes, however it is built | The person wants to go deep on several topics in parallel and keep the main chat going |

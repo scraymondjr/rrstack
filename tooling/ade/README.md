@@ -4,7 +4,7 @@ ADE is the project workbench: a local page for following one project, asking que
 
 Read [`AGENTS.md`](AGENTS.md) before changing the app. Design decisions live in [`DESIGN.md`](DESIGN.md).
 
-What the ADE is for is in [`CHARTER.md`](CHARTER.md), its terms are in [`ONTOLOGY.md`](ONTOLOGY.md), and the evidence is in [`DISCOVERY.md`](DISCOVERY.md). The milestones, and what to build next, are in [`AGENTS.md`](AGENTS.md#milestones).
+What the ADE is for is in [`CHARTER.md`](CHARTER.md), its terms are in [`ONTOLOGY.md`](ONTOLOGY.md), the features it must have are in [`REQUIREMENTS.md`](REQUIREMENTS.md), and the evidence is in [`DISCOVERY.md`](DISCOVERY.md). The milestones, and what to build next, are in [`AGENTS.md`](AGENTS.md#milestones).
 
 ## Run locally
 

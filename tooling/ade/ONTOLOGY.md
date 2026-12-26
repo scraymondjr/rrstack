@@ -2,7 +2,7 @@
 
 The words the ADE uses, what each one means, and how they relate. Use these names in files, commands, and screens. The reasons are in [`CHARTER.md`](CHARTER.md).
 
-**Version 1, decided 2026-12-25**, with the [charter](CHARTER.md#decisions).
+**Version 2, decided 2026-12-26**, with the [charter](CHARTER.md#decisions).
 
 ## Map
 
@@ -67,6 +67,8 @@ A new product starts with one project, so the split only shows when a second eff
 | Entry | One line in the activity log: who, what, why, when | Never edited, only corrected by a new entry |
 | Decision | An entry that records a choice and its reason | Made by the person or an agent |
 | Session | One run of an agent | Opens into its messages and actions |
+| Main chat | The long-running conversation the person keeps coming back to | Stays usable while threads work |
+| Thread | A conversation split off from the main chat for one topic | Starts from a brief and reports back |
 | Artifact | A file or output that can be opened | Can be the proof for a test |
 | Ask | Something waiting on the person: decide, do, or answer | Closing it drafts the person's log entry |
 | Gate | A rule that turns an action into an ask | Lives in a charter or an agent definition |
