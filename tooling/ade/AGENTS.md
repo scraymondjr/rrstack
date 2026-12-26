@@ -1,6 +1,6 @@
 # ADE agent handoff
 
-**Start here:** read [`CHARTER.md`](CHARTER.md), then [`ONTOLOGY.md`](ONTOLOGY.md) and [`REQUIREMENTS.md`](REQUIREMENTS.md), then build [milestone 1](#milestone-1-one-activity-log). The charter is decided. Do not reopen it unless the owner asks.
+**Start here:** read [`CHARTER.md`](CHARTER.md), then [`ONTOLOGY.md`](ONTOLOGY.md) and [`REQUIREMENTS.md`](REQUIREMENTS.md), then work on the first of the [milestones](#milestones) whose test has not passed. The charter is decided. Do not reopen it unless the owner asks.
 
 This folder is the Agent Development Environment workbench. A later agent should be able to run it, test it, and keep building it with no chat history.
 
