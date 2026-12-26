@@ -40,6 +40,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 | [product-model](core/skills/product-model/SKILL.md) | Keeps a lightweight model of the product (data, interface, workflow, use cases, specs, milestones) above the code so people and agents share one view of what exists and what is left. |
 | [first-principles](core/skills/first-principles/SKILL.md) | Solves a stuck or hard-to-reverse problem from checked facts instead of copied answers or the question's default framing. |
 | [decision-tree](core/skills/decision-tree/SKILL.md) | Decides how much design effort to spend, starting from the risks: just do low-risk work, and run high-risk work in small chunks with go/no-go checkpoints. |
+| [problem-lenses](core/skills/problem-lenses/SKILL.md) | Thinks a problem through with five frameworks, then merges the findings into one page sorted by known or unknown and by risk. |
 | [solution-shootout](core/skills/solution-shootout/SKILL.md) | Lays out a few distinct options side by side before one is chosen. |
 | [stack-picker](core/skills/stack-picker/SKILL.md) | Makes a sourced stack decision, with a free-to-paid path and an exit plan. |
 | [idea-teardown](core/skills/idea-teardown/SKILL.md) | Works out how a linked product or idea functions, and what it suggests building. |
