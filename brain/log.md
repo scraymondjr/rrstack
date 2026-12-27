@@ -13,3 +13,4 @@ Append-only. Add a dated entry when a page is seeded or revised. Do not rewrite 
 - **2026-12-24:** Added [[patterns/system-one-model-selection]], a rubric for routing a pipeline step to code, an extraction model, a decision model, or a System Two LLM.
 - **2026-12-24:** Added worked examples to [[principles/empirical-behavioral-proxies]]: docs search, coding agent, and incident runbooks, each sorting causal from correlated proxy signals and validating against ground truth.
 - **2026-12-27:** Added draft [[patterns/catalog-config-secrets]]: a catalog of services and assets that holds plain settings and points to secrets by name.
+- **2026-12-27:** Tested automatic review and merge (#57): this line arrived in a pull request that Claude reviewed and the merge gate merged.
