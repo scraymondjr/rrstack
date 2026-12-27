@@ -21,6 +21,7 @@ Catalog of pages in `brain/`. Query this file first.
 
 | Page | Status | Tags |
 | --- | --- | --- |
+| [[patterns/agent-direction-baseline]] | active | agents, delegation, job-description, evals, feedback-loop |
 | [[patterns/agent-tool-feedback]] | active | mcp, tools, feedback |
 | [[patterns/deterministic-risk-floors]] | active | review, risk, auto-merge |
 | [[patterns/risk-based-decision-tree]] | active | decisions, risk, planning |
