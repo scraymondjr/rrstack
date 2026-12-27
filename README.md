@@ -66,7 +66,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 | Skill | What it does |
 | --- | --- |
 | [ux-review](core/skills/ux-review/SKILL.md) | Reviews a UI change the way a UX researcher would: users and goals first, then the rendered result, with heuristics as a last check. |
-| [review-lenses](core/skills/review-lenses/SKILL.md) | Reviews a code change through nine ways it can fail in real use, starting with the unchanged code that depends on it. Not a style review. |
+| [review-lenses](core/skills/review-lenses/SKILL.md) | Reviews a change to code, docs, or skills through nine ways it can fail in real use, starting with what still relies on the old behavior. Not a style review. |
 | [prune-tests](core/skills/prune-tests/SKILL.md) | Cuts a test suite to the smallest set that still kills every mutant it kills today. |
 | [prune-complexity](core/skills/prune-complexity/SKILL.md) | Cuts accidental complexity with strict types, exhaustive unions, and behavior-preserving refactors. |
 | [prune-dead](core/skills/prune-dead/SKILL.md) | Deletes code and files that have no live path from a real entry point. |
