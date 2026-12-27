@@ -8,6 +8,7 @@
 # claude (no tools, no project context), then has every judge score every output.
 # Finished cells are skipped; failed generations and invalid judge replies are left missing
 # so a rerun retries them.
+# Test line for the merge gate. This pull request must stay open.
 #
 # <eval-dir>/
 #   variants/<arm>.md  skill body per arm (frontmatter ok); an empty file = no-skill placebo;
