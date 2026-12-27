@@ -1,0 +1,25 @@
+id: UC-23
+title: Exported code keeps its agent surface and guardrails
+statement: As a technical person, I get the MCP server, OpenAPI, agent card, grants, approvals, mandates and audit in exported code, so that leaving the Factory does not remove agent safety or agent-readiness.
+status: planned
+milestone: M5
+roles:
+  - builder
+  - agent
+traceability:
+  channels:
+    - app-mcp
+    - app-rest
+  entities:
+    - AgentGrant
+    - ApprovalRequest
+    - AuditEvent
+  workflows:
+    - export-code
+  policies:
+    - surface-parity
+    - agents-are-principals
+    - no-agent-self-approval
+    - agent-ready-conformance
+notes: >
+  Proposed 2026-12-06; not confirmed by Stephen.

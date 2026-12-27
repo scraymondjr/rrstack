@@ -1,0 +1,24 @@
+id: UC-16
+title: Publish and share by link
+statement: As a person, I can publish an app and share it by invite or by a public read-only or form link, so that my family, team or clients can use it.
+status: planned
+milestone: M3
+roles:
+  - person
+traceability:
+  screens:
+    - share-settings
+  tools:
+    - factory_publish
+  entities:
+    - ShareLink
+    - App
+    - ApprovalRequest
+  workflows:
+    - publish-share
+  policies:
+    - public-share-scope
+    - no-agent-self-approval
+    - agent-ready-conformance
+notes: >
+  Proposed 2026-12-06; not confirmed by Stephen.

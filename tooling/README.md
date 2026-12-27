@@ -10,4 +10,6 @@ Organize one folder per stack, such as `tooling/react/` or `tooling/cloudflare/`
 
 [`ade/`](ade/README.md) is the local project workbench: the working single-project app, the Direction B v2 design mockup, and the agent handoff docs. Start at [`ade/AGENTS.md`](ade/AGENTS.md).
 
+[`app-factory/`](app-factory/README.md) is the App Factory product model, draft App Model schema, and the Dec 24 execution plan for building agent-ready apps. Start at [`app-factory/README.md`](app-factory/README.md).
+
 [`layer-check.py`](../core/skills/layered-architecture/scripts/layer-check.py) fails a TypeScript, JavaScript, or Python project when a package imports from a higher layer, joins a package cycle, or has no layer. It lives with the [`layered-architecture`](../core/skills/layered-architecture/SKILL.md) skill; copy it from there.

@@ -1,0 +1,1 @@
+{ "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json", "name": "ade.threads", "version": "0.1.0", "title": "ADE topic threads", "description": "Opens a separate, isolated session for each side topic of a chat." }

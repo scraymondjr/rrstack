@@ -1,0 +1,22 @@
+id: UC-15
+title: Start from a template
+statement: As a person, I can start from a gift list, chore chart, small inventory or client intake template and change it by chat, so that I begin with something that works.
+status: planned
+milestone: M3
+roles:
+  - person
+traceability:
+  screens:
+    - template-gallery
+  tools:
+    - factory_create_app
+  entities:
+    - Template
+    - App
+    - AppModel
+  workflows:
+    - template-instantiate
+notes: >
+  Each template ships with its own specs; small inventory and gift list
+  include the optional commerce module. The two agent-to-agent templates are
+  UC-40 and UC-41 (M4). Proposed 2026-12-06; not confirmed by Stephen.

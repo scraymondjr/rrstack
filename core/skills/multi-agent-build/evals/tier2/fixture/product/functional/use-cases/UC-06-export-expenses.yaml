@@ -1,0 +1,12 @@
+id: UC-06
+title: Export expenses
+statement: As the owner of the ledger, I can export my expenses as CSV or JSON so that I can use them elsewhere.
+status: planned
+milestone: M1
+roles:
+  - owner
+traceability:
+  screens: []
+  entities:
+    - Expense
+  workflows: []

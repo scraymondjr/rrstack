@@ -40,6 +40,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 | [product-model](core/skills/product-model/SKILL.md) | Keeps a lightweight model of the product (data, interface, workflow, use cases, specs, milestones) above the code so people and agents share one view of what exists and what is left. |
 | [first-principles](core/skills/first-principles/SKILL.md) | Solves a stuck or hard-to-reverse problem from checked facts instead of copied answers or the question's default framing. |
 | [decision-tree](core/skills/decision-tree/SKILL.md) | Decides how much design effort to spend, starting from the risks: just do low-risk work, and run high-risk work in small chunks with go/no-go checkpoints. |
+| [problem-lenses](core/skills/problem-lenses/SKILL.md) | Thinks a problem through with five frameworks, then merges the findings into one page sorted by known or unknown and by risk. |
 | [solution-shootout](core/skills/solution-shootout/SKILL.md) | Lays out a few distinct options side by side before one is chosen. |
 | [stack-picker](core/skills/stack-picker/SKILL.md) | Makes a sourced stack decision, with a free-to-paid path and an exit plan. |
 | [idea-teardown](core/skills/idea-teardown/SKILL.md) | Works out how a linked product or idea functions, and what it suggests building. |
@@ -49,7 +50,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 
 | Skill | What it does |
 | --- | --- |
-| [multi-agent-build](core/skills/multi-agent-build/SKILL.md) | Runs several agents on one repo: a lead owns the product model, writes specs, and queues tasks, workers build one task each, and a fresh reviewer checks each result. |
+| [multi-agent-build](core/skills/multi-agent-build/SKILL.md) | Runs several agents on one repo: a lead owns the product model, writes specs, and builds what fits in one session. Larger work goes to workers on a cheaper model, one task each, and the lead's checks or a fresh reviewer accept each result. Ships an eval suite. |
 | [ui-craft](core/skills/ui-craft/SKILL.md) | A build-time routine for clean UI: start from what exists, cut what the user does not need, arrange, settle the states, then check the rendered screen. |
 | [deep-prompt](core/skills/deep-prompt/SKILL.md) | Aims and deepens a costly-to-get-wrong task before running it: check the goal and unstated assumptions, ask for deeper work, and for high stakes add a blind critique. |
 | [prompt-breakdown](core/skills/prompt-breakdown/SKILL.md) | Breaks down a larger coding prompt: intent before coding, then the outcome, decisions, and talking points. Needs [one line in your agent instructions](#prompt-breakdown). |
@@ -57,6 +58,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 | [eval-skill](core/skills/eval-skill/SKILL.md) | Evaluates a skill or a change to one with blind runs, an A/A noise floor, swapped-order A/B, and a held-out set. |
 | [agent-history](core/skills/agent-history/SKILL.md) | Ingests Claude Code and Codex session logs into SQLite, redacts secrets, and reports repeated commands, token cost, and runaway sessions. [Details](#agent-session-history). |
 | [artifact-source-map](core/skills/artifact-source-map/SKILL.md) | Records where each extracted field in an artifact came from. |
+| [keep-focus](core/skills/keep-focus/SKILL.md) | Holds a session to one main goal you set, parks side ideas, and names drift. In Claude Code a hook repeats the goal on every prompt. [Turn on the hook](#keep-focus). |
 | [layered-architecture](core/skills/layered-architecture/SKILL.md) | Puts every package in a numbered layer and fails on upward dependencies, package cycles, and unassigned packages, checked against the real import graph. |
 
 ### Review and verify
@@ -64,6 +66,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 | Skill | What it does |
 | --- | --- |
 | [ux-review](core/skills/ux-review/SKILL.md) | Reviews a UI change the way a UX researcher would: users and goals first, then the rendered result, with heuristics as a last check. |
+| [review-lenses](core/skills/review-lenses/SKILL.md) | Reviews a change to code, docs, or skills through nine ways it can fail in real use, starting with what still relies on the old behavior. Not a style review. |
 | [prune-tests](core/skills/prune-tests/SKILL.md) | Cuts a test suite to the smallest set that still kills every mutant it kills today. |
 | [prune-complexity](core/skills/prune-complexity/SKILL.md) | Cuts accidental complexity with strict types, exhaustive unions, and behavior-preserving refactors. |
 | [prune-dead](core/skills/prune-dead/SKILL.md) | Deletes code and files that have no live path from a real entry point. |
@@ -76,6 +79,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 | [visual-first](core/skills/visual-first/SKILL.md) | Presents information in the densest medium (diagram, chart, table, image) and keeps words in a supporting role. |
 | [visual-explainer](core/skills/visual-explainer/SKILL.md) | Turns an architecture, a diff, a plan, or a comparison into an HTML page. |
 | [diagram-design](core/skills/diagram-design/SKILL.md) | Draws editorial HTML and SVG diagrams. |
+| [project-diagrams](core/skills/project-diagrams/SKILL.md) | Keeps a small living set of diagrams (architecture, infrastructure, product map) that shows what exists and what is planned, and ties updates to milestones. |
 | [pr-description](core/skills/pr-description/SKILL.md) | Writes a pull request title and description that can be reviewed on a phone in about a minute. |
 | [catch-me-up](core/skills/catch-me-up/SKILL.md) | Catches you up after time away: what was done, decided, and left open, checked against live state. |
 
@@ -87,6 +91,7 @@ Also in `core/`: the [rrstack](core/skills/rrstack/SKILL.md) skill for working i
 - `diagram-design` is Cathryn Lavery's [diagram-design](https://github.com/cathrynlavery/diagram-design/tree/bba73a8115d619bf7b48256b1bf81d5351f26463) skill, copied under the [MIT license](https://github.com/cathrynlavery/diagram-design/blob/bba73a8115d619bf7b48256b1bf81d5351f26463/LICENSE).
 - `visual-explainer` is by Nico Bailon (MIT).
 - `agent-history` is inspired by [Atel](https://github.com/grahamhelton/atel/tree/33cec48b66efe43659087c74a75d5e0455596f25) and does not include Atel's code.
+- `review-lenses` is inspired by [a post by @cto_junior](https://x.com/cto_junior/status/2136894779598450762). Its wording and examples are our own.
 
 Each imported folder carries its license.
 
@@ -97,6 +102,12 @@ Agents rarely load this skill from its description alone. Add this line to your 
 ```text
 Before coding a prompt that adds a feature or has several requirements, load the prompt-breakdown skill. Skip it for questions, small fixes, and follow-ups.
 ```
+
+### keep-focus
+
+`/keep-focus design the general framework` sets the goal for this session (`/rrstack:keep-focus` if another command has the short name). With no text, the agent proposes a goal and you confirm it.
+
+The plugin installs the hook that repeats the goal. `bin/sync` links files and does not edit your settings, so add the hook once from [What enforces it](core/skills/keep-focus/SKILL.md#what-enforces-it). Without the hook, including in Codex, Cursor, and Gemini CLI, the skill works by instruction only and is not enforced.
 
 ## How I think
 
@@ -118,6 +129,7 @@ Before coding a prompt that adds a feature or has several requirements, load the
 | [Risk-based decision tree](brain/patterns/risk-based-decision-tree.md) | Let the risk set the design effort. Low risk: act. High risk: confirm the value, then proceed in checkpointed chunks. |
 | [System One model selection](brain/patterns/system-one-model-selection.md) | Route each pipeline step by the shape of its answer: code for exact rules, an extraction model for typed values, a decision model for a pick among listed options, an LLM for open-ended work. |
 | [Agent tool feedback](brain/patterns/agent-tool-feedback.md) | Give agents a tool for reporting friction with their other tools. |
+| [Catalog, Config Store and Secret Vault](brain/patterns/catalog-config-secrets.md) | *Draft.* One list of what each project runs on, with plain settings beside it and secrets listed by name only. |
 | [Three-zone autonomous codebase](brain/patterns/three-zone-autonomous-codebase.md) | *Draft.* Slow human-reviewed shell, fast autonomous core, contracts between them. |
 | [Agent commerce and the portable user footprint](brain/principles/agent-commerce-and-portable-footprint.md) | *Draft.* A personal agent should switch providers for you, working from a private, portable profile you own. |
 
@@ -125,7 +137,7 @@ Before coding a prompt that adds a feature or has several requirements, load the
 
 - [Proof of work and AI](brain/ideas/proof-of-work-and-ai.md): Bitcoin's proof of work anchors a digital ledger to the physical world. People and reality may play the same role for AI.
 
-This repo also runs on its own advice. [REVIEW.md](REVIEW.md) is the deterministic-risk-floor rubric an automated reviewer applies to every pull request here, and [`tooling/`](tooling/README.md) holds a banned-pattern linter.
+This repo also runs on its own advice. [REVIEW.md](REVIEW.md) is the deterministic-risk-floor rubric an automated reviewer applies to every pull request here, and [`tooling/`](tooling/README.md) holds a banned-pattern linter, the ADE project workbench, and the [`app-factory`](tooling/app-factory/README.md) product model and execution plan.
 
 [`references/`](references/README.md) is the reading shelf: one short note per outside source, in my own words.
 
@@ -133,7 +145,7 @@ This repo also runs on its own advice. [REVIEW.md](REVIEW.md) is the determinist
 
 | Client | How | What you get |
 | --- | --- | --- |
-| Claude Code | Plugin, or `bin/sync` | Skills, commands, subagents |
+| Claude Code | Plugin, or `bin/sync` | Skills, commands, subagents. The plugin also installs the `keep-focus` hook |
 | Codex | `bin/sync` to `~/.agents/skills` | Skills |
 | Cursor | `bin/sync` to `~/.cursor/skills` | Skills |
 | Gemini CLI | `bin/sync` to `~/.agents/skills`, which Gemini CLI already reads. `--gemini` is only for setups that do not. | Skills |
@@ -156,7 +168,7 @@ Material is split so the same sync tool can install a different mix on each mach
 `bin/sync` walks the selected layers from left to right. Later layers win when two skills, commands, or agents share a destination name. An extra checkout passed with `--from` (or `RRSTACK_FROM`) is applied after this repo and wins the same way.
 
 ```text
-core/         generic skills, commands, agents, MCP examples; the plugin root
+core/         generic skills, commands, agents, hooks, MCP examples; the plugin root
 personal/     same shape, publishable personal material
 work/         README only, on purpose
 brain/        principles, patterns, ideas, and source notes
@@ -214,7 +226,7 @@ Pass `--home` to target a directory other than `$HOME`. That is how the smoke te
 
 ### Claude Code plugin
 
-You can install the core layer as a plugin instead of, or in addition to, `bin/sync`. The marketplace file is `.claude-plugin/marketplace.json`. The plugin manifest is `core/.claude-plugin/plugin.json`, and the plugin source is `./core`, which is the standard skills / commands / agents layout.
+You can install the core layer as a plugin instead of, or in addition to, `bin/sync`. The marketplace file is `.claude-plugin/marketplace.json`. The plugin manifest is `core/.claude-plugin/plugin.json`, and the plugin source is `./core`, which is the standard skills / commands / agents / hooks layout.
 
 In a Claude Code session:
 

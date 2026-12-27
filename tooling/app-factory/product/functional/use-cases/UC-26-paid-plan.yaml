@@ -1,0 +1,16 @@
+id: UC-26
+title: Pay for more capacity
+statement: As a person, I can pay a small monthly fee for higher caps and a custom domain, so that the Factory can cover its costs when it grows.
+status: planned
+milestone: backlog
+roles:
+  - person
+traceability:
+  screens:
+    - usage-and-plan
+  entities:
+    - UsageCounter
+    - Workspace
+notes: >
+  Only after D12 changes. Hosting terms must allow commercial use first.
+  Proposed 2026-12-06; not confirmed by Stephen.

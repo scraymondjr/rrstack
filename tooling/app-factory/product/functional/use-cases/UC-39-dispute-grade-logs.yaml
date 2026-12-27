@@ -1,0 +1,19 @@
+id: UC-39
+title: Keep a tamper-evident record and export a dispute bundle
+statement: As a person, I can export one file with everything that happened in a negotiation (messages, proposals, mandate version, verification, my decisions) and verify it was not altered, so that I can resolve a dispute.
+status: planned
+milestone: M4
+roles:
+  - person
+traceability:
+  entities:
+    - InteractionLog
+    - DisputeCase
+  workflows:
+    - dispute-export
+  policies:
+    - interaction-log-immutable
+    - counterparty-privacy
+notes: >
+  Not legal advice; retention default needs counsel (Q-D4). Proposed
+  2026-12-06; not confirmed by Stephen.

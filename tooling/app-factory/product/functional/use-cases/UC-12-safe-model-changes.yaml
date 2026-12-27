@@ -1,0 +1,24 @@
+id: UC-12
+title: Change an app safely: see the diff, apply, undo
+statement: As a person, I can see what a change will do in plain words, apply it, and undo it, so that editing by chat never loses my data by surprise.
+status: planned
+milestone: M2
+roles:
+  - person
+  - agent
+traceability:
+  screens:
+    - change-review
+  tools:
+    - factory_propose_change
+    - factory_apply_change
+  entities:
+    - ModelChange
+    - ModelVersion
+    - ApprovalRequest
+  workflows:
+    - model-change
+  policies:
+    - safe-schema-change
+notes: >
+  Proposed 2026-12-06; not confirmed by Stephen.

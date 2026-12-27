@@ -1,0 +1,190 @@
+{
+  "schemaVersion": "0",
+  "app": {
+    "id": "my-accounts",
+    "name": "My accounts",
+    "description": "Bills and subscriptions, with an agent that renegotiates or cancels within a mandate.",
+    "template": "my-accounts"
+  },
+  "entities": [
+    {
+      "id": "account",
+      "name": "Account",
+      "plural": "Accounts",
+      "titleField": "provider",
+      "statusSet": "accountStates",
+      "fields": [
+        {
+          "id": "provider",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "id": "kind",
+          "kind": "choice",
+          "choices": [
+            "insurance",
+            "phone",
+            "internet",
+            "subscription",
+            "other"
+          ]
+        },
+        {
+          "id": "monthlyCost",
+          "kind": "money"
+        },
+        {
+          "id": "renewsOn",
+          "kind": "date"
+        },
+        {
+          "id": "contact",
+          "kind": "text"
+        },
+        {
+          "id": "agentEndpoint",
+          "kind": "link"
+        },
+        {
+          "id": "notes",
+          "kind": "longText"
+        }
+      ]
+    }
+  ],
+  "statusSets": [
+    {
+      "id": "accountStates",
+      "statuses": [
+        "active",
+        "renegotiating",
+        "cancelling",
+        "closed"
+      ],
+      "transitions": [
+        {
+          "from": "active",
+          "to": "renegotiating",
+          "agent": "allowed"
+        },
+        {
+          "from": "renegotiating",
+          "to": "active",
+          "agent": "approval"
+        },
+        {
+          "from": "active",
+          "to": "cancelling",
+          "agent": "approval"
+        },
+        {
+          "from": "cancelling",
+          "to": "closed",
+          "agent": "forbidden"
+        }
+      ]
+    }
+  ],
+  "views": [
+    {
+      "id": "all",
+      "entity": "account",
+      "kind": "table",
+      "fields": [
+        "provider",
+        "kind",
+        "monthlyCost",
+        "renewsOn"
+      ]
+    },
+    {
+      "id": "renewals",
+      "entity": "account",
+      "kind": "calendar",
+      "fields": [
+        "provider",
+        "renewsOn"
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "renewalSoon",
+      "trigger": {
+        "on": "schedule",
+        "entity": "account",
+        "cron": "0 8 * * *"
+      },
+      "actions": [
+        {
+          "do": "notify"
+        }
+      ]
+    }
+  ],
+  "policy": {
+    "agentDefaults": {
+      "tools": [
+        "read",
+        "create",
+        "setStatus"
+      ],
+      "spendLimitPerAction": 0,
+      "approvalThreshold": 0
+    }
+  },
+  "agent": {
+    "represents": "Stephen R.",
+    "disclosure": "I am an AI agent acting for Stephen R. His contact: see humanContact.",
+    "humanContact": "stephen via app inbox",
+    "skills": [],
+    "mandateTemplates": [
+      {
+        "id": "lower-premium",
+        "objective": "Lower the monthly premium with coverage unchanged",
+        "limits": [
+          {
+            "term": "monthlyCost",
+            "target": 190,
+            "limit": 200,
+            "private": true
+          },
+          {
+            "term": "coverage",
+            "target": "unchanged",
+            "limit": "unchanged"
+          }
+        ],
+        "mayShare": [
+          "policyNumber",
+          "currentRate",
+          "claimFreeYears"
+        ],
+        "commitAuthority": "conditional",
+        "maxRounds": 8,
+        "expiresInDays": 14
+      }
+    ],
+    "ceilings": {
+      "maxCommitmentAmount": 500,
+      "maxRounds": 12,
+      "maxTermDays": 400
+    }
+  },
+  "useCases": [
+    {
+      "id": "UC-1",
+      "statement": "As a person, I can start a renegotiation for an account within an active mandate and sign off the result.",
+      "specs": [
+        {
+          "id": "AC-01",
+          "rule": "An offer outside the mandate is escalated, never answered.",
+          "examples": [
+            "Insurer offers $205 with roadside coverage dropped; the owner is asked."
+          ]
+        }
+      ]
+    }
+  ]
+}

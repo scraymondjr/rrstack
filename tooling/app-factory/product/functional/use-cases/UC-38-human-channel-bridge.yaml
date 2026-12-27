@@ -1,0 +1,21 @@
+id: UC-38
+title: When the other side has no agent, my agent uses email or a web form, with my approval
+statement: As a person, I can let my agent contact a company by email or web form, with its disclosure, under my approval mode, and see replies turned into proposed terms beside the original text, so that negotiation works even though most companies have no agent yet.
+status: planned
+milestone: M4
+roles:
+  - person
+  - agent
+traceability:
+  channels:
+    - human-channel-bridge
+  entities:
+    - HumanChannelMessage
+  workflows:
+    - human-channel-negotiation
+  policies:
+    - human-bridge-rules
+    - ai-disclosure
+notes: >
+  The honest bridge: counterparties without agents are the common case
+  (research section 6). Proposed 2026-12-06; not confirmed by Stephen.

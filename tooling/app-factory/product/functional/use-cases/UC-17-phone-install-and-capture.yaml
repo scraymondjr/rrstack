@@ -1,0 +1,17 @@
+id: UC-17
+title: Use my apps on my phone and capture by sharing
+statement: As a person, I can install the app on my phone's home screen and share a link into it from a store app or browser, so that capture happens where I find things.
+status: planned
+milestone: M3
+roles:
+  - person
+traceability:
+  channels:
+    - web-pwa
+    - share-target
+  entities:
+    - Record
+    - Product
+notes: >
+  iOS share-to-PWA is the risk (Q-I1). Proposed 2026-12-06; not confirmed by
+  Stephen.

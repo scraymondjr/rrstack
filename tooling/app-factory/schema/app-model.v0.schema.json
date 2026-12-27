@@ -1,0 +1,590 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/app-factory/app-model.v0.schema.json",
+  "title": "App Factory AppModel v0 (PROPOSED, 2026-12-06, v2)",
+  "description": "Draft schema for one app. Mirrors the product-model skill: entities, fields, views, statuses, workflows, policies, use cases and specs. v2: every app gets the agent-ready checklist generated from this model (no per-app switches); the `agent` block configures the app's agent identity, skills and mandates templates for agent-to-agent use; commerce types belong to the optional `commerce` module.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "app",
+    "entities",
+    "views"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": "0"
+    },
+    "app": {
+      "type": "object",
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "template": {
+          "type": "string"
+        }
+      }
+    },
+    "entities": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/entity"
+      }
+    },
+    "statusSets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/statusSet"
+      }
+    },
+    "views": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/view"
+      }
+    },
+    "workflows": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/workflow"
+      }
+    },
+    "policy": {
+      "$ref": "#/$defs/policy"
+    },
+    "useCases": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/useCase"
+      }
+    },
+    "modules": {
+      "type": "array",
+      "description": "Optional modules. Commerce is optional; most apps list none.",
+      "items": {
+        "enum": [
+          "commerce"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "agent": {
+      "type": "object",
+      "description": "The app's own agent as seen by other agents. The agent-ready checklist (technical/agent-ready.md) is generated for every app whether or not this block exists; this block only configures identity, offered skills and negotiation rules.",
+      "properties": {
+        "represents": {
+          "type": "string",
+          "description": "Who the agent acts for, shown to counterparties"
+        },
+        "disclosure": {
+          "type": "string"
+        },
+        "humanContact": {
+          "type": "string"
+        },
+        "accessPolicy": {
+          "type": "object",
+          "properties": {
+            "allowPaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "disallowPaths": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "aiUsage": {
+              "type": "object",
+              "properties": {
+                "search": {
+                  "type": "boolean"
+                },
+                "aiInput": {
+                  "type": "boolean"
+                },
+                "aiTrain": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "skills": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "visibility"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "visibility": {
+                "enum": [
+                  "public",
+                  "extended"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "read",
+                  "negotiate"
+                ]
+              },
+              "workflow": {
+                "$ref": "#/$defs/id"
+              },
+              "needsMandate": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "mandateTemplates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "objective"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "objective": {
+                "type": "string"
+              },
+              "limits": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "term"
+                  ],
+                  "properties": {
+                    "term": {
+                      "type": "string"
+                    },
+                    "target": {},
+                    "limit": {},
+                    "private": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              },
+              "mayShare": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "commitAuthority": {
+                "enum": [
+                  "none",
+                  "conditional",
+                  "standing"
+                ]
+              },
+              "maxRounds": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "expiresInDays": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "ceilings": {
+          "type": "object",
+          "properties": {
+            "maxCommitmentAmount": {
+              "type": "number",
+              "minimum": 0
+            },
+            "maxRounds": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxTermDays": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-zA-Z0-9_-]*$"
+    },
+    "entity": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "fields"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "plural": {
+          "type": "string"
+        },
+        "titleField": {
+          "$ref": "#/$defs/id"
+        },
+        "statusSet": {
+          "$ref": "#/$defs/id"
+        },
+        "commerceType": {
+          "enum": [
+            "none",
+            "product",
+            "offer",
+            "cart",
+            "purchaseIntent",
+            "order"
+          ],
+          "description": "Only valid when `modules` includes commerce."
+        },
+        "fields": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/field"
+          }
+        }
+      }
+    },
+    "field": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "text",
+            "longText",
+            "number",
+            "money",
+            "date",
+            "boolean",
+            "choice",
+            "link",
+            "image",
+            "person",
+            "relation",
+            "computed"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "relation": {
+          "$ref": "#/$defs/id"
+        },
+        "computed": {
+          "type": "object",
+          "properties": {
+            "op": {
+              "enum": [
+                "sum",
+                "count",
+                "min",
+                "max",
+                "remaining"
+              ]
+            },
+            "of": {
+              "type": "string"
+            }
+          }
+        },
+        "visibility": {
+          "enum": [
+            "everyone",
+            "creatorOnly",
+            "hiddenFromNamed"
+          ]
+        }
+      }
+    },
+    "statusSet": {
+      "type": "object",
+      "required": [
+        "id",
+        "statuses"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "statuses": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "transitions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "from",
+              "to"
+            ],
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "reasonRequired": {
+                "type": "boolean"
+              },
+              "agent": {
+                "enum": [
+                  "allowed",
+                  "approval",
+                  "forbidden"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "view": {
+      "type": "object",
+      "required": [
+        "id",
+        "entity",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "entity": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "list",
+            "table",
+            "board",
+            "calendar",
+            "gallery",
+            "form",
+            "detail"
+          ]
+        },
+        "groupBy": {
+          "type": "string"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "filter": {
+          "type": "string"
+        },
+        "public": {
+          "enum": [
+            "none",
+            "read",
+            "form"
+          ]
+        }
+      }
+    },
+    "workflow": {
+      "type": "object",
+      "required": [
+        "id",
+        "trigger",
+        "actions"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "trigger": {
+          "type": "object",
+          "required": [
+            "on"
+          ],
+          "properties": {
+            "on": {
+              "enum": [
+                "recordCreated",
+                "statusChanged",
+                "schedule",
+                "agentRequest"
+              ]
+            },
+            "entity": {
+              "type": "string"
+            },
+            "to": {
+              "type": "string"
+            },
+            "cron": {
+              "type": "string"
+            }
+          }
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "do"
+            ],
+            "properties": {
+              "do": {
+                "enum": [
+                  "setField",
+                  "notify",
+                  "createRecord",
+                  "requestApproval",
+                  "webhook"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "properties": {
+        "agentDefaults": {
+          "type": "object",
+          "properties": {
+            "tools": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "spendLimitPerAction": {
+              "type": "number",
+              "minimum": 0
+            },
+            "approvalThreshold": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "roles": {
+          "type": "object"
+        }
+      }
+    },
+    "useCase": {
+      "type": "object",
+      "required": [
+        "id",
+        "statement"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^UC-[0-9]+$"
+        },
+        "statement": {
+          "type": "string"
+        },
+        "specs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "rule": {
+                "type": "string"
+              },
+              "examples": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "given": {
+                "type": "string"
+              },
+              "when": {
+                "type": "string"
+              },
+              "then": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,19 @@
+id: UC-28
+title: Publish an app's offers to shopping agents
+statement: As a small seller using the inventory template, I get my products discoverable by shopping agents through a UCP profile or ACP feed, so that my app sells, not just buys.
+status: planned
+milestone: backlog
+roles:
+  - person
+traceability:
+  channels:
+    - agentic-checkout-adapters
+  entities:
+    - Product
+    - Offer
+  policies:
+    - honest-commerce-disclosure
+    - public-share-scope
+notes: >
+  Optional commerce module, seller side. Merchant-of-record and payments
+  questions need counsel. Proposed 2026-12-06; not confirmed by Stephen.

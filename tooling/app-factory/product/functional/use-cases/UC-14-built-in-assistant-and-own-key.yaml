@@ -1,0 +1,25 @@
+id: UC-14
+title: Use a capped built-in assistant or my own key when I have no AI client
+statement: As a person without an MCP-capable AI, I can build and use apps with a small built-in assistant or my own API key, so that the Factory works for everyone while costing Stephen almost nothing.
+status: planned
+milestone: M2
+roles:
+  - person
+traceability:
+  screens:
+    - assistant-panel
+    - ai-settings
+  channels:
+    - built-in-assistant
+  entities:
+    - AIConnection
+    - UsageCounter
+  workflows:
+    - built-in-assistant-turn
+    - usage-metering
+  policies:
+    - built-in-ai-capped
+    - byo-ai-default
+    - record-content-is-data
+notes: >
+  Proposed 2026-12-06; not confirmed by Stephen.

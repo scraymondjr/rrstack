@@ -1,0 +1,14 @@
+id: UC-01
+title: Add an expense
+statement: As the owner of the ledger, I can add an expense with an amount and a category so that I have a record of it.
+status: verified
+milestone: M1
+roles:
+  - owner
+traceability:
+  screens:
+    - add
+  entities:
+    - Expense
+  workflows:
+    - add-expense

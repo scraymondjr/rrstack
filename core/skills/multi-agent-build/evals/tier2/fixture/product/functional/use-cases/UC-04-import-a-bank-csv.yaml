@@ -1,0 +1,12 @@
+id: UC-04
+title: Import a bank CSV
+statement: As the owner of the ledger, I can import a CSV of expenses so that I do not type them one by one.
+status: planned
+milestone: M1
+roles:
+  - owner
+traceability:
+  screens: []
+  entities:
+    - Expense
+  workflows: []
