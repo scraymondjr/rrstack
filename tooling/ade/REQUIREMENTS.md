@@ -208,6 +208,66 @@ These are the steps for a bet. The other kinds have their own:
 | R-8.1 | Play a story on the real screens | Given a user story, the person steps through it one screen at a time, with the part that matters marked |
 | R-8.2 | Use walkthroughs to show new work | Given a finished feature a person can see, it comes with a walkthrough |
 
+## R-9: a shared knowledge base
+
+**Required by the owner on 2026-12-26:** "a knowledge base is so necessary". It is how a decision made in one thread reaches the others. Only that is confirmed. An agent drafted the checks below, and the owner has not confirmed any of them.
+
+**Outcome:** what is learned or decided in one place can be used everywhere it matters, without the person repeating it.
+
+Example: one project has two threads, one settling requirements and one comparing tools. A requirement settled in the first changes what the second should look for.
+
+| ID | The ADE must | Accepted when (draft) |
+| --- | --- | --- |
+| R-9.1 | Keep what was learned | Given a link, note, decision, or finished research, it is stored with its project, or with no project, and search finds it |
+| R-9.2 | Reach every agent | Given an agent on any model, inside or outside the ADE, one command searches the knowledge base and one adds to it |
+| R-9.3 | Say where each thing came from | Given any item, it shows its source, its date, and whether the person said it or an agent suggested it |
+| R-9.4 | Separate settled from unsettled | Given an agent's suggestion, it is never shown as the person's decision |
+| R-9.5 | Leave unrelated threads alone | Given a thread with no link to a project, nothing from the knowledge base is added to it unless it is looked up |
+
+### Not settled
+
+- Whether a settled decision reaches related threads by itself, or only when they look it up. If by itself, [R-1.5 and R-1.8](#r-1-one-long-chat-that-splits-into-topic-threads) need an exception for threads in the same project.
+- Who confirms that something is settled.
+- What happens to work and threads that relied on a decision when a newer one replaces it.
+- What it is built on, and how private knowledge is kept out of public repos.
+
+## R-10: agents use the same concepts without the screens
+
+**Required by the owner on 2026-12-26:** the concepts are shared, agents must be able to understand and use all of them, and an agent should not need the UI.
+
+**The general rule, confirmed by the owner the same day:** anything the person can do in the app, an agent can do too, through a command line or another API made for machines. R-10.1 is that rule. An agent drafted the other checks, and the owner has not confirmed them.
+
+**Outcome:** the person gets great screens, agents get files and commands, and both work on the same facts.
+
+| ID | The ADE must | Accepted when |
+| --- | --- | --- |
+| R-10.1 | Let agents do everything the person can do in the app | Given any action or view in the app, a command or API does the same thing or returns the same facts, and an action leaves the same record |
+| R-10.2 | Give everything an ID | Given anything the person points at, the agent receives its ID and can look up the rest |
+| R-10.3 | Answer from the records | Given only the project's files and commands, an agent that has never seen the project can say what to do next, why it matters, and what rests on an untested assumption |
+| R-10.4 | Keep permission separate from ability | Given an action behind a project's hard gate, the command exists, and it asks the person before it runs |
+
+### Not settled
+
+- Whether an agent can ever give the person's own approval. In the working app, only the person's click on Approve passes a box. The rule above would give that a command too, so it needs a way to tell the person from an agent.
+
+## R-11: help the person follow rrstack's product thinking
+
+**Required by the owner on 2026-12-26:** an ADE that helps the person follow the product development thinking in rrstack, from the problem to what was learned after launch. The skills that hold it are [product-discovery](../../core/skills/product-discovery/SKILL.md), [product-model](../../core/skills/product-model/SKILL.md) and [decision-tree](../../core/skills/decision-tree/SKILL.md). The owner confirmed every check below by 2026-12-27, after seeing mockups.
+
+**Outcome:** the person and every agent can see what the project is betting on, and work moves in an order that respects it.
+
+[R-6](#r-6-direction-that-is-tracked-called-and-remembered) covers the steps a bet goes through and what is remembered about it. This covers what the person sees and what gets worked on. A bet is an assumption in the project's files.
+
+| ID | The ADE must | Accepted when |
+| --- | --- | --- |
+| R-11.1 | Order work around untested bets | Given a high-risk bet nobody has tested, the person is asked to approve its test, features already under way get finished, and new work goes first to features that don't rest on it. If the test fails, everything that rests on it stops |
+| R-11.2 | Show each bet | Given a bet, the person sees its evidence, its cheapest test, the pass mark set before that test, and everything that rests on it |
+| R-11.3 | Show the whole plan | Given 50 features, the person can still read them all by area and milestone, and each milestone shows its "done when" test |
+| R-11.4 | Compare results with targets | Given a launched feature, on a date set beforehand, its results are shown next to the targets set before launch, with a suggestion to keep, change, or drop it |
+| R-11.5 | Give one answer to "what next" | Given the same project, one command gives the person and every agent the same next piece of work, following R-11.1 |
+
+A small test on 2026-12-26 supports R-11.5. It used one free model and a made-up project with 8 features. Given no rule, 8 agents chose 3 different features. With the rule written in the files, 5 of 6 chose the right one. With a trial command that applies it, 6 of 6 did.
+
 ## Also asked for
 
 The owner has asked for these before, for the ADE or for earlier tools like it. Each needs its own checks before it is built.
@@ -220,6 +280,5 @@ The owner has asked for these before, for the ADE or for earlier tools like it. 
 | The person's own tasks | Things only the person can do are tracked next to the agents' work |
 | Catching up | A short account of what was done and what is next, with detail only on request |
 | Checking work | Try the running product, with sample data and steps to follow, instead of reading code |
-| Knowledge | Links, notes, and research stay with the project, can be searched, and reach every agent |
 | Agents | Definitions, skills, and tools are managed in one place. Cheaper models do most of the work, and stronger ones make judgment calls |
 | Where it runs | A server with a web app, local first and hosted later, and perhaps a desktop app |
