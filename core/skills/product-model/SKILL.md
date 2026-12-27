@@ -36,7 +36,7 @@ The companion skill is [product-discovery](../product-discovery/SKILL.md). It ch
 
 **The connection:** every use case has a **traceability** block naming the screens or tools, channels, entities, workflows, and policies it touches, plus a **status**: `planned` (agreed, not started), `building` (in progress), `done` (implemented, not yet verified), `verified` (see definition below).
 
-**Milestones** (`product/milestones.md`): a named bundle of use case IDs plus an **exit test**. Order milestones so the biggest unknowns are retired first. The current milestone is the first one whose exit test is not ready (not every listed use case is `verified`). When `product/discovery/` exists, the exit test also requires that the latest flow-walk audit has no open drift. New ideas go on the **backlog**, not into the current milestone.
+**Milestones** (`product/milestones.md`): a named bundle of use case IDs plus an **exit test**. When defining or re-planning milestones, put first those that retire the biggest unknowns (impact × uncertainty; see [decision-tree](../decision-tree/SKILL.md)), each still the smallest slice that delivers a real outcome. Reordering after work starts is a human decision. The current milestone is the first one whose exit test is not ready (not every listed use case is `verified`). When `product/discovery/` exists, the exit test also requires that the latest flow-walk audit has no open drift. New ideas go on the **backlog**, not into the current milestone.
 
 ## What "verified" means
 

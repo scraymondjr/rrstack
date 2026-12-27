@@ -23,7 +23,7 @@ Keep it small. Each file is a page or less. Write evidence, not opinions; mark a
 - `tests.md` — one entry per experiment: assumption IDs, method, pass/fail threshold set BEFORE running, cost/time, result with date, decision.
 - `log.md` — dated dogfood and user-feedback notes: who, what they tried, what happened, quote, severity, linked UC/flow or `new`.
 - `audits/YYYY-MM-DD.md` — flow-walk audit results (procedure C).
-- `decisions.md` — keep / change / kill calls with the evidence that drove them.
+- `decisions.md` — keep / change / kill calls per feature, and go / reshape / stop calls per milestone, with the evidence that drove them.
 
 Blank copies live in `templates/`. Copy them into `product/discovery/` before filling them in. Save a filled audit as `audits/YYYY-MM-DD.md` (the blank is `templates/audits/_template.md`).
 
@@ -32,7 +32,7 @@ Blank copies live in `templates/`. Copy them into `product/discovery/` before fi
 ### A. Frame (before specs, or when starting a new product/module)
 
 1. Interview the human (and any provided notes) briefly. Fill `brief.md`. Do not invent users or pain; leave gaps as open questions.
-   - **Request arrives as a solution ("build X"):** first write the friction behind it: who has it and what happens today. Keep X as one candidate, not the brief.
+   - **Request arrives as a solution ("build X"):** ask who has the problem and what happens today. Fill `brief.md` from the answer, and list X under Open questions as one candidate.
    - **Problem worth solving:** is the problem worth a product? Weigh pain intensity and the value of solving it, not just frequency. Record the answer in `brief.md`.
    - **Feeling:** what worry does the user bring to this product, and what should they feel after using it (reassured, capable, clear on the next step)? Record both in `brief.md`; later reviews check that the true state is framed to leave that feeling without hiding anything.
    - **Return pull:** what part of the product, or the product as a whole, makes users come back often? Name the pull: functional need, habit/reward loop, companion mechanics built around the core feature, or intentionally infrequent. Record it in `brief.md` so later reviews can check against it. Full definitions and examples are in the rrstack repo, [product UX pillars](https://github.com/scraymondjr/rrstack/blob/main/brain/principles/product-ux-pillars.md).
@@ -80,7 +80,7 @@ The builders use the product for the real job. Every friction, surprise, or work
 - [ ] Every UC in the milestone traces to the brief's job or a success signal.
 - [ ] Riskiest assumptions for this milestone are `supported` or explicitly accepted as risk by the human.
 - [ ] Success signals this milestone affects are instrumented.
-- [ ] A go, reshape, or stop call for the next milestone is recorded in `decisions.md` with its evidence (see [decision-tree](../decision-tree/SKILL.md)).
+- [ ] A go, reshape, or stop call on opening the next milestone is recorded in `decisions.md` with its evidence and confirmed by the human (see [decision-tree](../decision-tree/SKILL.md)). Skip this when no milestone follows.
 
 ## Templates
 
