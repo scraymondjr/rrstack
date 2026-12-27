@@ -45,7 +45,7 @@ Plain does not mean public. Account IDs, private addresses, costs, and owners st
 
 ## One file per project
 
-Keep the file in the project's repo, so every change has a history and a review. If the repo is public, keep the file in a private repo instead, not in an ignored file inside the public one. A small made-up example:
+"Project" here means one app or site and its repo, which the ADE calls a product. Keep the file in that repo, so every change has a history and a review. If the repo is public, keep the file in a private repo instead, not in an ignored file inside the public one. A small made-up example:
 
 ```yaml
 project: chore-chart
@@ -73,14 +73,14 @@ items:
     used_by: [web app]
 ```
 
-`secrets` lists names and dates, never values. The vault holds a separate value for test and for live.
+`secrets` lists names and dates, never values. The vault holds a separate value for test and for live. The date is when the live one was made.
 
 ## Rules for the vault
 
 - **Least access.** Each key does one job for one project, and expires when the provider allows it.
 - **One key per command.** Do not load every key into every terminal. Give a command only the key it needs.
 - **Hidden where possible.** Prefer a proxy that adds the key to the request, so the agent never holds it. A key handed to a command can still be read by that command.
-- **Never in chat, code, or logs.** A key that appears in one is exposed, and deleting the line does not remove it from git history. Replace it and turn off the old one. If someone may be using it, turn it off first.
+- **Never in chat, code, or logs.** A key that appears in one is exposed, and deleting the line does not remove it from git history. Replace it and turn off the old one. If a stranger may already have it, turn it off first.
 - **Replaceable storage.** Projects refer to each secret by name and record the vault once, so the storage can change.
 
 ## Keep it true
