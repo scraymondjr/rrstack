@@ -23,7 +23,7 @@ Keep it small. Each file is a page or less. Write evidence, not opinions; mark a
 - `tests.md` — one entry per experiment: assumption IDs, method, pass/fail threshold set BEFORE running, cost/time, result with date, decision.
 - `log.md` — dated dogfood and user-feedback notes: who, what they tried, what happened, quote, severity, linked UC/flow or `new`.
 - `audits/YYYY-MM-DD.md` — flow-walk audit results (procedure C).
-- `decisions.md` — keep / change / kill calls per feature, and go / reshape / stop calls per milestone, with the evidence that drove them.
+- `decisions.md` — keep / change / kill calls per feature or module, and go / reshape / stop calls per milestone, with the evidence that drove them.
 
 Blank copies live in `templates/`. Copy them into `product/discovery/` before filling them in. Save a filled audit as `audits/YYYY-MM-DD.md` (the blank is `templates/audits/_template.md`).
 
