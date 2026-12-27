@@ -1,28 +1,66 @@
 # ADE design
 
-Three screens, one layout. The owner approved the direction on 2026-12-26 as a starting point, so expect changes.
+The owner approved the direction on 2026-12-26 as a starting point, and has said they like the product views. They have not reviewed every screen below, so expect changes.
 
-[`design/workspace.html`](design/workspace.html) is the mockup. Open it in a browser. The projects are made up, and only the navigation and the two options to choose from work. It is not the running app.
+[`design/mockup.html`](design/mockup.html) is the mockup. Download it and open it in a browser. **Start on the Walkthroughs tab**, which plays five user stories on the screens. The projects and numbers are made up, changes are lost on reload, and most text boxes do nothing. It is not the running app.
 
 [`CHARTER.md`](CHARTER.md), [`ONTOLOGY.md`](ONTOLOGY.md) and [`REQUIREMENTS.md`](REQUIREMENTS.md) win where they disagree with this page.
 
-## 1. Chief of staff
+## Across every project
 
-![A list of projects, the chief of staff chat with one decision shown as two product screens, and what is being worked on now](design/chief-of-staff.png)
+### Chat
+
+![The chief of staff chat with a picture of what changed, a list of what is being worked on now, and what was decided without the person](design/chief-of-staff.png)
 
 - **Where the person starts.** They ask, decide, and hand over work for any project here.
-- **Opens with what changed** since they last looked, one line per project.
-- **Decisions come up in the chat**, one at a time, showing the options as pictures where there is something to see. An open decision stays marked on its project in the list, so it can't scroll out of sight.
-- **Working now** lists what agents are doing, with the latest picture.
+- **Opens with what changed**, with a picture.
+- **Beside it:** what is being worked on, what agents decided, and the few things only the person can do.
+- **Catches repeated ideas.** It says what was tried, the result, and why it was retired. The person can reopen it or say theirs is different.
 
-## 2. Project
+![The chat saying an idea was already tried and retired, with its pass mark, result, reason, and what would make it worth another look](design/repeated-idea.png)
 
-![One project with its current design, next steps, features, research, and a chat](design/project.png)
+### Working now
 
-- Opens on the current design, with what's next beside it.
-- Features and research are one click away. So are decisions and activity, in the list on the left.
+![A timeline of today's work, showing what is working, waiting, finished, and expected](design/working-now.png)
 
-## 3. One thing in a project
+- Each line is an outcome, not an agent.
+- Opening one shows its steps. The agents doing it stay closed until the person opens them.
+
+### Projects
+
+![A panel listing four projects with pictures, and the selected project's design, status, progress, and research filling the screen](design/project.png)
+
+- The list is a side panel. The selected project fills the rest.
+
+### Direction and history
+
+![A bet with its steps, a suggested call, its pass mark and result, and everything that happened to it](design/direction.png)
+
+- Every idea, bet, decision, question, and milestone has its own steps, and can be closed from any of them with a reason.
+- History lists every change to them, in every project.
+
+### Inventory
+
+![What every project costs, with the unused part marked](design/inventory.png)
+
+- One list of what is owned, rented, or depended on, by project, company, or kind.
+
+## Inside a project
+
+| Product | System |
+| --- | --- |
+| **Map:** problem, rule, screen, and test, connected | **Architecture:** the parts and what talks to what |
+| **Page:** the product explained in one read | **Workflows:** each step, and what happens if it fails |
+| **Walkthrough:** the product used one screen at a time | **Deployment:** which version runs where |
+| **Ask:** questions answered with pictures | **Inventory:** what this project owns and pays for |
+
+![Architecture diagram with one part selected, its cost, its code, and the product rule it serves](design/architecture.png)
+
+A rule on the map links to the part of the system that does it, and back.
+
+## One thing in a project
+
+This screen is only in the older mockup, [`design/workspace.html`](design/workspace.html).
 
 ![One feature with before and now pictures, what changed and why, checks, and a chat that lists what it knows](design/feature.png)
 
@@ -33,21 +71,21 @@ Three screens, one layout. The owner approved the direction on 2026-12-26 as a s
 
 - A plain working tool. No decoration, greetings, or illustration.
 - Pictures show the product, a diagram, or a chart. They are never filler.
-- Color marks what needs the person and what can be pressed.
+- Color marks state, what needs attention, and what can be pressed.
 
 ## Rules kept from the earlier layout
 
-- No Map tab, no work board, and no decision inbox.
+- No work board and no decision inbox. The earlier rule against a Map tab is dropped, because the owner likes the product map.
 - Hard gates show where the work is, never as a default list added by the ADE.
 - Decisions agents made are listed on the project.
 
 ## Not settled
 
-- Where topic threads that belong to no project appear in the list on the left.
-- How the screens work at phone width. The mockup stacks them, which has not been reviewed.
-- Where the charter, the pause control, ideas, and parked projects go.
+- How chats about one thing and topic threads look in the newer mockup, including threads that belong to no project.
+- How the diagrams and inventory are kept true. They need to be drawn from the real code and accounts, and say when they were last checked.
+- How the screens work at phone width. This has not been checked.
+- Where the charter and parked projects go.
 - Whether answers can contain live parts, such as tables and flows, as the working app's do, and how to keep one.
-- How a decision with nothing to picture should look.
 - What to call a feature. The mockup says "feature" and the ontology says "use case".
 
 ## What the working app still is

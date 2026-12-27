@@ -44,6 +44,8 @@ A new product starts with one project, so the split only shows when a second eff
 | Term | Means | Rule |
 | --- | --- | --- |
 | Idea | Something that might be done | Becomes a project when it starts |
+| Bet | An idea given limited time or money, to find out if it is worth more | Has a pass mark before it is tested, and ends kept, changed, retired, or no longer needed |
+| Question | Something to find out | Closes with an answer, or as no longer needed |
 | Project | An effort with a goal, a charter, and an end | Builds one product, or none |
 | Product | Something people use | Has services, use cases, and any number of projects |
 | Milestone | A checkpoint with a test | Passes only when its test does |

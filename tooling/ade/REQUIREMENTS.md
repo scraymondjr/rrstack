@@ -91,7 +91,7 @@ The [project-diagrams](../../core/skills/project-diagrams/SKILL.md) skill decide
 | R-3.2 | Say what changed | Given time away, it opens with at most one line per project, and only for projects that changed |
 | R-3.3 | Hand work to the right project | Given one message about three projects, work starts, changes, or stops in each, and the reply says what will happen |
 | R-3.4 | Bring decisions to the person | Given an open decision, it appears in the chat with its options and a recommendation, and stays marked on its project until it is answered |
-| R-3.5 | Show work as it happens | Given agents at work, the person sees what each is doing and for how long, without asking |
+| R-3.5 | Show work as it happens | Given agents at work, the first screen lists what is being worked on, without asking. The detail is in [R-7](#r-7-see-what-is-being-worked-on) |
 | R-3.6 | Stay within each project's limits | Given an action behind a project's hard gate, the chief of staff asks first |
 
 ## R-4: go into any project
@@ -106,6 +106,13 @@ The [project-diagrams](../../core/skills/project-diagrams/SKILL.md) skill decide
 | R-4.2 | Keep past research | Given finished research, it is listed with its main finding, and opens in full |
 | R-4.3 | Show why things changed | Given a feature, its page lists each change with its reason and date |
 | R-4.4 | Link to everything | Given any project, feature, design, or piece of research, it has an address that opens it directly |
+| R-4.5 | Keep the project list to a side panel | Given several projects, the list is a panel, and the selected project's details take most of the screen |
+| R-4.6 | Show the product | Given a project, the person can see it as a map from problem to rule to screen to test, as a page, as a walkthrough, and by asking |
+| R-4.7 | Show the system | Given a project, the person can see its architecture, how each workflow runs and what happens when a step fails, what is deployed where, and what it owns or rents |
+| R-4.8 | Connect the product to the system | Given a product rule, the part of the system and the code behind it are one step away, and the way back is too |
+| R-4.9 | Show what every project owns together | Given several projects, one inventory shows cost, what renews soon, and what nobody uses. Keys show a name and age, never a value |
+
+The owner asked for R-4.5 to R-4.7 on 2026-12-26, after seeing mockups. R-4.8 and R-4.9 were proposed in those mockups.
 
 ## R-5: chats about one thing
 
@@ -123,12 +130,92 @@ The [project-diagrams](../../core/skills/project-diagrams/SKILL.md) skill decide
 
 These chats differ from the [topic threads in R-1](#r-1-one-long-chat-that-splits-into-topic-threads). A topic thread starts with nothing but the person's words. A chat about one thing starts with that thing and what is linked to it.
 
+## R-6: direction that is tracked, called, and remembered
+
+**Required by the owner on 2026-12-26:** every planning or direction item follows a well-defined workflow, and there is always room for judgment about when it is complete or no longer needed. All activity is logged and kept so the past can be analyzed. If the person brings up an idea that was already tried, the model says so and gives the outcome. An agent drafted the checks in R-6 and R-7, and the owner has not confirmed each one.
+
+**Outcome:** nothing is tried twice by accident, and the person can see why anything was kept or dropped.
+
+```mermaid
+flowchart LR
+  idea[Idea] --> framed[Framed] --> testing[Testing] --> building[Building] --> live[Live] --> called[Called]
+  called -->|change| framed
+  testing -.->|judgment, at any step| closed["Closed<br/>with a reason"]
+  closed -.->|something changed| framed
+```
+
+These are the steps for a bet. The other kinds have their own:
+
+| Kind | Steps |
+| --- | --- |
+| Idea | Noted, looked at, decided |
+| Decision | Suggested, in force, closed |
+| Question | Asked, looking, answered |
+| Milestone | Planned, working, checking, passed |
+
+| ID | The ADE must | Accepted when |
+| --- | --- | --- |
+| R-6.1 | Give each kind of item its own steps | Given any idea, bet, decision, question, or milestone, its current step is shown |
+| R-6.2 | Set a bet's pass mark first | Given a bet, its pass mark and the most to spend are recorded before its test starts |
+| R-6.3 | Leave room for judgment | Given an item at any step, with any result, it can be moved, completed, or closed as no longer needed |
+| R-6.4 | Ask for the reason | Given an item that is moved, closed, or reopened, the reason, the date, and who did it are saved with it |
+| R-6.5 | Log everything and keep it | Given a year of activity, every entry can still be found, filtered, and asked about across all projects |
+| R-6.6 | Recognize an idea that came up before | Given a retired bet, when the person suggests it again in different words, the reply says it was tried, what the result was, and why it was retired |
+| R-6.7 | Let the person disagree | Given that reply, the person can reopen the old item by saying what changed, or say the new idea is different and have both kept |
+| R-6.8 | Not raise false alarms | Given a new idea that only resembles an old one, the reply says how they differ or does not mention the old one |
+| R-6.9 | Remember that it came up again | Given a repeated idea, its record shows each time it was raised |
+
+### Not settled
+
+- Whether the chief of staff may make a call itself when the person says nothing. The mockup waits two days.
+- How a repeated idea is recognized. The mockup only matches words, so it proves the screen and not the method.
+- Whether R-6.6 applies inside an isolated [topic thread](#r-1-one-long-chat-that-splits-into-topic-threads). R-1.5 says a new thread's first model call holds only the person's own messages.
+- How long full records are kept, and what happens to private details in them.
+
+## R-7: see what is being worked on
+
+**Required by the owner on 2026-12-26:** know what is being worked on at any given time. The person does not normally want to see how the work is split between agents, but can look.
+
+**Outcome:** one look answers "what is happening right now?"
+
+| Level | Shows | Seen |
+| --- | --- | --- |
+| 1. Outcome | What will be different when the work is done, and its state | Always |
+| 2. Steps | Progress, expected finish, and the item in R-6 it serves | On opening the work |
+| 3. Agents | Who is doing what, and what each one did | Only when asked for |
+
+| ID | The ADE must | Accepted when |
+| --- | --- | --- |
+| R-7.1 | List current work by outcome | Given agents at work in several projects, each piece of work is one line in plain words, with no agent names |
+| R-7.2 | Show the day | Given any time today, the person can see what was running, waiting, or finished |
+| R-7.3 | Say why work is waiting | Given work that is stuck, it says what it is waiting for and whether the person is needed |
+| R-7.4 | Tie work to its reason | Given a piece of work, the bet, decision, or milestone it serves is one step away |
+| R-7.5 | Show the agents on request | Given a piece of work, the person can open its agents and what each has done. This is closed by default |
+| R-7.6 | Let the person pause it | Given a piece of work, the person can pause and restart it without losing progress |
+
+### Not settled
+
+- Whether three levels is the right amount of detail. The owner is not sure yet.
+
+## R-8: walkthroughs of user stories
+
+**From the owner on 2026-12-26:** "i love user story walkthroughs". An agent drafted these checks.
+
+**Outcome:** the person understands a feature by stepping through it on its own screens.
+
+| ID | The ADE must | Accepted when |
+| --- | --- | --- |
+| R-8.1 | Play a story on the real screens | Given a user story, the person steps through it one screen at a time, with the part that matters marked |
+| R-8.2 | Use walkthroughs to show new work | Given a finished feature a person can see, it comes with a walkthrough |
+
 ## Also asked for
 
 The owner has asked for these before, for the ADE or for earlier tools like it. Each needs its own checks before it is built.
 
 | Area | What the owner wants |
 | --- | --- |
+| Little supervision | Agents keep going and list what they decided. They stop only at a hard gate |
+| Above the code | Most of the screen explains the product and system. Quick code edits in place are useful but minor |
 | Keep work moving | Agents work around the clock without the person's computer, make reversible decisions themselves, and can be paused at any time |
 | The person's own tasks | Things only the person can do are tracked next to the agents' work |
 | Catching up | A short account of what was done and what is next, with detail only on request |
