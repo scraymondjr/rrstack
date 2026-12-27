@@ -5,7 +5,7 @@ description: >
   through from several angles before solutions are compared, asks what a plan
   is getting wrong or missing, or wants its knowns, unknowns, and risks mapped.
   Works through five frameworks and merges them into one ranked page. Not for
-  routine questions, code review, sizing effort (decision-tree), one deep
+  routine questions, code review (review-lenses), sizing effort (decision-tree), one deep
   first-principles pass (first-principles), or choosing between solutions
   (solution-shootout).
 ---
@@ -81,5 +81,6 @@ One page, at most 10 findings, highest risk first, and unknown before known at t
 
 ## Related
 
+- [review-lenses](../review-lenses/SKILL.md): the partner skill for reviewing a code change.
 - [solution-shootout](../solution-shootout/SKILL.md): comparing solutions once the problem is clear.
 - [product-discovery](../product-discovery/SKILL.md): where product assumptions and tests are recorded.

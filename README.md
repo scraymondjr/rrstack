@@ -66,6 +66,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 | Skill | What it does |
 | --- | --- |
 | [ux-review](core/skills/ux-review/SKILL.md) | Reviews a UI change the way a UX researcher would: users and goals first, then the rendered result, with heuristics as a last check. |
+| [review-lenses](core/skills/review-lenses/SKILL.md) | Reviews a change to code, docs, or skills through nine ways it can fail in real use, starting with what still relies on the old behavior. Not a style review. |
 | [prune-tests](core/skills/prune-tests/SKILL.md) | Cuts a test suite to the smallest set that still kills every mutant it kills today. |
 | [prune-complexity](core/skills/prune-complexity/SKILL.md) | Cuts accidental complexity with strict types, exhaustive unions, and behavior-preserving refactors. |
 | [prune-dead](core/skills/prune-dead/SKILL.md) | Deletes code and files that have no live path from a real entry point. |
@@ -90,6 +91,7 @@ Also in `core/`: the [rrstack](core/skills/rrstack/SKILL.md) skill for working i
 - `diagram-design` is Cathryn Lavery's [diagram-design](https://github.com/cathrynlavery/diagram-design/tree/bba73a8115d619bf7b48256b1bf81d5351f26463) skill, copied under the [MIT license](https://github.com/cathrynlavery/diagram-design/blob/bba73a8115d619bf7b48256b1bf81d5351f26463/LICENSE).
 - `visual-explainer` is by Nico Bailon (MIT).
 - `agent-history` is inspired by [Atel](https://github.com/grahamhelton/atel/tree/33cec48b66efe43659087c74a75d5e0455596f25) and does not include Atel's code.
+- `review-lenses` is inspired by [a post by @cto_junior](https://x.com/cto_junior/status/2136894779598450762). Its wording and examples are our own.
 
 Each imported folder carries its license.
 

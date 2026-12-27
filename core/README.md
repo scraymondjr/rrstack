@@ -27,6 +27,7 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/eval-skill/` | Evaluate a skill or a change to a skill with blind runs, an A/A noise floor, swapped-order A/B, and a held-out set. Adapted from sorrycc/skills (MIT) |
 | `skills/first-principles/` | Solve a stuck or hard-to-reverse problem from checked facts instead of copied answers. Adapted from sorrycc/skills (MIT) |
 | `skills/ux-review/` | Review a UI change the way a UX researcher would: users and goals first, then the rendered result, with heuristics as a last check |
+| `skills/review-lenses/` | Review a change to code, docs, or skills through nine ways it can fail in real use, starting with what still relies on the old behavior. `problem-lenses` is the partner for problems and plans |
 | `skills/pr-description/` | Write a pull request title and description that can be reviewed on a phone in about a minute |
 | `skills/catch-me-up/` | Catch the user up after time away: what was done, decided, and left open, checked against live state |
 | `skills/decision-tree/` | Decide what to do and how much design effort to spend, starting from the risks, with go/no-go checkpoints for high-risk work |
