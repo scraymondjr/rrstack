@@ -91,6 +91,7 @@ Also in `core/`: the [rrstack](core/skills/rrstack/SKILL.md) skill for working i
 - `diagram-design` is Cathryn Lavery's [diagram-design](https://github.com/cathrynlavery/diagram-design/tree/bba73a8115d619bf7b48256b1bf81d5351f26463) skill, copied under the [MIT license](https://github.com/cathrynlavery/diagram-design/blob/bba73a8115d619bf7b48256b1bf81d5351f26463/LICENSE).
 - `visual-explainer` is by Nico Bailon (MIT).
 - `agent-history` is inspired by [Atel](https://github.com/grahamhelton/atel/tree/33cec48b66efe43659087c74a75d5e0455596f25) and does not include Atel's code.
+- `review-lenses` is inspired by [a post by @cto_junior](https://x.com/cto_junior/status/2136894779598450762). Its wording and examples are our own.
 
 Each imported folder carries its license.
 
