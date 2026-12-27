@@ -1,6 +1,7 @@
 name: claude-review
 # bin/merge-gate reads this title to find a newer review of the same pull request.
-run-name: claude-review ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || contains(github.event.comment.body, '@claude') && format('#{0}', github.event.issue.number) || 'not asked' }}
+# Runs that review nothing say so, so they cannot hold up a merge.
+run-name: claude-review ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_sha || contains(github.event.comment.body, '@claude') && format('#{0}', github.event.issue.number) || 'not asked' }}
 
 # Reviews a pull request when its ci run starts, or when the owner comments @claude.
 #
@@ -24,7 +25,8 @@ jobs:
     if: |
       (
         github.event_name == 'workflow_run' &&
-        github.event.workflow_run.event == 'pull_request'
+        github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.head_repository.full_name == github.repository
       ) ||
       (
         github.event_name == 'issue_comment' &&

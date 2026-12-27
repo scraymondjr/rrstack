@@ -29,6 +29,7 @@ import subprocess
 import sys
 import time
 import zipfile
+from datetime import date, timedelta
 from pathlib import Path
 
 
@@ -119,15 +120,17 @@ def verdict_problem(text: str | None) -> str | None:
     return None
 
 
-def ci_problem(runs: list[dict], sha: str) -> str | None:
+def ci_problem(runs: list[dict], sha: str, repo: str) -> str | None:
     """Why ci has not passed on this commit, or None when it has.
 
     The push run is required because it runs the ci.yml in the commit itself.
     A pull_request run can use a ci.yml from whatever base branch was set then.
+    Runs from forks are ignored: a fork can hold the same commit.
     """
     newest: dict[str, dict] = {}
     for run in runs:
-        if run["head_sha"] == sha and run["path"] == CI_WORKFLOW:
+        from_here = (run["head_repository"] or {}).get("full_name") == repo
+        if from_here and run["head_sha"] == sha and run["path"] == CI_WORKFLOW:
             if run["event"] not in newest or run["id"] > newest[run["event"]]["id"]:
                 newest[run["event"]] = run
     if "push" not in newest:
@@ -151,22 +154,27 @@ def is_review_run(run: dict, repo: str) -> bool:
     )
 
 
-def newer_review_problem(runs: list[dict], repo: str, number: int, sha: str, after: int) -> str | None:
-    """Why a review newer than run `after` blocks its approval, or None.
+def started(run: dict) -> tuple[str, int]:
+    """Sorts runs by their latest start. A rerun keeps its old id but gets a new start time."""
+    return run["run_started_at"], run["id"]
+
+
+def newer_review_problem(runs: list[dict], repo: str, number: int, sha: str, approved: dict) -> str | None:
+    """Why a review started after the `approved` run blocks its approval, or None.
 
     Run titles come from `run-name` in claude-review.yml. Only the owner's
     comment starts a review, so other people's comment runs are ignored.
     """
     for run in runs:
-        if run["id"] <= after or not is_review_run(run, repo):
+        if started(run) <= started(approved) or not is_review_run(run, repo):
             continue
-        asked = run["display_title"] == f"claude-review #{number}" and run["actor"]["login"] == OWNER
+        asked = run["display_title"] == f"claude-review #{number}" and (run["actor"] or {}).get("login") == OWNER
         if not asked and run["display_title"] != f"claude-review {sha}":
             continue
         if run["status"] != "completed":
             return "a newer Claude review is waiting or running"
         if run["conclusion"] not in {"success", "skipped"}:
-            return f"a newer Claude review did not finish ({run['conclusion']})"
+            return f"a newer Claude review did not finish ({run['conclusion']}); comment `@claude` to try again"
     return None
 
 
@@ -197,7 +205,7 @@ def merge_problems(
         problems.append("it conflicts with the base, or GitHub has not finished checking")
     if any(label["name"].lower() == OPT_OUT_LABEL for label in pr["labels"]):
         problems.append(f"it has the `{OPT_OUT_LABEL}` label")
-    problems += [problem for problem in (ci_problem(ci_runs, sha), verdict_problem(review)) if problem]
+    problems += [problem for problem in (ci_problem(ci_runs, sha, repo), verdict_problem(review)) if problem]
     return problems + change_problems(changes)
 
 
@@ -238,8 +246,8 @@ def list_changes(sha: str) -> list[tuple[str, str, str]]:
     return parse_changes(git("diff", "--raw", "-z", "--no-renames", "--no-abbrev", bases[0], sha))
 
 
-def find_review(repo: str, sha: str) -> tuple[int, str | None]:
-    """Run id and text of the newest trusted review of this commit, if that run succeeded."""
+def find_review(repo: str, sha: str) -> tuple[dict | None, str | None]:
+    """Run and text of the newest trusted review of this commit, if that run succeeded."""
     name = f"{ARTIFACT_PREFIX}{sha}"
     artifacts = get_all(f"repos/{repo}/actions/artifacts?name={name}", "artifacts")
     for artifact in sorted(artifacts, key=lambda item: item["id"], reverse=True):
@@ -247,22 +255,19 @@ def find_review(repo: str, sha: str) -> tuple[int, str | None]:
         if not is_review_run(run, repo):
             continue
         if run["conclusion"] != "success" or artifact["expired"]:
-            return run["id"], None
+            return run, None
         archive = zipfile.ZipFile(io.BytesIO(gh(f"repos/{repo}/actions/artifacts/{artifact['id']}/zip")))
-        return run["id"], archive.read("review.md").decode("utf-8", "replace")
-    return 0, None
+        return run, archive.read("review.md").decode("utf-8", "replace")
+    return None, None
 
 
-def review_runs_after(repo: str, after: int) -> list[dict]:
-    """Review runs newer than run `after`. GitHub lists the newest first."""
-    runs: list[dict] = []
-    page = 1
-    while True:
-        batch = get(f"repos/{repo}/actions/workflows/claude-review.yml/runs?per_page=100&page={page}")["workflow_runs"]
-        runs += [run for run in batch if run["id"] > after]
-        if len(batch) < 100 or batch[-1]["id"] <= after:
-            return runs
-        page += 1
+def review_runs_since(repo: str, approved: dict) -> list[dict]:
+    """Every review run that could have started after the `approved` run.
+
+    GitHub allows a rerun for 30 days after a run was created, so look back that far.
+    """
+    since = date.fromisoformat(approved["run_started_at"][:10]) - timedelta(days=31)
+    return get_all(f"repos/{repo}/actions/workflows/claude-review.yml/runs?created=%3E%3D{since}", "workflow_runs")
 
 
 def open_pulls(repo: str, sha: str) -> list[dict]:
@@ -347,8 +352,8 @@ def run_gate() -> int:
             found = True
             changes = list_changes(sha)
             ci_runs = get_all(f"repos/{repo}/actions/workflows/ci.yml/runs?head_sha={sha}", "workflow_runs")
-            review_id, review = find_review(repo, sha)
-            newer = newer_review_problem(review_runs_after(repo, review_id), repo, number, sha, review_id) if review else None
+            approved, review = find_review(repo, sha)
+            newer = newer_review_problem(review_runs_since(repo, approved), repo, number, sha, approved) if review else None
             # Read the pull request last, so labels and state are as fresh as possible.
             problems = merge_problems(get_pull(repo, number), sha, changes, ci_runs, review, repo)
             problems += [newer] if newer else []
@@ -384,7 +389,8 @@ def self_test() -> int:
 
     def run(event: str, conclusion: str | None = "success", **changes: object) -> dict:
         status = "completed" if conclusion else "in_progress"
-        return {"id": 1, "path": CI_WORKFLOW, "event": event, "head_sha": sha, "status": status, "conclusion": conclusion, **changes}
+        base = {"id": 1, "path": CI_WORKFLOW, "event": event, "head_sha": sha, "head_repository": {"full_name": repo}}
+        return {**base, "status": status, "conclusion": conclusion, **changes}
 
     def review(verdict: str = "approve", risk: str = "low", findings: str = "- none") -> str:
         body = f"REVIEW-VERDICT\nverdict: {verdict}\nrisk: {risk}\nsummary: Fine.\nfindings:\n{findings}\n"
@@ -448,6 +454,10 @@ def self_test() -> int:
     expect(False, "ci on another commit", ci_runs=[run("push", head_sha=other)])
     expect(False, "pull_request ci alone", ci_runs=[run("pull_request")])
     expect(False, "newest ci failed", ci_runs=[run("push"), run("push", "failure", id=2)])
+    fork = {"full_name": "someone/demo"}
+    expect(True, "failed ci from a fork", ci_runs=[*green, run("pull_request", "failure", id=2, head_repository=fork)])
+    expect(False, "ci only from a fork", ci_runs=[run("push", head_repository=fork)])
+    expect(False, "ci only from a deleted fork", ci_runs=[run("push", head_repository=None)])
     expect(False, "ci from another file", ci_runs=[run("push", path=".github/workflows/fake.yml")])
 
     expect(False, "opt-out label", pr=pull(labels=[{"name": OPT_OUT_LABEL}]))
@@ -475,7 +485,10 @@ def self_test() -> int:
             failures.append(f"review source {label}: expected trusted={ok}")
 
     owner = {"login": OWNER}
+    approved = {**trusted, "id": 5, "run_started_at": "2026-01-01T10:00:00Z"}
     asked = {**trusted, "id": 9, "event": "issue_comment", "display_title": "claude-review #7", "actor": owner}
+    asked["run_started_at"] = "2026-01-01T11:00:00Z"
+    earlier = {"run_started_at": "2026-01-01T09:00:00Z"}
     for label, blocks, changes in (
         ("asked for and running", True, {"status": "in_progress", "conclusion": None}),
         ("asked for and queued", True, {"status": "queued", "conclusion": None}),
@@ -484,12 +497,17 @@ def self_test() -> int:
         ("automatic and failed", True, {"display_title": f"claude-review {sha}", "conclusion": "failure"}),
         ("finished", False, {}),
         ("skipped", False, {"conclusion": "skipped"}),
-        ("older", False, {"id": 5, "conclusion": "failure"}),
+        ("the approved run itself", False, {**approved, "conclusion": "failure"}),
+        ("older", False, {**earlier, "id": 4, "conclusion": "failure"}),
+        ("older, but with a higher id than a rerun approval", False, {**earlier, "conclusion": "failure"}),
+        ("an old run started again", True, {"id": 4, "status": "in_progress", "conclusion": None}),
+        ("an old run that failed when started again", True, {"id": 4, "conclusion": "failure"}),
+        ("without an actor", False, {"actor": None, "conclusion": "failure"}),
         ("on another pull request", False, {"display_title": "claude-review #70", "conclusion": "failure"}),
         ("started by a stranger's comment", False, {"actor": {"login": "someone"}, "conclusion": "failure"}),
         ("from a pull request's own workflow", False, {"event": "pull_request", "conclusion": "failure"}),
     ):
-        if bool(newer_review_problem([{**asked, **changes}], repo, 7, sha, 5)) != blocks:
+        if bool(newer_review_problem([{**asked, **changes}], repo, 7, sha, approved)) != blocks:
             failures.append(f"newer review {label}: expected blocks={blocks}")
 
     for text, ok in (("@claude look again", True), ("hi @claude.", True), ("@claude-bot", False), ("me@claude", False)):
