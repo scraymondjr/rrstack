@@ -51,7 +51,7 @@ One-time setup:
 
 1. Run `claude setup-token`.
 2. Add the token as the Actions secret `CLAUDE_CODE_OAUTH_TOKEN`.
-3. Create a `no-automerge` label. Add it to a pull request to opt out of auto-merge.
+3. Create a `no-automerge` label. Add it to a pull request to opt out of auto-merge. Removing it starts nothing, so comment `@claude` after you do.
 4. Optional: add private denylist terms as the Actions secret `RRSTACK_PRIVACY_DENYLIST` (newline- or comma-separated). Do not commit those terms.
 
 Until `CLAUDE_CODE_OAUTH_TOKEN` exists, reviews are skipped with a notice and nothing merges automatically. The `ci` workflow does not need the secret.
