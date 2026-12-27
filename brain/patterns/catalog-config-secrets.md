@@ -27,7 +27,7 @@ The picture's editable source is [catalog-config-secrets.html](catalog-config-se
 | --- | --- | --- | --- |
 | **Catalog** | What do I have, where does it run, and what does it cost? | Services, domains, accounts, files | Every item names its owner and status |
 | **Config Store** | What values does each item need, for test and for live? | Plain settings, and the names of secrets | Agents can read it and edit test values. Live changes go through review |
-| **Secret Vault** | How does this get access? | Keys, client secrets, database logins, signing keys | Strict, below. Agents cannot browse it |
+| **Secret Vault** | How does this get access? | Keys, client secrets, database logins, signing keys | Strict, below. Agents should not be able to browse it |
 
 The catalog is the outer layer because some things you own, such as a domain or a design file, have no settings at all. The vault is separate storage: the project file holds only the names of secrets, so reading the file never reveals one.
 
