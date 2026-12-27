@@ -37,7 +37,7 @@ A product lasts. A project is an effort that ends.
 | Reviewing someone else's open source code | None | The review |
 | Something worth building one day | None yet | None yet. It is an idea |
 
-A new product starts with one project, so the split only shows when a second effort begins.
+A new product starts with one project, so the split only shows when a second effort begins. A product usually has one active project. The others are next, paused, finished, or stopped.
 
 ## What is planned
 
@@ -72,6 +72,7 @@ A new product starts with one project, so the split only shows when a second eff
 | Main chat | The long-running conversation the person keeps coming back to | Stays usable while threads work |
 | Thread | A separate conversation about one topic | Isolated: shares nothing with the main chat unless the person connects them. Needs no project |
 | Chat about one thing | A conversation attached to an artifact, a decision, a use case, or a whole project | Starts with that thing and what is linked to it, and lists what it was given |
+| Topic | One subject within the main chat | Folds to a line with its name and how it ended. It is not a thread: it stays in the main chat |
 | Artifact | A file or output that can be opened | Can be the proof for a test |
 | Picture | An artifact seen as an image: a diagram, screenshot, or chart | Every version is kept and linked to the entry that explains it |
 | Ask | Something waiting on the person: decide, do, or answer | Closing it drafts the person's log entry |

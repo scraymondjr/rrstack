@@ -2,11 +2,11 @@
 
 The owner approved the direction on 2026-12-26 as a starting point, and has said they like the product views. They have not reviewed every screen below, so expect changes.
 
-[`design/mockup.html`](design/mockup.html) is the mockup. Download it and open it in a browser. **Start on the Walkthroughs tab**, which plays five user stories on the screens. The projects and numbers are made up, changes are lost on reload, and most text boxes do nothing. It is not the running app.
+[`design/mockup.html`](design/mockup.html) is the mockup. Download it and open it in a browser. **Start on the Walkthroughs tab**, which plays eleven user stories on the screens. The projects and numbers are made up, changes are lost on reload, and most text boxes do nothing. It is not the running app.
 
 [`CHARTER.md`](CHARTER.md), [`ONTOLOGY.md`](ONTOLOGY.md) and [`REQUIREMENTS.md`](REQUIREMENTS.md) win where they disagree with this page.
 
-## Across every project
+## Across every product
 
 ### Chat
 
@@ -14,10 +14,21 @@ The owner approved the direction on 2026-12-26 as a starting point, and has said
 
 - **Where the person starts.** They ask, decide, and hand over work for any project here.
 - **Opens with what changed**, with a picture.
-- **Beside it:** what is being worked on, what agents decided, and the few things only the person can do.
+- **Folds into topics.** Each one is a line with how it ended, so nobody scrolls back to find it. Only the latest stays open.
+- **Beside it:** what is being worked on, open bets, side chats, what agents decided, and the few things only the person can do.
 - **Catches repeated ideas.** It says what was tried, the result, and why it was retired. The person can reopen it or say theirs is different.
 
 ![The chat saying an idea was already tried and retired, with its pass mark, result, reason, and what would make it worth another look](design/repeated-idea.png)
+
+![The main chat showing only its decisions, one line each, grouped by day](design/chat-decisions.png)
+
+### Side chats and ⌘K
+
+![A side chat open in a panel beside a product's architecture diagram, which stays in view](design/side-chat.png)
+
+- A side chat is a thread. It opens beside the page, which stays where it was.
+- ⌘K finds a chat, product, project, or bet from any page, or starts a new side chat.
+- If a side chat touches something already tried, only the person is told.
 
 ### Working now
 
@@ -26,33 +37,38 @@ The owner approved the direction on 2026-12-26 as a starting point, and has said
 - Each line is an outcome, not an agent.
 - Opening one shows its steps. The agents doing it stay closed until the person opens them.
 
-### Projects
+### Products
 
-![A panel listing four projects with pictures, and the selected project's design, status, progress, and research filling the screen](design/project.png)
+![A panel listing four products with pictures, and the selected product's design, status, progress, and research filling the screen](design/project.png)
 
-- The list is a side panel. The selected project fills the rest.
+- The list is a side panel. The selected product fills the rest, including its projects.
 
-### Direction and history
+### Bets, decisions and history
 
 ![A bet with its steps, a suggested call, its pass mark and result, and everything that happened to it](design/direction.png)
 
-- Every idea, bet, decision, question, and milestone has its own steps, and can be closed from any of them with a reason.
-- History lists every change to them, in every project.
+- Every idea, bet, decision, question, and milestone has its own steps, and can be closed from any of them with a reason. The list can show one kind at a time.
+- A bet with a suggested call is called after two days if the person says nothing. They can reopen it.
+- History lists every change to them, in every product.
 
 ### Inventory
 
-![What every project costs, with the unused part marked](design/inventory.png)
+![What every product costs, with the unused part marked](design/inventory.png)
 
-- One list of what is owned, rented, or depended on, by project, company, or kind.
+- One list of what is owned, rented, or depended on, by product, company, or kind.
 
-## Inside a project
+## Inside a product
+
+![One project in a product, with its goal, its end, its bets and decisions, its work, and its history](design/product-project.png)
+
+**Plan** comes first: the product's projects, its bets and decisions, and its work. Usually one project is active. Starting another pauses it, unless the person runs both.
 
 | Product | System |
 | --- | --- |
 | **Map:** problem, rule, screen, and test, connected | **Architecture:** the parts and what talks to what |
 | **Page:** the product explained in one read | **Workflows:** each step, and what happens if it fails |
 | **Walkthrough:** the product used one screen at a time | **Deployment:** which version runs where |
-| **Ask:** questions answered with pictures | **Inventory:** what this project owns and pays for |
+| **Ask:** questions answered with pictures | **Inventory:** what this product owns and pays for |
 
 ![Architecture diagram with one part selected, its cost, its code, and the product rule it serves](design/architecture.png)
 
@@ -81,7 +97,7 @@ This screen is only in the older mockup, [`design/workspace.html`](design/worksp
 
 ## Not settled
 
-- How chats about one thing and topic threads look in the newer mockup, including threads that belong to no project.
+- How topics in the main chat are split, named, and summed up. In the mockup, the older ones are written by hand, and anything typed is labeled an answer.
 - How the diagrams and inventory are kept true. They need to be drawn from the real code and accounts, and say when they were last checked.
 - How the screens work at phone width. This has not been checked.
 - Where the charter and parked projects go.

@@ -32,6 +32,11 @@ flowchart LR
 | R-1.8 | Connect a thread only when the person asks | Given such a request, the person can bring main chat context into a thread, or a thread's result into the main chat, and can see what was shared |
 | R-1.9 | Not require a project | Given a thread unrelated to any project, it works without one. If the person links it to a project, its decisions go in that project's activity log |
 | R-1.10 | Let the person fix a wrong split | Given a thread that should not exist or has the wrong topic, the person can merge, rename, or dismiss it without losing messages |
+| R-1.11 | Open a thread beside the page | Given any page, opening or starting a thread keeps that page in view, with its scroll position and any half-typed message |
+| R-1.12 | Make threads easy to find | Given any page, a keyboard shortcut such as ⌘K finds a thread or starts one, and the main chat page lists recent threads. They are not in the side menu |
+| R-1.13 | Warn only the person about a repeated idea | Given a thread that touches something already tried, the person sees a note. The thread's model is not told unless the person chooses to tell it |
+
+The owner asked for R-1.11 and R-1.12 on 2026-12-27, after trying a mockup, and approved R-1.13 the same day.
 
 ### Not settled
 
@@ -93,6 +98,10 @@ The [project-diagrams](../../core/skills/project-diagrams/SKILL.md) skill decide
 | R-3.4 | Bring decisions to the person | Given an open decision, it appears in the chat with its options and a recommendation, and stays marked on its project until it is answered |
 | R-3.5 | Show work as it happens | Given agents at work, the first screen lists what is being worked on, without asking. The detail is in [R-7](#r-7-see-what-is-being-worked-on) |
 | R-3.6 | Stay within each project's limits | Given an action behind a project's hard gate, the chief of staff asks first |
+| R-3.7 | Fold the main chat into topics | Given weeks of messages, each topic is one line with its name and how it ended, and opens in place to show what was said. Only the latest topic starts open |
+| R-3.8 | Find past topics without scrolling | Given a decision from any day, the person reaches it by showing only decisions, or by searching for any word that was said |
+
+**R-3.7 and R-3.8 come from the owner on 2026-12-27:** "i never want to have to scroll far into the chief of staff chat to find previous topics and outcomes or decisions from the chat". An agent drafted the checks.
 
 ## R-4: go into any project
 
@@ -111,8 +120,13 @@ The [project-diagrams](../../core/skills/project-diagrams/SKILL.md) skill decide
 | R-4.7 | Show the system | Given a project, the person can see its architecture, how each workflow runs and what happens when a step fails, what is deployed where, and what it owns or rents |
 | R-4.8 | Connect the product to the system | Given a product rule, the part of the system and the code behind it are one step away, and the way back is too |
 | R-4.9 | Show what every project owns together | Given several projects, one inventory shows cost, what renews soon, and what nobody uses. Keys show a name and age, never a value |
+| R-4.10 | Keep products and projects apart | Given a product with several projects, it shows the active one first, and keeps finished and stopped ones with what was learned |
+| R-4.11 | Expect one active project per product | Given an active project, starting another in the same product pauses the first, unless the person chooses to run both |
+| R-4.12 | Show direction and work inside a product | Given a product, its own projects, bets, decisions, and current work are one step away, and a rule on its map links to the bet or decision behind it |
 
 The owner asked for R-4.5 to R-4.7 on 2026-12-26, after seeing mockups. R-4.8 and R-4.9 were proposed in those mockups.
+
+**R-4.10 and R-4.11 come from the owner on 2026-12-27:** "a product may have many projects, usually only 1 active". R-4.12 was added the same day, after the owner could not find a product's bets from inside it. In R-4.1 to R-4.9, "project" was written before this split. Most of what those checks show belongs to the product.
 
 ## R-5: chats about one thing
 
@@ -164,12 +178,14 @@ These are the steps for a bet. The other kinds have their own:
 | R-6.7 | Let the person disagree | Given that reply, the person can reopen the old item by saying what changed, or say the new idea is different and have both kept |
 | R-6.8 | Not raise false alarms | Given a new idea that only resembles an old one, the reply says how they differ or does not mention the old one |
 | R-6.9 | Remember that it came up again | Given a repeated idea, its record shows each time it was raised |
+| R-6.10 | Make the suggested call after two days | Given a bet with a result and a suggested call, when the person says nothing for two days, the chief of staff makes that call. It is logged as the chief of staff's, and the person can reopen the bet |
+| R-6.11 | Keep bets in view | Given open bets, the main chat page lists them, with those ready to call first |
+
+The owner approved R-6.10 on 2026-12-27. It never overrides a [hard gate](#r-3-a-chief-of-staff-in-front). R-6.11 was added the same day, after the owner could not find the bets.
 
 ### Not settled
 
-- Whether the chief of staff may make a call itself when the person says nothing. The mockup waits two days.
 - How a repeated idea is recognized. The mockup only matches words, so it proves the screen and not the method.
-- Whether R-6.6 applies inside an isolated [topic thread](#r-1-one-long-chat-that-splits-into-topic-threads). R-1.5 says a new thread's first model call holds only the person's own messages.
 - How long full records are kept, and what happens to private details in them.
 
 ## R-7: see what is being worked on

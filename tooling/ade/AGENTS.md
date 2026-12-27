@@ -11,7 +11,7 @@ ADE is a local workbench for one person and several coding or product agents. Fi
 Two layers live here:
 
 1. **Working app (now).** A Node 24 server with no extra packages. It follows one project through a nine-box `checklist.json`, answers questions with read-only Claude tools, can show generative UI blocks, and writes a draft only after Apply.
-2. **Workspace (target layout).** The mockup in `design/mockup.html`: a chief of staff in front, projects to go into, tracked direction, and work under way. The older `design/workspace.html` still shows chats about one thing. See `DESIGN.md`.
+2. **Workspace (target layout).** The mockup in `design/mockup.html`: a chief of staff in front, products and their projects to go into, side chats, tracked direction, and work under way. The older `design/workspace.html` still shows chats about one thing. See `DESIGN.md`.
 
 Do not treat the mockup as the running server. Build the records it needs first, then the layout.
 
