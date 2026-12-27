@@ -14,7 +14,7 @@ The owner approved the direction on 2026-12-26 as a starting point, and has said
 
 - **Where the person starts.** They ask, decide, and hand over work for any project here.
 - **Opens with what changed**, with a picture.
-- **Beside it:** what is being worked on, what agents decided, and the few things only the person can do.
+- **Beside it:** what is being worked on, what agents decided, and the few things only the person can do. What agents decided is listed with the hardest to undo first.
 - **Catches repeated ideas.** It says what was tried, the result, and why it was retired. The person can reopen it or say theirs is different.
 
 ![The chat saying an idea was already tried and retired, with its pass mark, result, reason, and what would make it worth another look](design/repeated-idea.png)
@@ -47,12 +47,39 @@ The owner approved the direction on 2026-12-26 as a starting point, and has said
 
 ## Inside a project
 
-| Product | System |
-| --- | --- |
-| **Map:** problem, rule, screen, and test, connected | **Architecture:** the parts and what talks to what |
-| **Page:** the product explained in one read | **Workflows:** each step, and what happens if it fails |
-| **Walkthrough:** the product used one screen at a time | **Deployment:** which version runs where |
-| **Ask:** questions answered with pictures | **Inventory:** what this project owns and pays for |
+| Direction | Product | System |
+| --- | --- | --- |
+| **Bets:** what has to be true, and what rests on it | **Map:** problem, rule, screen, and test, connected | **Architecture:** the parts and what talks to what |
+| **Plan:** every feature by area and milestone | **Page:** the product explained in one read | **Workflows:** each step, and what happens if it fails |
+| **Results:** whether it helped, against targets set before launch | **Walkthrough:** the product used one screen at a time | **Deployment:** which version runs where |
+| | **Ask:** questions answered with pictures | **Inventory:** what this project owns and pays for |
+
+### Bets
+
+![An untested bet connected to the problem behind it and the three features that rest on it, with the cheapest test beside it](design/bets.png)
+
+- Riskiest first. Each dot is one person or vendor asked, so thin evidence looks thin.
+- While a bet is untested, started work gets finished and new work goes to features that don't rest on it.
+- The screen under Direction above holds the bet's steps and history. This one shows what it affects.
+
+![The same bet after its test failed, with the three features stopped and a suggested change beside it](design/bet-fails.png)
+
+- If the test fails, everything that rests on the bet stops, and a change is suggested with its own test.
+
+### Plan
+
+![Fifty features as colored squares in eight areas, with one milestone selected, its done-when list, and what to work on next](design/plan.png)
+
+- Picking a milestone fades everything outside it.
+- **What next** is one list. Agents would get the same one from a command, which does not exist yet.
+
+### Results
+
+![A chart of results against the target line, with parts to keep, change, and drop](design/results.png)
+
+- The target, the limits that must not get worse, and the review date are set before launch.
+
+### System
 
 ![Architecture diagram with one part selected, its cost, its code, and the product rule it serves](design/architecture.png)
 
@@ -83,7 +110,7 @@ This screen is only in the older mockup, [`design/workspace.html`](design/worksp
 
 - How chats about one thing and topic threads look in the newer mockup, including threads that belong to no project.
 - How the diagrams and inventory are kept true. They need to be drawn from the real code and accounts, and say when they were last checked.
-- How the screens work at phone width. This has not been checked.
+- How the screens work at phone width. Bets, Plan, and Results stack into one column at 390 pixels wide, but the menu takes three rows and the chart text is too small. The others have not been checked.
 - Where the charter and parked projects go.
 - Whether answers can contain live parts, such as tables and flows, as the working app's do, and how to keep one.
 - What to call a feature. The mockup says "feature" and the ontology says "use case".
