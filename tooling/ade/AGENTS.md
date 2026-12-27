@@ -11,7 +11,7 @@ ADE is a local workbench for one person and several coding or product agents. Fi
 Two layers live here:
 
 1. **Working app (now).** A Node 24 server with no extra packages. It follows one project through a nine-box `checklist.json`, answers questions with read-only Claude tools, can show generative UI blocks, and writes a draft only after Apply.
-2. **Direction B v2 (target layout).** The verified interactive mockup in `design/direction-b-v2.html`. Combined Dashboard + Living Workbench. See `DESIGN.md`.
+2. **Workspace (target layout).** The mockup in `design/mockup.html`: a chief of staff in front, projects to go into, tracked direction, and work under way. The older `design/workspace.html` still shows chats about one thing. See `DESIGN.md`.
 
 Do not treat the mockup as the running server. Build the records it needs first, then the layout.
 
@@ -92,9 +92,13 @@ Work on the first milestone whose test has not passed. Each one keeps `npm test`
 | 4 | Commands | Everything the web page can do also works from the command line, and an agent can call it |
 | 5 | Services | Each product lists what it runs on, and a check against the code finds nothing missing |
 | 6 | Agent definitions and events | A new log entry starts an agent described only by a definition file |
-| 7 | Views | The Direction B v2 layout runs on the new records |
+| 7 | Views | The first screen, the project page and the page for one thing in [`DESIGN.md`](DESIGN.md) run on the new records, and every check in [R-4](REQUIREMENTS.md#r-4-go-into-any-project) passes |
 | 8 | Topic threads | Every check in [R-1](REQUIREMENTS.md#r-1-one-long-chat-that-splits-into-topic-threads) passes |
 | 9 | Pictures | Every check in [R-2](REQUIREMENTS.md#r-2-pictures-first-and-kept) passes, once the owner has confirmed them |
+| 10 | Chief of staff | Every check in [R-3](REQUIREMENTS.md#r-3-a-chief-of-staff-in-front) passes, once the owner has confirmed them |
+| 11 | Chats about one thing | Every check in [R-5](REQUIREMENTS.md#r-5-chats-about-one-thing) passes, once the owner has confirmed them |
+| 12 | Direction and history | Every check in [R-6](REQUIREMENTS.md#r-6-direction-that-is-tracked-called-and-remembered) passes, once the owner has confirmed them |
+| 13 | Work under way | Every check in [R-7](REQUIREMENTS.md#r-7-see-what-is-being-worked-on) passes, once the owner has confirmed them |
 
 The [Pi Roam trial](DISCOVERY.md#pi-roam-trial) comes after milestone 1. Its result may change the order or provide parts of milestones 3, 6, 7, 8, and 9.
 
@@ -127,12 +131,11 @@ Plain entries have `kind: "entry"`. `view()` in `lib/checklist.mjs` leaves them 
 
 ### Milestone 7: layout
 
-Build toward `DESIGN.md`:
+Build these screens from [`DESIGN.md`](DESIGN.md), in this order:
 
-1. Multi-project Focus Rail, with a WIP cap and Park inside the `⋯` header menu.
-2. Full-width Living Workbench as the center stage.
-3. Three project tabs: Overview, Artifacts, Activity.
-4. Pin and collapse the Project Charter on Artifacts, with live search.
-5. Decisions agents made and inline hard gates, in place of a Map tab or Decision Inbox.
-6. Activity entries that open full details and attach an `Ask about this` chip to the AI bar.
-7. Settle where Generative UI lives. Current proposal: deterministic shell, Generative UI in AI-bar visual responses with `Save to Artifacts`, per-project Overview lenses, and interactive gate and activity evidence. See `DESIGN.md`.
+1. The project page, which needs only the records.
+2. The page for one thing in a project.
+3. The first screen, with every project and what is being worked on. The chat on it comes with milestone 10.
+
+Settle the open questions in `DESIGN.md` with the owner as each screen needs them.
+
