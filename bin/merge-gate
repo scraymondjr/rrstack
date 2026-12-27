@@ -29,7 +29,7 @@ import subprocess
 import sys
 import time
 import zipfile
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -266,8 +266,16 @@ def review_runs_since(repo: str, approved: dict) -> list[dict]:
 
     GitHub allows a rerun for 30 days after a run was created, so look back that far.
     """
-    since = date.fromisoformat(approved["run_started_at"][:10]) - timedelta(days=31)
-    return get_all(f"repos/{repo}/actions/workflows/claude-review.yml/runs?created=%3E%3D{since}", "workflow_runs")
+    day = date.fromisoformat(approved["run_started_at"][:10]) - timedelta(days=31)
+    runs: list[dict] = []
+    while day <= datetime.now(timezone.utc).date():
+        # GitHub silently stops a filtered list at 1000 runs, so ask one day at a time.
+        batch = get_all(f"repos/{repo}/actions/workflows/claude-review.yml/runs?created={day}", "workflow_runs")
+        if len(batch) >= 1000:
+            raise RuntimeError(f"too many claude-review runs on {day} to check them all")
+        runs += batch
+        day += timedelta(days=1)
+    return runs
 
 
 def open_pulls(repo: str, sha: str) -> list[dict]:
