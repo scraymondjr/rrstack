@@ -22,13 +22,14 @@ Catalog of pages in `brain/`. Query this file first.
 | Page | Status | Tags |
 | --- | --- | --- |
 | [[patterns/agent-tool-feedback]] | active | mcp, tools, feedback |
+| [[patterns/catalog-config-secrets]] | draft | services, configuration, secrets |
 | [[patterns/deterministic-risk-floors]] | active | review, risk, auto-merge |
 | [[patterns/risk-based-decision-tree]] | active | decisions, risk, planning |
 | [[patterns/system-one-model-selection]] | active | system-one, model-selection, decision-models, extractors, routing |
 | [[patterns/three-zone-autonomous-codebase]] | draft | architecture, autonomy, contracts |
 | [[patterns/verification-ladder-and-banned-patterns]] | active | verification, lint, testing |
 
-`[[patterns/three-zone-autonomous-codebase]]` is `status: draft`.
+`[[patterns/catalog-config-secrets]]` and `[[patterns/three-zone-autonomous-codebase]]` are `status: draft`.
 
 ## Ideas
 

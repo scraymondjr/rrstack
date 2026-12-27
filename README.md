@@ -127,6 +127,7 @@ The plugin installs the hook that repeats the goal. `bin/sync` links files and d
 | [Risk-based decision tree](brain/patterns/risk-based-decision-tree.md) | Let the risk set the design effort. Low risk: act. High risk: confirm the value, then proceed in checkpointed chunks. |
 | [System One model selection](brain/patterns/system-one-model-selection.md) | Route each pipeline step by the shape of its answer: code for exact rules, an extraction model for typed values, a decision model for a pick among listed options, an LLM for open-ended work. |
 | [Agent tool feedback](brain/patterns/agent-tool-feedback.md) | Give agents a tool for reporting friction with their other tools. |
+| [Catalog, Config Store and Secret Vault](brain/patterns/catalog-config-secrets.md) | *Draft.* One list of what each project runs on, with plain settings beside it and secrets listed by name only. |
 | [Three-zone autonomous codebase](brain/patterns/three-zone-autonomous-codebase.md) | *Draft.* Slow human-reviewed shell, fast autonomous core, contracts between them. |
 | [Agent commerce and the portable user footprint](brain/principles/agent-commerce-and-portable-footprint.md) | *Draft.* A personal agent should switch providers for you, working from a private, portable profile you own. |
 
