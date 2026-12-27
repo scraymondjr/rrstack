@@ -1,0 +1,1 @@
+{ "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json", "name": "ade.pictures", "version": "0.1.0", "title": "ADE pictures", "description": "Shows a project's pictures and keeps every version of each, with the reason for it." }

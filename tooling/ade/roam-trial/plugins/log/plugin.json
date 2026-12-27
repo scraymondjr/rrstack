@@ -1,0 +1,1 @@
+{ "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json", "name": "ade.log", "version": "0.1.0", "title": "ADE activity log", "description": "Searches the ADE activity log and adds entries, through the ADE's own command." }
