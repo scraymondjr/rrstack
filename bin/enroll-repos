@@ -1,0 +1,507 @@
+#!/usr/bin/env python3
+"""Set up Claude review and the merge gate in the owner's other GitHub repos.
+
+    bin/enroll-repos owner/app owner/site:reviews-only           # print the plan
+    CLAUDE_CODE_OAUTH_TOKEN=... bin/enroll-repos --apply owner/app
+    bin/enroll-repos --self-test
+
+For each repo, --apply creates the no-automerge label if it is missing, sets
+the CLAUDE_CODE_OAUTH_TOKEN secret, and opens a pull request with small caller
+files from templates/enrolled-repo/. The logic stays in rrstack. Nothing is
+pushed to a default branch and nothing is merged. Running it again updates
+the same pull request, or does nothing when the repo is up to date.
+
+`:reviews-only` leaves out the merge step. So does a repo whose CI cannot be
+shown to run on every commit of a pull request. The plan says why.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import contextlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import quote
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+TEMPLATES = REPO_ROOT / "templates" / "enrolled-repo"
+OWNER = "scraymondjr"
+HOME_REPO = "scraymondjr/rrstack"
+BRANCH = "rrstack/enroll"
+LABEL = "no-automerge"
+TOKEN_NAME = "CLAUDE_CODE_OAUTH_TOKEN"
+WORKFLOWS = ".github/workflows/"
+MERGE_GATE = f"{WORKFLOWS}merge-gate.yml"
+CALLERS = [f"{WORKFLOWS}claude-review-request.yml", f"{WORKFLOWS}claude-review.yml", MERGE_GATE]
+MARK = "Managed by bin/enroll-repos in scraymondjr/rrstack."
+TITLE = "Add Claude pull request review"
+REPO_ARG = re.compile(rf"({OWNER}/[\w.-]+?)(:reviews-only)?", re.I)
+
+
+# CI detection. Python has no YAML parser, so this reads only the common ways to
+# write `on:`. Anything else counts as unknown, and unknown means no merge step.
+
+
+def triggers(text: str) -> dict[str, dict[str, str]] | None:
+    """Each event in a workflow's `on:` with its filters, or None when unsure."""
+    lines = [re.sub(r"(^|\s)#.*", "", line).rstrip() for line in text.splitlines()]
+    lines = [line for line in lines if line]
+    starts = [i for i, line in enumerate(lines) if re.match(r"""(?:on|"on"|'on')\s*:""", line)]
+    if len(starts) != 1:
+        return None
+    inline = lines[starts[0]].split(":", 1)[1].strip()
+    if inline:
+        if not re.fullmatch(r"\w+|\[[\w\s,'\"]*\]", inline):
+            return None
+        return {event: {} for event in re.findall(r"\w+", inline)}
+    events: dict[str, dict[str, str]] = {}
+    indent = event = key = None
+    for line in lines[starts[0] + 1 :]:
+        depth = len(line) - len(line.lstrip(" "))
+        if depth == 0 and not line.startswith("- "):
+            break
+        indent = depth if indent is None else indent
+        item = re.fullmatch(r"- +(.+)", line.strip())
+        pair = re.fullmatch(r"([\w-]+):(?: +(.*))?", line.strip())
+        if depth == indent and item and event is None and re.fullmatch(r"\w+", item[1]):
+            events[item[1]] = {}
+        elif depth == indent and pair and pair[2] in (None, "", "{}"):
+            event, key = pair[1], None
+            events[event] = {}
+        elif event and event not in ("push", "pull_request") and (depth > indent or item):
+            continue  # Schedules and inputs do not matter here.
+        elif depth > indent and event and pair:
+            key = pair[1]
+            events[event][key] = pair[2] or ""
+        elif depth > indent and event and key and item:
+            events[event][key] += f" {item[1]}"
+        else:
+            return None
+    return events or None
+
+
+def find_ci(workflows: list[tuple[str, str, str]]) -> tuple[list[tuple[str, str]], str]:
+    """(name, path) of every CI workflow, or none and the reason there is no merge step.
+
+    The gate needs a push run on the exact commit. So CI is every workflow that
+    runs on each push to any branch. If another workflow also runs on pull
+    requests, the gate would not wait for it, so the repo gets reviews only.
+    """
+    ci = []
+    for name, path, text in workflows:
+        events = triggers(text)
+        if events is None or not re.fullmatch(r"[\w./-]+", path):
+            return [], f"cannot tell when {path} runs"
+        push = events.get("push")
+        if push is not None:
+            branches = re.sub(r"['\"\[\],]", " ", push.get("branches", "")).split()
+            every_branch = "branches" not in push or ("**" in branches and not any(b.startswith("!") for b in branches))
+            tags_only = "branches" not in push and "branches-ignore" not in push and bool({"tags", "tags-ignore"} & set(push))
+            if every_branch and not tags_only and not set(push) - {"branches", "tags", "tags-ignore"}:
+                ci.append((name, path))
+                continue
+            named_branches = bool(branches) and not re.search(r"[*?+!\[]", push["branches"].strip("[] "))
+            if not tags_only and not named_branches:
+                return [], f"{path} runs on only some branch pushes"
+        if "pull_request" in events:
+            return [], f"{path} runs on pull requests but not on every branch push"
+    return ci, "" if ci else "no CI workflow found"
+
+
+def caller_files(ci: list[tuple[str, str]]) -> dict[str, str | None]:
+    """Wanted content by path. None means the file should not exist."""
+    files: dict[str, str | None] = {path: (TEMPLATES / Path(path).name).read_text(encoding="utf-8") for path in CALLERS}
+    names = ", ".join(json.dumps(name, ensure_ascii=False) for name, _ in ci)
+    gate = files[MERGE_GATE].replace('"CI_NAMES"', names).replace("CI_PATHS", " ".join(path for _, path in ci))
+    files[MERGE_GATE] = gate if ci else None
+    return files
+
+
+# GitHub access. Every call goes through gh(), which --self-test replaces.
+
+
+class EnrollError(Exception):
+    pass
+
+
+def gh(*args: str, stdin: str | None = None) -> str:
+    # The token reaches only the one gh call that gets it as stdin.
+    env = {name: value for name, value in os.environ.items() if name != TOKEN_NAME}
+    result = subprocess.run(["gh", *args], input=stdin or "", capture_output=True, encoding="utf-8", env=env)
+    if result.returncode:
+        raise EnrollError(" ".join(result.stderr.split()) or f"gh {args[0]} failed")
+    return result.stdout
+
+
+def api(path: str, method: str = "GET", body: dict | None = None):
+    if body is None:
+        return json.loads(gh("api", path, "-X", method))
+    return json.loads(gh("api", path, "-X", method, "--input", "-", stdin=json.dumps(body)))
+
+
+def api_or_none(path: str):
+    try:
+        return api(path)
+    except EnrollError as error:
+        if "HTTP 404" in str(error):
+            return None
+        raise
+
+
+def read_file(repo: str, path: str, ref: str) -> str | None:
+    data = api_or_none(f"repos/{repo}/contents/{quote(path)}?ref={quote(ref, safe='')}")
+    return None if data is None else base64.b64decode(data["content"]).decode("utf-8")
+
+
+def list_workflows(repo: str, ref: str) -> list[tuple[str, str, str]]:
+    """(name, path, text) of the active workflows on the default branch, without our own."""
+    found = []
+    page = 1
+    while True:
+        batch = api(f"repos/{repo}/actions/workflows?per_page=100&page={page}")["workflows"]
+        for item in batch:
+            if item["state"] == "active" and item["path"].startswith(WORKFLOWS) and item["path"] not in CALLERS:
+                text = read_file(repo, item["path"], ref)
+                if text is not None:
+                    found.append((item["name"], item["path"], text))
+        if len(batch) < 100:
+            return found
+        page += 1
+
+
+def commit_files(repo: str, parent: str, changes: dict[str, str | None]) -> str:
+    entries = [
+        {"path": path, "mode": "100644", "type": "blob", **({"sha": None} if text is None else {"content": text})}
+        for path, text in changes.items()
+    ]
+    base_tree = api(f"repos/{repo}/git/commits/{parent}")["tree"]["sha"]
+    tree = api(f"repos/{repo}/git/trees", "POST", {"base_tree": base_tree, "tree": entries})["sha"]
+    return api(f"repos/{repo}/git/commits", "POST", {"message": TITLE, "tree": tree, "parents": [parent]})["sha"]
+
+
+def pull_body(ci: list[tuple[str, str]], reason: str) -> str:
+    if ci:
+        merge = f"Documentation-only pull requests merge by themselves after the review and {', '.join(p for _, p in ci)} pass. "
+        merge += f"Everything else stays open. The `{LABEL}` label opts a pull request out."
+    else:
+        merge = f"Nothing merges by itself ({reason})."
+    return (
+        f"Claude reviews each pull request by {OWNER} from a branch in this repo, and again when {OWNER} comments `@claude`. "
+        f"{merge}\n\nThe files here are small callers. The logic is in https://github.com/{HOME_REPO} and follows its `main` "
+        "branch.\n\nThis starts working once it is merged."
+    )
+
+
+def enroll(repo: str, reviews_only: bool, token: str | None) -> tuple[str, str]:
+    """Plan one repo, and act when there is a token. Returns (mode, result)."""
+    info = api(f"repos/{repo}")
+    if info["full_name"].lower() != repo.lower():
+        raise EnrollError(f"it is now called {info['full_name']}")
+    if info["archived"]:
+        raise EnrollError("it is archived")
+    actions = api(f"repos/{repo}/actions/permissions")
+    if not actions["enabled"]:
+        raise EnrollError("GitHub Actions is turned off")
+    default = info["default_branch"]
+
+    ci, reason = ([], "you asked for reviews only") if reviews_only else find_ci(list_workflows(repo, default))
+    mode = "review + merge" if ci else "reviews only"
+    print(f"\n{repo}\n  mode: {mode}{f' ({reason})' if reason else ''}")
+    if ci:
+        print(f"  CI that must pass: {', '.join(path for _, path in ci)}")
+    if actions.get("allowed_actions") != "all":
+        print("  note: its Actions settings limit which actions can run. Allow scraymondjr/rrstack, actions/*, and anthropics/*.")
+    if ci and not info.get("allow_squash_merge", True):
+        print("  note: squash merging is off in its settings, so nothing can merge by itself until you allow it.")
+
+    wanted = caller_files(ci)
+    current = {path: read_file(repo, path, default) for path in wanted}
+    for path, text in current.items():
+        if text is not None and MARK not in text:
+            raise EnrollError(f"{path} already exists and is not from this command")
+
+    pulls = api(f"repos/{repo}/pulls?state=open&head={OWNER}:{BRANCH}&base={quote(default, safe='')}")
+    done = current == wanted
+    if pulls and not done:
+        current = {path: read_file(repo, path, BRANCH) for path in wanted}
+    changes = {path: text for path, text in wanted.items() if text != current[path]}
+    label_missing = api_or_none(f"repos/{repo}/labels/{LABEL}") is None
+    for path, text in changes.items():
+        print(f"  {'remove' if text is None else 'write'}: {path}")
+    print(f"  label {LABEL}: {'create' if label_missing else 'exists'}")
+    print(f"  secret {TOKEN_NAME}: set")
+
+    if token is None:
+        result = f"would {'update' if pulls else 'open'} a pull request" if changes else "would set the secret only"
+        return mode, result
+    if label_missing:
+        body = {"name": LABEL, "color": "d73a4a", "description": "Do not merge this pull request automatically"}
+        api(f"repos/{repo}/labels", "POST", body)
+    gh("secret", "set", TOKEN_NAME, "--repo", repo, stdin=token)
+    if done:
+        return mode, "already up to date"
+    if not changes:
+        return mode, f"already open: {pulls[0]['html_url']}"
+
+    # With no open pull request, a leftover branch is from an earlier one. Start it again from the default branch.
+    parent = pulls[0]["head"]["sha"] if pulls else api(f"repos/{repo}/git/ref/heads/{quote(default)}")["object"]["sha"]
+    commit = commit_files(repo, parent, changes)
+    if api_or_none(f"repos/{repo}/git/ref/heads/{BRANCH}"):
+        api(f"repos/{repo}/git/refs/heads/{BRANCH}", "PATCH", {"sha": commit, "force": not pulls})
+    else:
+        api(f"repos/{repo}/git/refs", "POST", {"ref": f"refs/heads/{BRANCH}", "sha": commit})
+    body = {"title": TITLE, "body": pull_body(ci, reason)}
+    if pulls:
+        number = pulls[0]["number"]
+        api(f"repos/{repo}/pulls/{number}", "PATCH", body)
+        return mode, f"updated: {pulls[0]['html_url']}"
+    pull = api(f"repos/{repo}/pulls", "POST", {**body, "head": BRANCH, "base": default})
+    return mode, f"opened: {pull['html_url']}"
+
+
+def enroll_all(repos: dict[str, bool], token: str | None) -> int:
+    rows = [("repo", "mode", "result")]
+    failed = False
+    for repo, reviews_only in repos.items():
+        try:
+            rows.append((repo, *enroll(repo, reviews_only, token)))
+        except Exception as error:  # One bad repo must not stop the others.
+            failed = True
+            text = str(error) if isinstance(error, EnrollError) else f"{type(error).__name__}: {error}"
+            rows.append((repo, "-", f"failed: {text.replace(token, '***') if token else text}"))
+    widths = [max(len(row[i]) for row in rows) for i in (0, 1)]
+    print()
+    for row in rows:
+        print(f"{row[0]:<{widths[0]}}  {row[1]:<{widths[1]}}  {row[2]}")
+    if token is None:
+        print("\nThis was a dry run. Add --apply to do it.")
+    return int(failed)
+
+
+class FakeGitHub:
+    """Just enough of `gh` to run the whole command without a network."""
+
+    def __init__(self, repos: dict[str, dict[str, str]]) -> None:
+        self.files = {(repo, "main"): dict(files) for repo, files in repos.items()}
+        self.pulls: dict[str, dict] = {}
+        self.labels: set[str] = set()
+        self.objects: dict[str, dict] = {}
+        self.writes: list[str] = []
+        self.secrets: list[tuple[str, str | None]] = []
+        self.argv: list[str] = []
+
+    def __call__(self, *args: str, stdin: str | None = None) -> str:
+        self.argv += args
+        if args[:2] == ("secret", "set"):
+            self.writes.append("secret")
+            self.secrets.append((args[-1], stdin))
+            return ""
+        path, method = args[1], args[3]
+        repo, _, rest = path.removeprefix("repos/").partition("/")
+        name, _, rest = rest.partition("/")
+        repo = f"{repo}/{name}"
+        if (repo, "main") not in self.files:
+            raise EnrollError(f"gh: Not Found (HTTP 404) {os.environ.get('FAKE_ECHO', '')}")
+        if method != "GET":
+            self.writes.append(f"{method} {rest}")
+        return json.dumps(self.answer(repo, rest, method, json.loads(stdin) if stdin else {}))
+
+    def answer(self, repo: str, rest: str, method: str, body: dict) -> object:
+        missing = EnrollError("gh: Not Found (HTTP 404)")
+        main, branch = self.files[repo, "main"], self.files.get((repo, BRANCH))
+        if rest == "":
+            return {"full_name": repo, "archived": False, "default_branch": "main"}
+        if rest == "actions/permissions":
+            return {"enabled": True, "allowed_actions": "all"}
+        if rest.startswith("actions/workflows"):
+            return {"workflows": [{"name": f"Run {Path(p).stem}", "path": p, "state": "active"} for p in main if p.startswith(WORKFLOWS)]}
+        if rest.startswith("contents/"):
+            path, ref = rest.removeprefix("contents/").split("?ref=")
+            files = main if ref == "main" else branch
+            if files is None or path not in files:
+                raise missing
+            return {"content": base64.b64encode(files[path].encode()).decode()}
+        if rest.startswith("labels"):
+            if method == "POST":
+                self.labels.add(repo)
+            elif repo not in self.labels:
+                raise missing
+            return {}
+        if rest.startswith("git/trees"):
+            self.objects["tree"] = {"base": body["base_tree"], "entries": body["tree"]}
+            return {"sha": "tree"}
+        if rest.startswith("git/commits"):
+            return {"sha": "new", "tree": {"sha": "branch" if rest.endswith("branch") else "main"}}
+        if rest.startswith("git/ref") and method == "GET":
+            if rest.endswith(BRANCH) and branch is None:
+                raise missing
+            return {"object": {"sha": "main"}}
+        if rest.startswith("git/refs"):
+            tree = self.objects["tree"]
+            files = dict(branch if tree["base"] == "branch" else main)
+            for entry in tree["entries"]:
+                files.pop(entry["path"], None)
+                if "content" in entry:
+                    files[entry["path"]] = entry["content"]
+            self.files[repo, BRANCH] = files
+            return {}
+        if rest.startswith("pulls"):
+            if method == "GET":
+                return [self.pulls[repo]] if repo in self.pulls else []
+            self.pulls.setdefault(repo, {"number": 1, "html_url": f"https://example.com/{repo}/1", "head": {"sha": "branch"}})
+            return self.pulls[repo]
+        raise AssertionError(f"unexpected call: {method} {rest}")
+
+
+def self_test() -> int:
+    failures: list[str] = []
+
+    def check(ok: bool, label: str) -> None:
+        if not ok:
+            failures.append(label)
+
+    for text, expected in (
+        ("on: push", {"push": {}}),
+        ("on: [push, 'pull_request']", {"push": {}, "pull_request": {}}),
+        ("'on':\n- push\n- pull_request\njobs:\n", {"push": {}, "pull_request": {}}),
+        ("on:\n  push: # all\n  pull_request:\n    types: [opened]\n", {"push": {}, "pull_request": {"types": "[opened]"}}),
+        ("on:\n  push:\n    branches:\n    - main\n    - dev\njobs:\n", {"push": {"branches": " main dev"}}),
+        ("on: {push: {branches: [main]}}", None),
+        ("on: [push,\n  pull_request]", None),
+        ("on: &all\n  push:\n", None),
+        ("on:\n  push: *filters\n", None),
+        ("on:\n  push:\n    <<: *filters\n", None),
+        ("name: x\n", None),
+    ):
+        check(triggers(text) == expected, f"triggers {text!r}: got {triggers(text)}")
+
+    def ci(*events: str) -> int:
+        return len(find_ci([(f"n{i}", f"{WORKFLOWS}{i}.yml", f"on:\n{text}") for i, text in enumerate(events)])[0])
+
+    both, main_only = "  push:\n  pull_request:\n", "  push:\n    branches: [main]\n"
+    for label, count, events in (
+        ("push and pull_request", 1, [both]),
+        ("every branch by pattern", 1, ["  push:\n    branches: ['**']\n"]),
+        ("two CI workflows", 2, [both, "  push:\n"]),
+        ("CI and a deploy from main", 1, [both, main_only]),
+        ("CI, a tag release, and a schedule", 1, [both, "  push:\n    tags: ['v*']\n", "  schedule:\n  - cron: '0 0 * * *'\n"]),
+        ("CI with a manual trigger", 1, ["  push: {}\n  workflow_dispatch:\n    inputs:\n      why:\n        description: >\n          Free text\n"]),
+        ("nothing", 0, []),
+        ("push to main only", 0, [main_only]),
+        ("pull_request only", 0, ["  pull_request:\n"]),
+        ("main pushes and pull_request", 0, [main_only + "  pull_request:\n"]),
+        ("CI and a separate pull_request check", 0, [both, "  pull_request:\n"]),
+        ("single-level branch pattern", 0, ["  push:\n    branches: ['*']\n"]),
+        ("excluded branch", 0, ["  push:\n    branches: ['**', '!docs']\n"]),
+        ("ignored branches", 0, ["  push:\n    branches-ignore: [docs]\n"]),
+        ("path filter", 0, ["  push:\n    paths-ignore: ['**.md']\n"]),
+        ("CI and a path-filtered check", 0, [both, "  push:\n    paths: ['docs/**']\n"]),
+        ("CI and an unreadable workflow", 0, [both, "  push: *filters\n"]),
+    ):
+        check(ci(*events) == count, f"find_ci {label}: expected {count}, got {ci(*events)}")
+
+    gate = caller_files([("Tests: \U0001f680 \"all\"", f"{WORKFLOWS}t.yml"), ("Lint", f"{WORKFLOWS}l.yml")])[MERGE_GATE]
+    check('workflows: ["Tests: \U0001f680 \\"all\\"", "Lint", claude-review]' in gate, "CI names in the merge-gate caller")
+    check(f"ci_workflows: {WORKFLOWS}t.yml {WORKFLOWS}l.yml\n" in gate, "CI paths in the merge-gate caller")
+
+    # The callers must keep the title the gate reads and grant what the called jobs ask for.
+    order = ["read", "write"]
+    for name in ("claude-review.yml", "merge-gate.yml"):
+        called, caller = ((folder / name).read_text(encoding="utf-8") for folder in (REPO_ROOT / WORKFLOWS, TEMPLATES))
+        check(re.findall(r"^run-name:.*", called, re.M) == re.findall(r"^run-name:.*", caller, re.M), f"{name}: run-name differs")
+        check("inherit" not in caller and "@main\n" in caller and MARK in caller, f"{name}: caller text")
+        grants = []
+        for text in (called, caller):
+            most: dict[str, str] = {}
+            for scope, level in re.findall(r"^      ([a-z-]+): (read|write)\b", text, re.M):
+                most[scope] = max(level, most.get(scope, "read"), key=order.index)
+            grants.append(most)
+        check(grants[0] == grants[1] != {}, f"{name}: permissions differ: {grants}")
+
+    app, site, gone, taken = (f"{OWNER}/{name}" for name in ("app", "site", "gone", "taken"))
+    fake = FakeGitHub({app: {f"{WORKFLOWS}test.yml": f"on:\n{both}"}, site: {}, taken: {MERGE_GATE: "on: push"}})
+    sample = "not-a-real-value"
+    global gh
+    real_gh, gh = gh, fake
+    os.environ["FAKE_ECHO"] = sample  # An error that repeats the token must be redacted.
+    output = io.StringIO()
+
+    def run(chosen: dict[str, bool], use: str | None = sample) -> tuple[int, str]:
+        fake.writes.clear()
+        start = len(output.getvalue())
+        with contextlib.redirect_stdout(output):
+            status = enroll_all(chosen, use)
+        return status, output.getvalue()[start:]
+
+    try:
+        status, text = run({app: False, site: False}, None)
+        check(status == 0 and not fake.writes, f"dry run wrote: {fake.writes}")
+        check("would open a pull request" in text and "no CI workflow found" in text, "dry run text")
+
+        status, text = run({gone: False, taken: False, app: False, site: False})
+        check(status == 1 and text.count("failed:") == 2 and text.count("opened:") == 2, f"failures stop other repos:\n{text}")
+        check(set(CALLERS) <= set(fake.files[app, BRANCH]), "app gets every caller file")
+        check(MERGE_GATE not in fake.files[site, BRANCH], "a repo without CI gets no merge gate")
+        check(fake.secrets == [(app, sample), (site, sample)], "secret goes through stdin")
+        check(not any(re.search(r"merge$|heads/main", write) for write in fake.writes), f"unsafe write: {fake.writes}")
+
+        status, text = run({app: False, site: False})
+        check(status == 0 and fake.writes == ["secret"] * 2 and text.count("already open") == 2, f"second run: {fake.writes}")
+
+        status, text = run({app: True})
+        check("updated:" in text and MERGE_GATE not in fake.files[app, BRANCH], "reviews-only removes the merge gate")
+
+        # The owner merges and leaves the branch behind.
+        fake.files[app, "main"] = dict(fake.files[app, BRANCH])
+        fake.pulls.clear()
+        status, text = run({app: True})
+        check(fake.writes == ["secret"] and "already up to date" in text, f"run after the merge: {fake.writes}")
+        status, text = run({app: False})
+        check("opened:" in text and MERGE_GATE in fake.files[app, BRANCH], "merge gate can be added later")
+        check(sample not in output.getvalue() and not any(sample in arg for arg in fake.argv), "the token leaked")
+    finally:
+        gh = real_gh
+        del os.environ["FAKE_ECHO"]
+
+    for arg, ok in ((app, True), (f"{app}:reviews-only", True), ("someone/app", False), (f"{app}:other", False), ("app", False)):
+        check(bool(REPO_ARG.fullmatch(arg)) == ok, f"repo argument {arg!r}: expected {ok}")
+
+    if failures:
+        for failure in failures:
+            print(f"self-test failed: {failure}", file=sys.stderr)
+        return 1
+    print("self-test ok")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="bin/enroll-repos", description="Set up Claude review in other repos.")
+    parser.add_argument("repos", nargs="*", metavar="owner/name[:reviews-only]")
+    parser.add_argument("--apply", action="store_true", help="Do it. Without this, only print the plan.")
+    parser.add_argument("--self-test", action="store_true", help="Check the command without a network, then exit.")
+    args = parser.parse_args(argv)
+    if args.self_test:
+        return self_test()
+    if not args.repos:
+        parser.error("name at least one repo")
+    repos = {}
+    for arg in args.repos:
+        match = REPO_ARG.fullmatch(arg)
+        if match is None or match[1].lower() == HOME_REPO:
+            parser.error(f"{arg}: expected {OWNER}/name or {OWNER}/name:reviews-only, and not {HOME_REPO}")
+        repos[match[1]] = bool(match[2])
+    value = os.environ.get(TOKEN_NAME, "").strip() if args.apply else None
+    if args.apply and not value:
+        parser.error(f"--apply needs the {TOKEN_NAME} environment variable. Run `claude setup-token` to get a value.")
+    return enroll_all(repos, value)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

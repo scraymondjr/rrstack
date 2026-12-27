@@ -26,6 +26,7 @@ python bin/check-privacy --staged
 python bin/check-privacy --diff origin/main
 python bin/check-privacy --self-test
 python bin/merge-gate --self-test
+python bin/enroll-repos --self-test
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/inbox-triage-agent
 bin/smoke-sync
@@ -55,3 +56,27 @@ One-time setup:
 4. Optional: add private denylist terms as the Actions secret `RRSTACK_PRIVACY_DENYLIST` (newline- or comma-separated). Do not commit those terms.
 
 Until `CLAUDE_CODE_OAUTH_TOKEN` exists, reviews are skipped with a notice and nothing merges automatically. The `ci` workflow does not need the secret.
+
+## Review in your other repos
+
+`bin/enroll-repos` sets up the same review and merge in other `scraymondjr` repos, public or private. It prints the plan and changes nothing until you add `--apply`:
+
+```bash
+bin/enroll-repos scraymondjr/app scraymondjr/site:reviews-only
+read -rs CLAUDE_CODE_OAUTH_TOKEN && export CLAUDE_CODE_OAUTH_TOKEN   # paste the token
+bin/enroll-repos --apply scraymondjr/app scraymondjr/site:reviews-only
+```
+
+For each repo, `--apply` creates the `no-automerge` label, sets the secret, and opens a pull request with the caller files. You merge that pull request. `gh` needs a login with the `repo` and `workflow` scopes.
+
+| Repo | What it gets |
+| --- | --- |
+| Every CI workflow runs on each push to any branch | Reviews, and documentation-only pull requests merge by themselves |
+| No CI, or a workflow runs on pull requests but not on every branch push | Reviews only |
+| `:reviews-only` after the name | Reviews only |
+
+- **Turning on merges later:** give the CI workflow a plain `push:` trigger with no branch or path filter, then run the command again.
+- **After you add, rename, or remove a CI workflow:** run the command again. The caller file names each one.
+- **Repo guidance:** a `REVIEW.md` on the repo's default branch adds to the review. It cannot loosen the merge rules.
+- **After a merge by the gate:** other push workflows, such as a deploy, do not start, because GitHub does not start them for `GITHUB_TOKEN`. CI starts only if it has a `workflow_dispatch` trigger.
+- **Stopping:** delete the three caller files.
