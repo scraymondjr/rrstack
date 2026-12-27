@@ -59,8 +59,12 @@ PROTECTED_DIR = re.compile(r"\..*|bin|(?:.*-)?(?:agents|commands|hooks|mcp)", re
 PROTECTED_NAME = re.compile(r"(?:agents|claude|gemini)(?:\.[a-z]+)?\.md|review\.md|contributing\.md|\..*", re.I)
 # Other repos have their own layouts, so they get a shorter allowlist and more protected names.
 ENROLLED_LOW_PATH = re.compile(r"(?:.*/)?readme\.md|docs?/.+", re.I)
-ENROLLED_PROTECTED_DIR = re.compile(r"(?:.*-)?(?:skills?|scripts?|prompts?|rules|workflows|plugins?)", re.I)
-ENROLLED_PROTECTED_NAME = re.compile(r"(?:skill|agent|codex|copilot-instructions|.*\.(?:instructions|prompt|agent))\.md", re.I)
+# Whole words in a folder or file name, so `my_skills` and `system-prompt.md` match but `agenda.md` does not.
+ENROLLED_PROTECTED_WORD = re.compile(
+    r"(?:^|[-_.])(?:(?:sub)?agents?|claude|codex|commands?|copilot|cursor|gemini|hooks?|instructions?|issue_template"
+    r"|mcp|plugins?|prompts?|pull_request_template|rules?|scripts?|security|skills?|workflows?)(?=$|[-_.])",
+    re.I,
+)
 LICENSE_PART = re.compile(r"licen[sc]e|copying|copyright|notice|attribution|credits|authors|third[-_]party", re.I)
 FILE_MODES = {"000000", "100644"}
 
@@ -83,9 +87,7 @@ def path_problem(path: str, repo: str) -> str | None:
     *dirs, name = path.split("/")
     if any(PROTECTED_DIR.fullmatch(part) for part in dirs) or PROTECTED_NAME.fullmatch(name):
         return "is a protected path"
-    if repo != HOME_REPO and (
-        any(ENROLLED_PROTECTED_DIR.fullmatch(part) for part in dirs) or ENROLLED_PROTECTED_NAME.fullmatch(name)
-    ):
+    if repo != HOME_REPO and any(ENROLLED_PROTECTED_WORD.search(part) for part in [*dirs, name]):
         return "is a protected path"
     if any(LICENSE_PART.search(part) for part in [*dirs, name]):
         return "is a license or attribution file"
@@ -508,7 +510,7 @@ def self_test() -> int:
     their_ci = [run("push", head_sha=sha1, head_repository={"full_name": theirs})]
     enrolled = {"repo": theirs, "sha": sha1, "ci_runs": their_ci}
     enrolled["pr"] = pull(head={"sha": sha1, "repo": {"full_name": theirs}})
-    their_docs = [edit("README.md"), edit("docs/guide/setup.md", "000000"), edit("packages/a/README.md")]
+    their_docs = [edit("README.md"), edit("docs/guide/setup.md", "000000"), edit("packages/a/README.md"), edit("docs/agenda.md"), edit("docs/promptly.md")]
     expect(True, "docs in another repo", **enrolled, changes=their_docs)
     for path in (
         "src/app.py", "docs/build.py", "docs/page.mdx", ".github/workflows/ci.yml", "scripts/README.md",
@@ -516,6 +518,8 @@ def self_test() -> int:
         "skills/a/README.md", "docs/SKILL.md", "docs/commands/a.md", "docs/hooks/a.md", ".claude/README.md",
         "docs/prompts/a.md", "docs/style.instructions.md", "notes/a.md", "brain/a.md", "references/a.md",
         "core/skills/x/SKILL.md", "content/post.md",
+        "docs/my_skills/a.md", "docs/cursor_rules/a.md", "docs/subagents/x.md", "docs/claude/commands.md",
+        "docs/system-prompt.md", "docs/pull_request_template.md", "docs/SECURITY.md", "docs/ISSUE_TEMPLATE/bug.md",
     ):  # fmt: skip
         expect(False, f"path in another repo {path!r}", **enrolled, changes=[*their_docs, edit(path)])
     for value, ok in ((sha, True), (sha1, True), ("a" * 41, False), ("a" * 63, False), ("A" * 40, False)):

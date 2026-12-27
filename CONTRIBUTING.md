@@ -79,4 +79,5 @@ For each repo, `--apply` creates the `no-automerge` label, sets the secret, and 
 - **After you add, rename, or remove a CI workflow:** run the command again. The caller file names each one.
 - **Repo guidance:** a `REVIEW.md` on the repo's default branch adds to the review. It cannot loosen the merge rules.
 - **After a merge by the gate:** other push workflows, such as a deploy, do not start, because GitHub does not start them for `GITHUB_TOKEN`. CI starts only if it has a `workflow_dispatch` trigger.
-- **Stopping:** delete the three caller files.
+- **Shared repos:** anyone who can push a branch to a repo can read its secrets, so they could read the token. The command names those people.
+- **Stopping:** delete the three caller files and the `CLAUDE_CODE_OAUTH_TOKEN` secret.

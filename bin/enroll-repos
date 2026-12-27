@@ -110,7 +110,7 @@ def find_ci(workflows: list[tuple[str, str, str]]) -> tuple[list[tuple[str, str]
             named_branches = bool(branches) and not re.search(r"[*?+!\[]", push["branches"].strip("[] "))
             if not tags_only and not named_branches:
                 return [], f"{path} runs on only some branch pushes"
-        if "pull_request" in events:
+        if {"pull_request", "pull_request_target", "merge_group"} & set(events):
             return [], f"{path} runs on pull requests but not on every branch push"
     return ci, "" if ci else "no CI workflow found"
 
@@ -221,6 +221,10 @@ def enroll(repo: str, reviews_only: bool, token: str | None) -> tuple[str, str]:
     if ci and not info.get("allow_squash_merge", True):
         print("  note: squash merging is off in its settings, so nothing can merge by itself until you allow it.")
 
+    others = [user["login"] for user in api(f"repos/{repo}/collaborators?per_page=100") if user["login"] != OWNER]
+    if others:
+        print(f"  note: {', '.join(others)} could read the token by pushing a workflow to a branch.")
+
     wanted = caller_files(ci)
     current = {path: read_file(repo, path, default) for path in wanted}
     for path, text in current.items():
@@ -320,6 +324,8 @@ class FakeGitHub:
             return {"full_name": repo, "archived": False, "default_branch": "main"}
         if rest == "actions/permissions":
             return {"enabled": True, "allowed_actions": "all"}
+        if rest.startswith("collaborators"):
+            return [{"login": OWNER}, *([{"login": "helper"}] if repo.endswith("/site") else [])]
         if rest.startswith("actions/workflows"):
             return {"workflows": [{"name": f"Run {Path(p).stem}", "path": p, "state": "active"} for p in main if p.startswith(WORKFLOWS)]}
         if rest.startswith("contents/"):
@@ -398,6 +404,8 @@ def self_test() -> int:
         ("pull_request only", 0, ["  pull_request:\n"]),
         ("main pushes and pull_request", 0, [main_only + "  pull_request:\n"]),
         ("CI and a separate pull_request check", 0, [both, "  pull_request:\n"]),
+        ("CI and a pull_request_target check", 0, [both, "  pull_request_target:\n"]),
+        ("CI and a merge queue check", 0, [both, main_only + "  merge_group:\n"]),
         ("single-level branch pattern", 0, ["  push:\n    branches: ['*']\n"]),
         ("excluded branch", 0, ["  push:\n    branches: ['**', '!docs']\n"]),
         ("ignored branches", 0, ["  push:\n    branches-ignore: [docs]\n"]),
@@ -444,6 +452,7 @@ def self_test() -> int:
         status, text = run({app: False, site: False}, None)
         check(status == 0 and not fake.writes, f"dry run wrote: {fake.writes}")
         check("would open a pull request" in text and "no CI workflow found" in text, "dry run text")
+        check(text.count("note: helper could read the token") == 1, "collaborator note")
 
         status, text = run({gone: False, taken: False, app: False, site: False})
         check(status == 1 and text.count("failed:") == 2 and text.count("opened:") == 2, f"failures stop other repos:\n{text}")
