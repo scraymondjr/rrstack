@@ -51,6 +51,7 @@ python bin/validate
 python bin/validate --self-test
 python bin/check-privacy
 python bin/check-privacy --self-test
+python bin/merge-gate --self-test
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/inbox-triage-agent
 ```
@@ -63,7 +64,11 @@ Do not set `version` in `.claude-plugin/marketplace.json` or `core/.claude-plugi
 
 ## Pull request review
 
-`REVIEW.md` is the rubric. `.github/workflows/claude-review.yml` runs only when `scraymondjr` or `scjr-grok-bot[bot]` comments `@claude` on a pull request. Claude reviews and does not merge. Auto-merge happens outside this repo, and only when the verdict is `approve`, the risk is not `high`, CI is green, the author is one of those two logins, and the pull request has no `no-automerge` label. `CONTRIBUTING.md` lists the one-time secret and app setup.
+`REVIEW.md` is the rubric and the merge policy. `.github/workflows/claude-review.yml` reviews each ready pull request by `scraymondjr` from a branch in this repo, and again after new commits or when `scraymondjr` comments `@claude`. Claude reviews and does not merge.
+
+`.github/workflows/merge-gate.yml` runs `bin/merge-gate`. It squash-merges only when the verdict is `approve` at `low` risk, `ci` passed, both on the head commit, and every changed path is Markdown docs or skill text. Everything else waits for the owner, and the job summary says why. Add the `no-automerge` label to opt out. `CONTRIBUTING.md` lists the one-time setup.
+
+Both workflows must keep running from the default branch. Do not add a `pull_request`, `pull_request_review_comment`, or `pull_request_target` trigger to them, because the gate trusts a verdict by where its run came from.
 
 ## Sync behavior
 

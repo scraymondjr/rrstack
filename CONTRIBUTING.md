@@ -25,6 +25,7 @@ python bin/check-privacy
 python bin/check-privacy --staged
 python bin/check-privacy --diff origin/main
 python bin/check-privacy --self-test
+python bin/merge-gate --self-test
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/inbox-triage-agent
 bin/smoke-sync
@@ -42,15 +43,15 @@ GitHub Actions runs those checks on push and pull request. CI passes `secrets.RR
 
 ## Pull request review
 
-[REVIEW.md](REVIEW.md) is the rubric. When `scraymondjr` or `scjr-grok-bot[bot]` comments `@claude` on a pull request, `.github/workflows/claude-review.yml` runs Claude Code against that rubric. Other commenters do not start the job. Claude posts one comment that ends in a `review-verdict` block. It does not push or merge. Fork pull requests are not reviewed.
+[REVIEW.md](REVIEW.md) is the rubric and the merge policy. When `scraymondjr` opens, reopens, or marks ready a pull request from a branch in this repository, or pushes to it, `.github/workflows/claude-review.yml` runs Claude Code against that rubric. `scraymondjr` can comment `@claude` in the conversation for another review. An `@claude` in an inline review comment does not start one, and neither does anyone else's comment. The review is posted as one comment that ends in a `review-verdict` block. Fork pull requests are not reviewed.
 
-The Grok coordinator (the `scjr-grok-bot` GitHub App) writes the `@claude` brief when a pull request opens or updates, reads the verdict, and merges from outside this repository. It auto-merges only when the verdict is `approve`, the risk is not `high`, CI is green, the author is `scraymondjr` or `scjr-grok-bot[bot]`, and the pull request has no `no-automerge` label. High risk goes to the owner. Anything else goes back to the author agent. The app merges. A `GITHUB_TOKEN` merge would not start downstream workflows.
+`.github/workflows/merge-gate.yml` then squash-merges the pull request if it is low risk and everything passed. Low risk means Markdown docs and skill text only. Anything else stays open for the owner, and the job summary of the `merge-gate` run says why.
 
 One-time setup:
 
-1. Run `claude setup-token` and add the token as the Actions secret `CLAUDE_CODE_OAUTH_TOKEN`.
-2. Allow the `scjr-grok-bot` app to merge on this repository (Contents and Pull requests write).
-3. Create a `no-automerge` label. Add it to a pull request to opt out of auto-merge.
+1. Run `claude setup-token`.
+2. Add the token as the Actions secret `CLAUDE_CODE_OAUTH_TOKEN`.
+3. Create a `no-automerge` label. Add it to a pull request to opt out of auto-merge. Removing it starts nothing, so comment `@claude` after you do.
 4. Optional: add private denylist terms as the Actions secret `RRSTACK_PRIVACY_DENYLIST` (newline- or comma-separated). Do not commit those terms.
 
-Until the secret exists, a trusted `@claude` comment fails the review job. The `ci` workflow does not need the secret.
+Until `CLAUDE_CODE_OAUTH_TOKEN` exists, reviews are skipped with a notice and nothing merges automatically. The `ci` workflow does not need the secret.
