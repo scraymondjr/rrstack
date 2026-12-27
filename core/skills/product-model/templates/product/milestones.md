@@ -27,4 +27,4 @@ A milestone is a named bundle of use cases plus an exit test. The status script 
 
 ## M1: First useful outcome
 
-Why this first: <!-- the smallest slice that delivers a real outcome to someone. -->
+Why this first: <!-- the smallest slice that delivers a real outcome to someone and retires the riskiest open assumption (A-n in product/discovery/assumptions.md). It can be tested without waiting on a later milestone; use a mock or fallback for an outside dependency. -->

@@ -32,6 +32,7 @@ Blank copies live in `templates/`. Copy them into `product/discovery/` before fi
 ### A. Frame (before specs, or when starting a new product/module)
 
 1. Interview the human (and any provided notes) briefly. Fill `brief.md`. Do not invent users or pain; leave gaps as open questions.
+   - **Request arrives as a solution ("build X"):** first write the friction behind it: who has it and what happens today. Keep X as one candidate, not the brief.
    - **Problem worth solving:** is the problem worth a product? Weigh pain intensity and the value of solving it, not just frequency. Record the answer in `brief.md`.
    - **Feeling:** what worry does the user bring to this product, and what should they feel after using it (reassured, capable, clear on the next step)? Record both in `brief.md`; later reviews check that the true state is framed to leave that feeling without hiding anything.
    - **Return pull:** what part of the product, or the product as a whole, makes users come back often? Name the pull: functional need, habit/reward loop, companion mechanics built around the core feature, or intentionally infrequent. Record it in `brief.md` so later reviews can check against it. Full definitions and examples are in the rrstack repo, [product UX pillars](https://github.com/scraymondjr/rrstack/blob/main/brain/principles/product-ux-pillars.md).
@@ -79,6 +80,7 @@ The builders use the product for the real job. Every friction, surprise, or work
 - [ ] Every UC in the milestone traces to the brief's job or a success signal.
 - [ ] Riskiest assumptions for this milestone are `supported` or explicitly accepted as risk by the human.
 - [ ] Success signals this milestone affects are instrumented.
+- [ ] A go, reshape, or stop call for the next milestone is recorded in `decisions.md` with its evidence (see [decision-tree](../decision-tree/SKILL.md)).
 
 ## Templates
 
