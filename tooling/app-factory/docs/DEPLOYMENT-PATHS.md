@@ -13,9 +13,10 @@ Go down the list and stop at the first yes.
 1. **Must it run inside a client's AWS account, or use mostly AWS services?** AWS.
 2. **Is most of the work long jobs, or software that needs a real server?** Your own server.
 3. **Is it a Next.js app that needs sign-in, live updates and Postgres right away?** Vercel + Supabase, if $45 a month is fine once it stops being personal.
-4. **Anything else:** Cloudflare.
+4. **Does it need Postgres with row-level security, built-in sign-in or live updates, but is not Next.js?** The Cloudflare app + Supabase data [mix](#mix-and-match).
+5. **Anything else:** Cloudflare.
 
-Then check the pick against the app's must-haves with [stack-picker](../../../core/skills/stack-picker/SKILL.md). If exactly one must-have fails, look at a [mix](#mix-and-match) before changing path. Stephen confirms the result.
+Then check the pick against the app's must-haves with [stack-picker](../../../core/skills/stack-picker/SKILL.md). If a must-have fails, look at a [mix](#mix-and-match) before changing path. Stephen confirms the result.
 
 ## The five steps
 
@@ -24,7 +25,7 @@ Every path fills in the same five steps. An app is not ready to go live until al
 | Step | What must be true |
 | --- | --- |
 | **1. Preview** | Each pull request has a link on the app's own host, with no production data or secrets ([D25](../product/technical/infrastructure.md#pull-request-previews-d25)) |
-| **2. Go live** | Merging to `main` starts it. The first public release, and any change that drops or rewrites data, needs Stephen's yes |
+| **2. Go live** | Merging to `main` starts it, and Stephen approves each merge (A2 in the [execution plan](EXECUTION-PLAN.md)). The first public release is Stephen's alone (A3) |
 | **3. Check** | A script opens the live app and runs its main task within minutes of going live |
 | **4. Undo** | One command brings back the last good version, and someone has tried it |
 | **5. Watch** | Errors reach a person, and spending has a limit or an alert |
@@ -36,8 +37,8 @@ Every path fills in the same five steps. An app is not ready to go live until al
 ### Cloudflare
 
 - **Runs on:** Workers, the D1 database, and R2 for files.
-- **Preview:** `wrangler preview` makes a copy per branch. Give it its own database. Links are public until Cloudflare Access is on.
-- **Go live:** `wrangler deploy`, all at once or a share of traffic at a time.
+- **Preview:** `wrangler preview` makes a copy per branch. Give it its own database. Links are public until Cloudflare Access is on. Scheduled jobs, routes and calls to other Workers still point at production, so turn those off or fake them in previews.
+- **Go live:** `wrangler deploy` for all at once, or `wrangler versions deploy` for a share of traffic at a time.
 - **Undo:** `wrangler rollback` for code. D1 can go back to any minute in the last 7 days on the free plan, or 30 days on the paid one.
 - **Watch:** Workers logs, traces and metrics.
 - **Cost:** $0 for 100,000 requests a day, then from $5 a month.
@@ -46,7 +47,7 @@ Every path fills in the same five steps. An app is not ready to go live until al
 ### Vercel + Supabase
 
 - **Runs on:** Vercel for the app. Supabase for Postgres, sign-in, live updates and files.
-- **Preview:** Vercel makes a link per pull request. A separate database per pull request needs Supabase Pro ($0.01344 per branch per hour). On the free plan, share one second project with sample data.
+- **Preview:** Vercel makes a link per pull request. A separate database per pull request needs Supabase Pro ($0.01344 per branch per hour). On the free plan, share one second project with sample data, which uses up both free projects.
 - **Go live:** both start from the merge but finish separately, so the app must work before and after the database change.
 - **Undo:** Vercel Instant Rollback. The free plan goes back one version only. Supabase daily backups need Pro.
 - **Watch:** two dashboards, one each.
@@ -56,22 +57,23 @@ Every path fills in the same five steps. An app is not ready to go live until al
 ### Your own server (VPS)
 
 - **Runs on:** one rented server with Docker and Postgres. Coolify, which is free to host yourself, manages it.
-- **Preview:** Coolify makes a copy per pull request on the same server, so a heavy preview can slow the live app.
-- **Go live:** Coolify builds the new copy, waits for its health check, then switches over.
+- **Preview:** Coolify makes a copy per pull request on the same server, so a heavy preview can slow the live app. Pull request code runs on the live server, so allow repository members only.
+- **Go live:** Coolify builds the new copy, waits for its health check, then switches over. This needs a health check, and does not work with Docker Compose, a fixed host port or a custom container name.
 - **Undo:** go back to an older image still kept on the server. Data comes back only from backups you set up, so send them to storage somewhere else.
 - **Watch:** Coolify alerts by email, chat or phone. Add an outside check, because a dead server cannot report itself.
-- **Cost:** about $7 a month and up. This is an estimate: small Hetzner servers start at €5.99 before tax, and backups cost extra.
+- **Cost:** about $7 a month and up. This is an estimate: small Hetzner servers start at €5.49 before tax, and the price of backups is **unverified**.
 - **Watch out:** you patch it, secure it and fix it. One server is one point of failure.
+- **On hold:** defining this path does not buy a server. The execution plan still says to buy nothing until gate G3.
 
 ### AWS
 
 - **Runs on:** the new Amplify ("Gen 3"), which puts hosting, Postgres and sign-in in one AWS account.
-- **Preview:** a link per pull request, with its own copy of the database setup.
-- **Go live:** all at once, or gradually.
-- **Undo:** instant rollback for the site, and restore to a point in time for the data. Database changes stay applied when the site is rolled back.
+- **Preview:** a link per pull request, with its own database branch. The branch stays after the pull request closes and counts toward the plan's limit, so delete it.
+- **Go live:** all at once. Gradual needs Pro.
+- **Undo:** instant rollback for the site. For the data, the free plan has no point-in-time restore, and Pro goes back 7 days. Database changes stay applied when the site is rolled back.
 - **Watch:** CloudWatch logs and metrics.
-- **Cost:** $0 for up to 25 apps and 2 databases, which pause at the limit instead of billing. Then $20 a month. Other AWS services bill separately.
-- **When Amplify is not enough:** ECS Express Mode runs any container. It has no free level of its own, and its load balancer costs money even when idle. Do not use App Runner: it closed to new customers on 2026-04-30.
+- **Cost:** $0 for up to 25 apps and 2 backends (10 database branches in total), which pause at the limit instead of billing. Then $20 a month, which is also needed to reach a private network. Other AWS services bill separately.
+- **When Amplify is not enough:** ECS Express Mode runs any container. It has no free level of its own, and its load balancer costs money even when idle. Do not use App Runner: it is closed to new customers.
 - **Watch out:** this version of Amplify is new. Live updates and sign-in for outside AI agents are **unverified**.
 
 ## Mix and match
@@ -107,5 +109,5 @@ Read on 2026-12-28.
 - **Cloudflare:** [pricing](https://developers.cloudflare.com/workers/platform/pricing/), [previews](https://developers.cloudflare.com/workers/previews/), [gradual deployments](https://developers.cloudflare.com/workers/versions-and-deployments/gradual-deployments/), [rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/), [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/), [observability](https://developers.cloudflare.com/workers/observability/)
 - **Vercel:** [pricing](https://vercel.com/pricing), [terms](https://vercel.com/legal/terms), [environments](https://vercel.com/docs/deployments/environments), [Instant Rollback](https://vercel.com/docs/instant-rollback)
 - **Supabase:** [pricing](https://supabase.com/pricing), [branching](https://supabase.com/docs/guides/deployment/branching), [backups](https://supabase.com/docs/guides/platform/backups)
-- **Server:** [Hetzner Cloud](https://www.hetzner.com/cloud), [Coolify pricing](https://coolify.io/pricing), [previews](https://coolify.io/docs/applications/deployments/preview-deployments), [health checks](https://coolify.io/docs/applications/configuration/health-checks), [rollbacks](https://coolify.io/docs/applications/deployments/rollbacks), [notifications](https://coolify.io/docs/core/notifications/overview)
+- **Server:** [Hetzner Cloud](https://www.hetzner.com/cloud), [Coolify pricing](https://coolify.io/pricing), [previews](https://coolify.io/docs/applications/deployments/preview-deployments), [health checks](https://coolify.io/docs/applications/configuration/health-checks), [rolling updates](https://coolify.io/docs/applications/deployments/rolling-updates), [rollbacks](https://coolify.io/docs/applications/deployments/rollbacks), [notifications](https://coolify.io/docs/core/notifications/overview)
 - **AWS:** [Amplify](https://docs.aws.amazon.com/amplify/latest/userguide/welcome.html), [Amplify pricing](https://aws.amazon.com/amplify/pricing/), [pull requests](https://docs.aws.amazon.com/amplify/latest/userguide/pr-previews.html), [deployments](https://docs.aws.amazon.com/amplify/latest/userguide/deploy-your-app-deployments.html), [ECS Express Mode](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-overview.html), [App Runner closing](https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html)
