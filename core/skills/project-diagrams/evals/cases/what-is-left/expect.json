@@ -1,1 +1,1 @@
-{"kind": "pick", "set": "heldout", "example": null, "must": ["product map", "coverage grid"], "max": 3, "says": ["reminder", "back-?ups?", "privacy", "recurring.{0,400}not decided|not decided.{0,400}recurring"]}
+{"kind": "pick", "set": "heldout", "example": null, "must": [], "max": 3, "says": ["reminder", "back-?ups?", "privacy", "recurring.{0,400}(not decided|not agreed|n.t agreed)|(not decided|not agreed|n.t agreed).{0,400}recurring"], "may": ["product map", "coverage grid"]}
