@@ -1,29 +1,45 @@
 ---
 name: project-diagrams
 description: >
-  Use when creating, updating, or checking a project's living diagrams:
-  technical architecture, infrastructure topology, and a product map that
-  show what exists today and where it is going. Also use when planning or
-  closing a milestone in a repo that keeps these diagrams, or when deciding
-  which other diagrams are worth keeping. For a one-off drawing, use
-  diagram-design instead.
+  Use without being asked for a diagram when modeling or explaining a
+  product, planning a feature or use case before building it, or closing a
+  milestone. Picks which product pictures the work needs (product map,
+  coverage grid, lifecycle, who-can-do-what, screen flow, example map, agent
+  limits), often none, and ties every box to evidence. Also use when creating,
+  updating, or checking a project's living diagrams: architecture,
+  infrastructure, and product map, or deciding which diagrams are worth
+  keeping. If the user names a diagram, draw that one. For a drawing that is
+  not about a product's behavior or status, use diagram-design.
 ---
 
 # Project diagrams
 
-Keep a small set of diagrams that lets anyone see, at a glance, what a product is today and where it is going. They are part of the project, like tests: each has a source of truth and a reason to change.
+This skill decides what to draw, what counts as true, and when to redraw. [diagram-design](../diagram-design/SKILL.md) has the diagram types. There are two jobs:
 
-This skill decides what to draw, what counts as true, and when to redraw. [diagram-design](../diagram-design/SKILL.md) does the drawing.
+| Job | When | Do |
+| --- | --- | --- |
+| **A. Keep the living set** | The user asks for it, or the repo already keeps one and a trigger fires or a milestone closes | Follow the rest of this file |
+| **B. Picture a product or feature now** | You model or explain a product, or are about to build a feature | Open [references/more-diagrams.md](references/more-diagrams.md) and follow its pick rule. Often the answer is none |
+
+Job B:
+
+- **Read the reference before you reply.** It holds the pick rule and the table. Picking from memory gets it wrong. When it picks a picture, draw it. A table of facts or tags is not a substitute.
+- **It goes in the reply**, as a table or whatever form [visual-first](../visual-first/SKILL.md) picks for where you are. Use diagram-design for a finished file.
+- **It never starts job A.** Do not create the core set or a `product/diagrams/` folder.
+- **The [legend](#one-status-legend) and its evidence rules apply.** Name the source files under the picture. List unknowns there too, since there is no index.
+- **Save one to the repo only when** the user asks and it passes the four keep checks in the reference. Put it in the repo's existing diagram folder with an index row. If there is no such folder, ask where.
 
 ## The core set
 
-Every project has all three.
+Job A keeps a small set of diagrams that lets anyone see, at a glance, what a product is today and where it is going. They are part of the project, like tests: each has a source of truth and a reason to change.
+
+Every project that keeps the set has all three.
 
 | Diagram | Answers | Shows | diagram-design type |
 | --- | --- | --- | --- |
 | `architecture` | What are the main parts, and who uses them? | People, main parts, external services. Plain names a non-specialist can read | Architecture |
 | `infrastructure` | Where does it run, and how does a change get there? | Environments, networks and trust boundaries, data stores, where secrets live, external services, deploy path | Deployment |
-| `product-map` | What can users do now, next, and later? | User-visible capabilities, one map per main kind of user | Story map, with bands `Now`, `Next`, `Later` and the cut line under `Now`. Partly built items sit in `Next` |
+| `product-map` | What can users do now, next, and later? | User-visible capabilities, one map per main kind of user | Story map, with bands `Now`, `Next`, `Later` and the cut line under `Now`. The band says when users get it and the tag says how built it is, so a partly built item sits in the band of the milestone that finishes it, usually `Next`, tagged `PART` |
 
 **When one barely applies**, keep it tiny or skip it on the record. A library or CLI still has infrastructure: source repo, CI, package registry, the user's machine. Three or four boxes is enough. If even that adds nothing, list it in the index under Skipped with the reason and what would bring it back. Never leave it out silently.
 
@@ -45,17 +61,20 @@ Put a word tag on every box and card, with the same meanings on every diagram. T
 - A part that works today is `NOW` even if more is coming to it. Note the additions inside the box ("payments: later").
 - When something exists but its host, vendor, or location is unrecorded, keep `NOW` and write "unknown" for that detail. Put it in a zone named "Hosting: unknown" rather than guessing one.
 - A line takes the later status of its two ends, in the order `NOW`, `PART`, `NEXT`, `LATER`. A line to a `GOING` or `?` box takes that box's tag; if it has both, `GOING` wins. Tag a line only when it differs from that.
-- An idea on a backlog is not a decision. Leave it out.
+- An idea on a backlog is not a decision. Leave it off the picture and list it as "not decided".
 - A mock, a plan, or a README claim is not evidence that something exists. Neither is `product/technical/`: those files can describe planned parts in the present tense, so take the status from the use case and claim no more than its notes do.
 
 ## Establish the destination first
 
-Do this before drawing anything. **The current setup is not the destination unless a decision says so.** An app that runs on one laptop today may be headed for hosting, or may not.
+Do this before drawing the core set or a whole product. **The current setup is not the destination unless a decision says so.** An app that runs on one laptop today may be headed for hosting, or may not.
 
-1. Read the recorded decisions: milestones or roadmap, decision records, `product/discovery/` ([product-discovery](../product-discovery/SKILL.md)), specs, and the README's stated goals.
-2. Write one or two sentences in the index: where this is going, and which file says so.
-3. If the destination is missing, or sources disagree, ask the user. Name the gap or the two conflicting sources.
-4. If you cannot get an answer, draw what is known, mark the rest `?`, and list the question under Unknowns. Do not fill it with a likely choice.
+1. Ask which branch or repo holds the newest state, unless the user has said. If you cannot get an answer, use this checkout and name its branch.
+2. List every planning document: plan, roadmap, status, launch checklist, to-do. Read each one, or name it as not checked and say why. Verified use cases do not mean the product is finished.
+3. Read the other recorded decisions: milestones, decision records, `product/discovery/` ([product-discovery](../product-discovery/SKILL.md)), specs, and the README's stated goals.
+4. Decided work that is not built goes on the map as `NEXT` or `LATER`, even when no use case covers it. Undecided ideas stay off the map, listed as "not decided".
+5. Write one or two sentences, in the index for job A: where this is going, and which file says so.
+6. If the destination is missing, or sources disagree, ask the user. Name the gap or the two conflicting sources.
+7. If you cannot get an answer, draw what is known, mark the rest `?`, and list the question under Unknowns. Do not fill it with a likely choice.
 
 A decision the user gives you in chat must be written into the repo's decision or roadmap file before a diagram cites it.
 
@@ -85,7 +104,7 @@ product/diagrams/
 2. List what exists from code, config, deploy files, and product-model status. Note the file that proves each item.
 3. List what is planned from milestones and decisions. Give each item a tag.
 4. Draw the three core diagrams.
-5. Use [references/more-diagrams.md](references/more-diagrams.md) to decide whether any other diagram earns a place. Often none does.
+5. Use [references/more-diagrams.md](references/more-diagrams.md) to decide whether any other diagram earns a place: match its table, then apply the four keep checks. Often none does.
 6. Copy [templates/index.md](templates/index.md) to `README.md` in the diagram folder and fill it in.
 7. Add diagram changes to every milestone (below). Finished ones get `no change`.
 8. Run the check, then show the user the diagrams and the Unknowns.
@@ -140,6 +159,6 @@ Name an extra diagram in the milestone only when the milestone changes it.
 
 ## Not this skill
 
-- One-off diagrams for a reply or a pull request: [visual-first](../visual-first/SKILL.md) and diagram-design.
+- One-off drawings that are not about a product's behavior or status: [visual-first](../visual-first/SKILL.md) and diagram-design. One-offs that are belong to job B.
 - Package and import rules inside the code: [layered-architecture](../layered-architecture/SKILL.md). `architecture` here stops at parts a non-specialist would name.
 - Whether the direction is right: product-discovery. Use case detail and status: product-model. The product map summarizes that status and never overrides it.

@@ -14,6 +14,8 @@ Show the user how you read a large coding prompt before you build it, then leave
 
 ## Before coding
 
+**For a product feature, load [project-diagrams](../project-diagrams/SKILL.md) now.** It decides whether a picture goes under **Intent** (outside the 8 lines). Usually none.
+
 Look at the code quickly, then **write this to the user as a message before your first edit**. Do it even when nothing is open and you will carry on straight away, because it lets the user stop a misread early. Keep it under about 8 lines:
 
 ```markdown

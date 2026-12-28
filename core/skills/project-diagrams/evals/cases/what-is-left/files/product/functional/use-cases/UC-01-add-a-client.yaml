@@ -1,0 +1,14 @@
+id: UC-01
+title: Add a client
+statement: As a freelancer, I can add a client so that I can bill them later.
+status: verified
+milestone: M1
+roles:
+  - freelancer
+traceability:
+  screens:
+    - client-form
+  entities:
+    - Client
+  workflows:
+    - create-client

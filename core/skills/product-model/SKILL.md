@@ -81,7 +81,8 @@ The script is in this skill at `scripts/status.py` (Python 3.10+, stdlib only). 
 2. Read that use case, its spec, and the technical files it points at.
 3. Work only on that use case, or on its remaining acceptance criteria or evals. Do not start a later-milestone UC while the current milestone is open, unless the human redirects you.
 4. If the use case was `planned`, set it to `building` when you begin.
-5. If `--next` says there are no use cases, or that the current milestone is fully verified, tell the human and stop.
+5. Before coding, load [project-diagrams](../project-diagrams/SKILL.md). It decides whether the use case needs a picture. Usually none.
+6. If `--next` says there are no use cases, or that the current milestone is fully verified, tell the human and stop.
 
 ### D. Finish work
 

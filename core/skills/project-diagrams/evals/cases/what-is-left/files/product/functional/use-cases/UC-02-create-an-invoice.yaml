@@ -1,0 +1,14 @@
+id: UC-02
+title: Create an invoice
+statement: As a freelancer, I can create an invoice for a client so that I can ask for payment.
+status: verified
+milestone: M1
+roles:
+  - freelancer
+traceability:
+  screens:
+    - invoice-editor
+  entities:
+    - Invoice
+  workflows:
+    - create-invoice
