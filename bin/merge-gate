@@ -59,10 +59,11 @@ PROTECTED_DIR = re.compile(r"\..*|bin|(?:.*-)?(?:agents|commands|hooks|mcp)", re
 PROTECTED_NAME = re.compile(r"(?:agents|claude|gemini)(?:\.[a-z]+)?\.md|review\.md|contributing\.md|\..*", re.I)
 # Other repos have their own layouts, so they get a shorter allowlist and more protected names.
 ENROLLED_LOW_PATH = re.compile(r"(?:.*/)?readme\.md|docs?/.+", re.I)
-# Whole words in a folder or file name, so `my_skills` and `system-prompt.md` match but `agenda.md` does not.
+# Anywhere in a folder or file name, because agents name these many ways: `my_skills`, `SystemPrompt.md`.
+# Rules and scripts must be whole words, so that `typescript.md` is still documentation.
 ENROLLED_PROTECTED_WORD = re.compile(
-    r"(?:^|[-_.])(?:(?:sub)?agents?|claude|codex|commands?|copilot|cursor|gemini|hooks?|instructions?|issue_template"
-    r"|mcp|plugins?|prompts?|pull_request_template|rules?|scripts?|security|skills?|workflows?)(?=$|[-_.])",
+    r"agent|claude|codex|command|conventions|copilot|cursor|gemini|hook|instruction|issue_template|mcp|plugin|prompt"
+    r"|pull_request_template|security|skill|warp|workflow|(?:^|[-_.])(?:rules?|scripts?)(?=$|[-_.])",
     re.I,
 )
 LICENSE_PART = re.compile(r"licen[sc]e|copying|copyright|notice|attribution|credits|authors|third[-_]party", re.I)
@@ -510,7 +511,7 @@ def self_test() -> int:
     their_ci = [run("push", head_sha=sha1, head_repository={"full_name": theirs})]
     enrolled = {"repo": theirs, "sha": sha1, "ci_runs": their_ci}
     enrolled["pr"] = pull(head={"sha": sha1, "repo": {"full_name": theirs}})
-    their_docs = [edit("README.md"), edit("docs/guide/setup.md", "000000"), edit("packages/a/README.md"), edit("docs/agenda.md"), edit("docs/promptly.md")]
+    their_docs = [edit("README.md"), edit("docs/guide/setup.md", "000000"), edit("packages/a/README.md"), edit("docs/agenda.md"), edit("docs/typescript.md")]
     expect(True, "docs in another repo", **enrolled, changes=their_docs)
     for path in (
         "src/app.py", "docs/build.py", "docs/page.mdx", ".github/workflows/ci.yml", "scripts/README.md",
@@ -520,6 +521,7 @@ def self_test() -> int:
         "core/skills/x/SKILL.md", "content/post.md",
         "docs/my_skills/a.md", "docs/cursor_rules/a.md", "docs/subagents/x.md", "docs/claude/commands.md",
         "docs/system-prompt.md", "docs/pull_request_template.md", "docs/SECURITY.md", "docs/ISSUE_TEMPLATE/bug.md",
+        "docs/SystemPrompt.md", "docs/agentRules.md", "docs/prompts2/x.md", "myskills/README.md", "docs/CONVENTIONS.md",
     ):  # fmt: skip
         expect(False, f"path in another repo {path!r}", **enrolled, changes=[*their_docs, edit(path)])
     for value, ok in ((sha, True), (sha1, True), ("a" * 41, False), ("a" * 63, False), ("A" * 40, False)):

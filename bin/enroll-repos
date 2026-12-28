@@ -99,6 +99,8 @@ def find_ci(workflows: list[tuple[str, str, str]]) -> tuple[list[tuple[str, str]
         events = triggers(text)
         if events is None or not re.fullmatch(r"[\w./-]+", path):
             return [], f"cannot tell when {path} runs"
+        if {"pull_request_target", "merge_group"} & set(events):
+            return [], f"{path} runs on a different commit than the pull request's own"
         push = events.get("push")
         if push is not None:
             branches = re.sub(r"['\"\[\],]", " ", push.get("branches", "")).split()
@@ -110,7 +112,7 @@ def find_ci(workflows: list[tuple[str, str, str]]) -> tuple[list[tuple[str, str]
             named_branches = bool(branches) and not re.search(r"[*?+!\[]", push["branches"].strip("[] "))
             if not tags_only and not named_branches:
                 return [], f"{path} runs on only some branch pushes"
-        if {"pull_request", "pull_request_target", "merge_group"} & set(events):
+        if "pull_request" in events:
             return [], f"{path} runs on pull requests but not on every branch push"
     return ci, "" if ci else "no CI workflow found"
 
@@ -405,6 +407,8 @@ def self_test() -> int:
         ("main pushes and pull_request", 0, [main_only + "  pull_request:\n"]),
         ("CI and a separate pull_request check", 0, [both, "  pull_request:\n"]),
         ("CI and a pull_request_target check", 0, [both, "  pull_request_target:\n"]),
+        ("CI that also runs on pull_request_target", 0, ["  push:\n  pull_request_target:\n"]),
+        ("CI that also runs in a merge queue", 0, ["  push:\n  merge_group:\n"]),
         ("CI and a merge queue check", 0, [both, main_only + "  merge_group:\n"]),
         ("single-level branch pattern", 0, ["  push:\n    branches: ['*']\n"]),
         ("excluded branch", 0, ["  push:\n    branches: ['**', '!docs']\n"]),
