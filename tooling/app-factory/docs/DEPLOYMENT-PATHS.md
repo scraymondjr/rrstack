@@ -12,8 +12,8 @@ Go down the list and stop at the first yes.
 
 1. **Must it run inside a client's AWS account, or use mostly AWS services?** AWS.
 2. **Is most of the work long jobs, or software that needs a real server?** Your own server.
-3. **Is it a Next.js app that needs sign-in, live updates and Postgres right away?** Vercel + Supabase, if $45 a month is fine once it stops being personal.
-4. **Does it need Postgres with row-level security, built-in sign-in or live updates, but is not Next.js?** The Cloudflare app + Supabase data [mix](#mix-and-match).
+3. **Is it a Next.js app that needs Postgres, sign-in or live updates?** Vercel + Supabase, if $45 a month is fine as soon as it is commercial. If not, go on.
+4. **Does it need Postgres with row-level security, built-in sign-in, per-user data or live updates?** The Cloudflare app + Supabase data [mix](#mix-and-match).
 5. **Anything else:** Cloudflare.
 
 Then check the pick against the app's must-haves with [stack-picker](../../../core/skills/stack-picker/SKILL.md). If a must-have fails, look at a [mix](#mix-and-match) before changing path. Stephen confirms the result.
@@ -38,7 +38,7 @@ Every path fills in the same five steps. An app is not ready to go live until al
 
 - **Runs on:** Workers, the D1 database, and R2 for files.
 - **Preview:** `wrangler preview` makes a copy per branch. Give it its own database. Links are public until Cloudflare Access is on. Scheduled jobs, routes and calls to other Workers still point at production, so turn those off or fake them in previews.
-- **Go live:** `wrangler deploy` for all at once, or `wrangler versions deploy` for a share of traffic at a time.
+- **Go live:** `wrangler deploy` for all at once, or `wrangler versions upload` and then `wrangler versions deploy` for a share of traffic at a time.
 - **Undo:** `wrangler rollback` for code. D1 can go back to any minute in the last 7 days on the free plan, or 30 days on the paid one.
 - **Watch:** Workers logs, traces and metrics.
 - **Cost:** $0 for 100,000 requests a day, then from $5 a month.
@@ -57,8 +57,8 @@ Every path fills in the same five steps. An app is not ready to go live until al
 ### Your own server (VPS)
 
 - **Runs on:** one rented server with Docker and Postgres. Coolify, which is free to host yourself, manages it.
-- **Preview:** Coolify makes a copy per pull request on the same server, so a heavy preview can slow the live app. Pull request code runs on the live server, so allow repository members only.
-- **Go live:** Coolify builds the new copy, waits for its health check, then switches over. This needs a health check, and does not work with Docker Compose, a fixed host port or a custom container name.
+- **Preview:** Coolify makes a copy per pull request on the same server, so a heavy preview can slow the live app. Pull request code runs on the live server, so allow repository members only. With that setting, a key with no preview value falls back to its production value, so give every secret and database address its own preview value.
+- **Go live:** Coolify builds the new copy, waits for its health check, then switches over. Set a health check, or Coolify treats a started container as ready. This does not work with Docker Compose, a published host port, a custom container name or a custom IP address.
 - **Undo:** go back to an older image still kept on the server. Data comes back only from backups you set up, so send them to storage somewhere else.
 - **Watch:** Coolify alerts by email, chat or phone. Add an outside check, because a dead server cannot report itself.
 - **Cost:** about $7 a month and up. This is an estimate: small Hetzner servers start at €5.49 before tax, and the price of backups is **unverified**.
@@ -82,8 +82,8 @@ Start with one path. Add a second host only when the first cannot do something t
 
 | Mix | Use it when | Example |
 | --- | --- | --- |
-| Cloudflare app + Supabase data | You need Postgres, sign-in or live updates, but not Vercel | The proposed setup for the chore chart and listkit |
-| Cloudflare app + server worker | The app is light but some jobs run long | Video, scraping, big imports |
+| Cloudflare app + Supabase data | You need Postgres, sign-in or live updates, but not Vercel | The proposed setup for the chore chart and listkit. Free Supabase allows two projects, so a second app needs Pro or a shared preview project |
+| Cloudflare app + server worker | The app is light but some jobs run long | Video, scraping, big imports (on hold until G3) |
 | Any app + one AWS service | One must-have exists only on AWS | A specific AI model |
 
 **Rules for a mix**
