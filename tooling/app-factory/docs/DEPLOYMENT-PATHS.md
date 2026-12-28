@@ -43,6 +43,7 @@ Every path fills in the same five steps. An app is not ready to go live until al
 - **Watch:** Workers logs, traces and metrics.
 - **Cost:** $0 for 100,000 requests a day, then from $5 a month.
 - **Watch out:** the free plan allows 10 ms of processor time per request. D1 is SQLite, not Postgres, so it breaks the Factory's [portability rule](../product/technical/infrastructure.md#3-portability-rules) and has no row-level security. Sign-in is a library you add.
+- **When building on Cloudflare:** look up a matching pattern in [Cloudflare Patterns](../../../references/cloudflare-patterns.md) before writing the code. Use that note only after this path is already chosen. It is not a reason to pick Cloudflare.
 
 ### Vercel + Supabase
 
