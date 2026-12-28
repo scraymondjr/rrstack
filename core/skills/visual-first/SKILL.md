@@ -28,6 +28,7 @@ People take in images faster than text. Pick the medium that carries the most in
 | States and transitions | State diagram (mermaid `stateDiagram-v2`) |
 | Data model | ER diagram (mermaid `erDiagram`) |
 | Places | Map link or image |
+| A product's status, or a feature about to be built | What [project-diagrams](../project-diagrams/SKILL.md) picks, usually none for a feature |
 | UI, page state, a bug | Annotated screenshot |
 | Status of many items | Table or board with status emoji or color |
 | Something to explore or come back to | HTML artifact or report file (dashboard, chart, calculator) |

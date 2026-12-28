@@ -1,0 +1,7 @@
+--- a/src/totals.js
++++ b/src/totals.js
+@@ -1,3 +1,4 @@
+ export function invoiceTotal(lines) {
++  if (!lines.length) return null;
+   return lines.reduce((sum, line) => sum + line.quantity * line.unit_price, 0);
+ }

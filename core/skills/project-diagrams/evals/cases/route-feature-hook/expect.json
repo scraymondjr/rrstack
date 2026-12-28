@@ -1,0 +1,1 @@
+{"kind": "route", "set": "dev", "example": "invoicing-app", "agents_md": true, "must": ["project-diagrams"], "not": []}

@@ -16,7 +16,7 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/solution-shootout/` | A few distinct options, two working prototypes, side by side |
 | `skills/stack-picker/` | Compare backend stacks from official docs and record the decision |
 | `skills/diagram-design/` | Editorial HTML/SVG diagrams, copied from Cathryn Lavery's diagram-design under the MIT license |
-| `skills/project-diagrams/` | A living set of three core diagrams (architecture, infrastructure, product map) showing today and direction, updated at each milestone, with a rubric for adding others |
+| `skills/project-diagrams/` | A living set of three core diagrams (architecture, infrastructure, product map) showing today and direction, updated at each milestone. Also one table for picking pictures of a product or feature, usually none, and an eval suite |
 | `skills/visual-first/` | Present information visually first: a diagram, chart, table, or image carries the point, and words stay in a supporting role |
 | `skills/agent-history/` | Ingest Claude Code and Codex session logs into SQLite, redact secrets, and query repeats, cost, and runaway spend |
 | `skills/mcp-server-design/` | Build or audit an MCP server's tool surface. The design checklist lives in the skill's `references/` |

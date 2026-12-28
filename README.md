@@ -79,7 +79,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 | [visual-first](core/skills/visual-first/SKILL.md) | Presents information in the densest medium (diagram, chart, table, image) and keeps words in a supporting role. |
 | [visual-explainer](core/skills/visual-explainer/SKILL.md) | Turns an architecture, a diff, a plan, or a comparison into an HTML page. |
 | [diagram-design](core/skills/diagram-design/SKILL.md) | Draws editorial HTML and SVG diagrams. |
-| [project-diagrams](core/skills/project-diagrams/SKILL.md) | Keeps a small living set of diagrams (architecture, infrastructure, product map) that shows what exists and what is planned, and ties updates to milestones. |
+| [project-diagrams](core/skills/project-diagrams/SKILL.md) | Picks which product pictures a piece of work needs, often none, without being asked. Also keeps a small living set (architecture, infrastructure, product map) that shows what exists and what is planned, and ties updates to milestones. |
 | [pr-description](core/skills/pr-description/SKILL.md) | Writes a pull request title and description that can be reviewed on a phone in about a minute. |
 | [catch-me-up](core/skills/catch-me-up/SKILL.md) | Catches you up after time away: what was done, decided, and left open, checked against live state. |
 
