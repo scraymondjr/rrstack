@@ -51,6 +51,7 @@ One line on what we do with this in rrstack.
 | File | Title | Tags |
 | --- | --- | --- |
 | [atel.md](atel.md) | Atel | agent-history, telemetry, claude-code |
+| [benkuhn-running-major-projects.md](benkuhn-running-major-projects.md) | How I've run major projects | project-management, dri, multi-agent, coordination |
 | [build-llm-wiki-first-principles.md](build-llm-wiki-first-principles.md) | Build an LLM Wiki From First Principles | llm-wiki, knowledge-base, context-engineering |
 | [diagram-design.md](diagram-design.md) | Diagram Design | diagrams, svg, editorial-design |
 | [ghost-brand-guidance-for-agents.md](ghost-brand-guidance-for-agents.md) | ghost: brand intelligence for your agents | brand-consistency, design-system, ui-reference |
