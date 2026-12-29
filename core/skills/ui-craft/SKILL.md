@@ -12,6 +12,8 @@ description: >
 
 Generated UI tends to fail the same way: it says too much, shows too much, and moves when it should hold still. Run this routine while you build so those mistakes never reach a reviewer. [`ux-review`](../ux-review/SKILL.md) is the companion. ui-craft shapes the screen as it is written, and ux-review judges the rendered result against the users and their jobs.
 
+For the words inside the product, such as buttons, errors, empty states, and confirmations, use [`better-microcopy`](../better-microcopy/SKILL.md).
+
 ## 0. Start from what exists
 
 Before writing markup, find the project's own rules: a `USER_EXPERIENCE.md` (also `docs/USER_EXPERIENCE.md` or `.ux/USER_EXPERIENCE.md`), a design system, a component library, a style guide. Those win over anything here.
