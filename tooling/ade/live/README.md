@@ -73,7 +73,9 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 
 **⌘K** opens on what is waiting for you, across every product. Start typing to find anything else. With nothing waiting, it opens on everything.
 
-What you click becomes the page: its row grows into a sheet, and the page it came from folds into a labelled edge above it. Going deeper adds another edge. Press an edge, **Back**, Esc, or the browser's Back to return to the same row, at the same place. The arrows step through the list you opened it from. The chief of staff's chat is the one thing that opens beside the page. Browsers without view transitions, and people who ask for less motion, get the same without the animation.
+What you click becomes the page: its row grows into a sheet, and the page it came from folds into a labelled edge above it. Going deeper adds another edge. Press an edge, **Back**, Esc, or the browser's Back to return to the same row, at the same place. The arrows, on screen or on the keyboard, step through the list you opened it from. For a picture, they go through all of the product's pictures. **Maximize** shows a picture or diagram over the whole window. **Open source** opens the editable file it was made from in its Mac app, or the picture itself if there is none.
+
+When the app is updated, an open page reloads itself, but never while you are typing. The chief of staff's chat is the one thing that opens beside the page. Browsers without view transitions, and people who ask for less motion, get the same without the animation.
 
 ## Use it from your other agents
 

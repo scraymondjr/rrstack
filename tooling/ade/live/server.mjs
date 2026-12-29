@@ -1,5 +1,6 @@
 // The live ADE: the approved screens over real records, and the chief of staff.
 // Looking is free. Anything that reaches an agent needs the person's click, which carries this run's token.
+import { execFile } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,6 +23,7 @@ const HEADERS = {
   'content-security-policy': `default-src 'none'; script-src 'self'; style-src 'self' 'nonce-${STYLE_KEY}'; style-src-attr 'unsafe-inline'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
   'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'cache-control': 'no-store',
 };
+const BUILD = crypto.createHash('sha256').update(Object.values(STATIC).map(([f]) => fs.readFileSync(path.join(DIR, f))).join('')).digest('hex').slice(0, 12); // changes when the page's own files do
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
 export function makeServer(cfg = loadConfig()) {
@@ -47,6 +49,7 @@ export function makeServer(cfg = loadConfig()) {
     '/api/hold': b => b.on === true ? drive.hold(b.p, b.feature, b.why) : drive.lift(b.p, b.feature),
     '/api/tell': b => drive.tell(b.id, text(b)),
     '/api/key': b => drive.key(String(b.id), b.key, guides.owns),
+    '/api/source': async b => { const f = await sources.source(b.p, b.f); if (!f) throw new Error('No such file.'); await new Promise((ok, no) => execFile('/usr/bin/open', [f], { timeout: 10_000 }, e => e ? no(new Error('No app on this Mac opens that file.')) : ok())); return path.basename(f); },
     '/api/publish': b => drive.publish(b.id),
     '/api/approve': b => drive.approve(b.id),
     '/api/lead': async b => drive.lead(b.p, { ...b, terminal: b.chat ? await chief.terminalOf(b.chat) : '' }),
@@ -107,7 +110,7 @@ export function makeServer(cfg = loadConfig()) {
       if (Object.hasOwn(STATIC, url.pathname)) { const [f, type] = STATIC[url.pathname]; return send(200, type, fs.readFileSync(path.join(DIR, f))); }
       if (url.pathname === '/favicon.ico') { res.writeHead(204, HEADERS); return res.end(); }
       if (url.pathname === '/api/state') {
-        const { now, topics, decisions, outcomes, ...found } = await sources.state(), rest = { ...found, chats: found.chats.map(({ pid, todo, ...c }) => ({ ...c, terminal: drive.terminalOf(pid) })), topics: topics.map(({ threads, ...t }) => t), decisions: decisions.map(({ wanted, result, open, ...d }) => d), outcomes, digest: digest.view(), token: pageId, chief: chief.view(), guides: guides.view().map(g => ({ ...g, steps: g.steps.map(s => ({ ...s, links: s.links.map(l => ({ ...l, qr: forPhone(l) })) })) })), edits: edits.view(), access: outside.view(), terms: terms.view(), styleKey: STYLE_KEY, drive: drive.view(found.products) }, version = crypto.createHash('sha1').update(JSON.stringify(rest)).digest('hex');
+        const { now, topics, decisions, outcomes, ...found } = await sources.state(), rest = { ...found, chats: found.chats.map(({ pid, todo, ...c }) => ({ ...c, terminal: drive.terminalOf(pid) })), topics: topics.map(({ threads, ...t }) => t), decisions: decisions.map(({ wanted, result, open, ...d }) => d), outcomes, digest: digest.view(), token: pageId, build: BUILD, chief: chief.view(), guides: guides.view().map(g => ({ ...g, steps: g.steps.map(s => ({ ...s, links: s.links.map(l => ({ ...l, qr: forPhone(l) })) })) })), edits: edits.view(), access: outside.view(), terms: terms.view(), styleKey: STYLE_KEY, drive: drive.view(found.products) }, version = crypto.createHash('sha1').update(JSON.stringify(rest)).digest('hex');
         if (url.searchParams.get('v') === version) { res.writeHead(304, HEADERS); return res.end(); }
         return send(200, 'application/json; charset=utf-8', JSON.stringify({ now, version, ...rest }));
       }

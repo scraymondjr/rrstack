@@ -75,6 +75,7 @@ test('the server answers only this computer, and shows only listed files', async
   const port = s.address().port, is = async (want, ...a) => assert.equal((await get(port, ...a)).status, want, JSON.stringify(a));
   await is(200, '/'); await is(200, '/picture?p=demo&f=screen.png');
   await is(404, '/picture?p=demo&f=secret.txt'); await is(404, '/picture?p=demo&f=../../etc/hosts');
+  const src = makeSources(cfg); assert.match(await src.source('demo', 'screen.png'), /screen\.png$/); for (const f of ['secret.txt', '../../etc/hosts']) assert.equal(await src.source('demo', f), null); // only listed pictures and diagrams can be opened
   await is(403, '/api/state', { host: 'evil.example' }); await is(403, '/api/state', { 'sec-fetch-site': 'cross-site' });
   await is(405, '/api/state', {}, 'PUT'); await is(404, '/drawing?p=demo&f=secret.txt');
   const v = JSON.parse((await get(port, '/api/state')).body).version; await is(304, '/api/state?v=' + v);

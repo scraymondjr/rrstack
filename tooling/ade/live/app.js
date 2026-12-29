@@ -35,7 +35,9 @@ function backTo(n) {
   let s = w; for (let k = w.trail.length; k > n && s; k--) s = s.up; go({ item, big: item !== 'chief:' }, n < 0 ? null : { ...(s || { trail: w.trail.slice(0, n) }), prev: '' });
 }
 const leave = () => isFocus() ? backTo(way().trail.length - 1) : go({ item: '' });
-function step(by) { const w = way(), i = w.list.indexOf(V.item) + by; if (i >= 0 && i < w.list.length) go({ item: w.list[i], big: true }, w, true); }
+/** What the arrows go through: the list it was opened from, or all of the product's pictures, so a link to one works too. */
+const neighbours = () => { const L = way().list, [pid, file] = V.item.startsWith('picture:') ? V.item.slice(8).split('|') : [], p = file && D.products.find(x => x.id === pid), x = p?.pictures.find(y => y.file === file); return !x ? L : p.pictures.filter(y => (y.kind === 1) === (x.kind === 1)).map(y => `picture:${pid}|${y.file}`); };
+function step(by) { const L = neighbours(), i = L.indexOf(V.item); if (i >= 0 && L[i + by]) go({ item: L[i + by], big: true }, history.state, true); }
 const rowOf = (item, from) => { const L = [...document.querySelectorAll(`${isFocus() ? '#side' : '#body'} [data-item="${CSS.escape(item)}"]`)].filter(x => x.offsetParent); return L.find(x => from && x.closest('.panel')?.querySelector('h2')?.textContent.startsWith(from)) || L[0]; };
 const nameLevel = (e, n) => { if (e) e.style.viewTransitionName = n < 0 ? '' : 'level' + n; };
 /** The page is level 0 and each item one more, so the browser can turn a row into a sheet and a sheet into an edge. */
@@ -351,7 +353,7 @@ ${g.next.length ? `<h2>What the agent does next</h2><ol class="after">${g.next.m
   },
   picture(id) {
     const n = id.indexOf('|'), p = D.products.find(x => x.id === id.slice(0, n)), x = p?.pictures.find(y => y.file === id.slice(n + 1)); if (!x) return;
-    return [`Picture in ${p.name}`, `<h1>${esc(x.name)}</h1><p class="m">${x.at ? 'Changed ' + low(day(x.at)) : 'No date'}</p><br><a href="${src(p.id, x.file)}" target="_blank"><img class="big" alt="${esc(x.name)}" src="${src(p.id, x.file)}"></a><p class="m">${esc(x.file)}</p>`];
+    return [`Picture in ${p.name}`, `<h1>${esc(x.name)}</h1><div class="dbar"><small>${x.at ? 'Changed ' + low(day(x.at)) : 'No date'}</small><span class="tools2"><button class="btn" data-max="picture">Maximize</button>${sourceBtn(p.id, x.file)}</span></div><button class="flat" data-max="picture" aria-label="Maximize"><img class="big" alt="${esc(x.name)}" src="${src(p.id, x.file)}"></button><p class="m">${esc(x.file)}</p>`];
   },
 };
 
@@ -364,8 +366,19 @@ let stage = null;
 function diagrams(of) {
   const L = allDrawings(of), x = shown(of); if (!x) return of === 'product' ? '' : panel('How it fits together', none('No technical diagram in the repo yet.') + (one() ? '<button class="btn" data-say="Draft a task to draw how this product fits together: its main parts, what each does, and what talks to what. Save it as an Excalidraw file in the repo\'s docs.">Have an agent draw it</button>' : ''));
   const label = y => (one() ? '' : pn(y.p) + ': ') + y.name[0].toUpperCase() + y.name.slice(1);
-  return panel(of === 'product' ? 'Other maps' : 'How it fits together', `<div class="dbar">${L.length > 1 ? chips(L.map(y => [esc(encodeURIComponent(y.p + '|' + y.file)), esc(label(y))]), esc(encodeURIComponent(x.p + '|' + x.file))) : `<b>${esc(label(x))}</b>`}<small>Changed ${low(day(x.at))}</small>${x.flat ? '' : '<span class="zoom"><button data-zoom="0.75" aria-label="Zoom out">&minus;</button><button data-zoom="0">Fit</button><button data-zoom="1.35" aria-label="Zoom in">+</button></span>'}</div>${x.flat ? `<button class="flat" ${open('picture', x.p + '|' + x.file)}><img alt="${esc(x.name)}" src="${src(x.p, x.file)}"></button>` : `<div id="stage" data-of="${esc(x.p)}" data-file="${esc(x.file)}"></div>`}`, { cls: 'wide' });
+  return panel(of === 'product' ? 'Other maps' : 'How it fits together', `<div class="dbar">${L.length > 1 ? chips(L.map(y => [esc(encodeURIComponent(y.p + '|' + y.file)), esc(label(y))]), esc(encodeURIComponent(x.p + '|' + x.file))) : `<b>${esc(label(x))}</b>`}<small>Changed ${low(day(x.at))}</small><span class="tools2">${x.flat ? '' : '<span class="zoom"><button data-zoom="0.75" aria-label="Zoom out">&minus;</button><button data-zoom="0">Fit</button><button data-zoom="1.35" aria-label="Zoom in">+</button></span>'}<button class="btn" data-max="${of}">Maximize</button>${sourceBtn(x.p, x.file)}</span></div>${x.flat ? `<button class="flat" ${open('picture', x.p + '|' + x.file)}><img alt="${esc(x.name)}" src="${src(x.p, x.file)}"></button>` : `<div id="stage" data-of="${esc(x.p)}" data-file="${esc(x.file)}"></div>`}`, { cls: 'wide' });
 }
+// One picture or diagram over the whole window. The arrows still work, and Esc comes back.
+let max = '', maxed = '', wide = null;
+const sourceBtn = (p, f) => `<button class="btn" data-source="${esc(f)}" data-of="${esc(p)}">Open source</button>`;
+async function drawMax() {
+  const pic = V.item.startsWith('picture:') ? V.item.slice(8).split('|') : null, x = max === 'picture' ? pic && { p: pic[0], ...D.products.find(p => p.id === pic[0])?.pictures.find(y => y.file === pic[1]) } : max && !V.item && shown(max);
+  const m = $('#max'), key = x?.file ? max + x.p + '|' + x.file : ''; if (!key) { max = maxed = ''; wide = null; m.hidden = true; m.replaceChildren(); return; }
+  if (key === maxed) return; maxed = key; m.hidden = false; const L = pic ? neighbours() : [], i = L.indexOf(V.item);
+  m.innerHTML = `<header><b>${esc(x.name[0].toUpperCase() + x.name.slice(1))}</b><span>${L.length > 1 ? `<span class="steps2"><button class="btn" data-step="-1" aria-label="Previous" ${i ? '' : 'disabled'}>‹</button>${i + 1} of ${L.length}<button class="btn" data-step="1" aria-label="Next" ${i < L.length - 1 ? '' : 'disabled'}>›</button></span>` : ''}${pic ? '' : '<button class="btn" data-zoom="0.75" aria-label="Zoom out">&minus;</button><button class="btn" data-zoom="0">Fit</button><button class="btn" data-zoom="1.35" aria-label="Zoom in">+</button>'}${sourceBtn(x.p, x.file)}<button class="btn" data-max="">Close <kbd>Esc</kbd></button></span></header>${pic || x.flat ? `<img alt="${esc(x.name)}" src="${src(x.p, x.file)}">` : '<div class="full" data-full></div>'}`;
+  if (!pic && !x.flat) wide = await Diagram.show(m.querySelector('.full'), drawUrl(x.p, x.file), '', id => { max = ''; drawMax(); openItem(`box:${x.p}|${x.file}|${id}`); });
+}
+addEventListener('resize', () => { if (max) { maxed = ''; drawMax(); } });
 // Plans and pictures an answer points to are shown under it, so nobody has to go and open a file
 // The conversation with one agent, for the full-width view: newest exchange first in view, older ones above it
 const chatOf = item => item.startsWith('chat:') ? D.chats.find(c => c.id === item.slice(5)) : item.startsWith('session:') && sess(SID()) ? leadChat(sess(SID())) : null;
@@ -459,11 +472,11 @@ function draw() {
   const tk = V.big && it && (V.item.startsWith('chat:') ? D.chats.find(c => c.id === V.item.slice(5)) : sess(SID()) && leadChat(sess(SID()))), who = tk && (sess(SID()) ? `${sess(SID()).name} lead` : tk.name); if (tk) it[1] = talk(tk, who);
   if (it && V.item !== 'chief:') { const M = D.chief.messages.filter(m => m.item === V.item); if (M.length) it[1] += `<div class="cthread"><h2>You and the chief of staff about this</h2>${M.map(turn => `<div class="cturn">${chiefTurn(turn)}</div>`).join('')}</div>`; }
   sd.hidden = !it; document.body.classList.toggle('open', !!it && !isFocus()); document.body.classList.toggle('big', !!it && V.big); document.body.classList.toggle('steps', !!it && V.item.startsWith('guide:'));
-  sd.innerHTML = it ? `<header><span>${esc(it[0])}</span><span class="acts">${chatOf(V.item) ? `<button class="btn" data-termchat="${esc(chatOf(V.item).id)}" data-name="${esc(chatOf(V.item).name)}">Terminal</button>` : ''}${tk ? `<em class="pill ${TONE[tk.state] || ''}">${tk.state}</em>` : ''}${isFocus() ? (L => { const i = L.indexOf(V.item); return L.length > 1 && i >= 0 ? `<span class="steps2"><button class="btn" data-step="-1" aria-label="Previous" ${i ? '' : 'disabled'}>‹</button>${i + 1} of ${L.length}<button class="btn" data-step="1" aria-label="Next" ${i < L.length - 1 ? '' : 'disabled'}>›</button></span>` : ''; })(way().list) : `<button class="btn" data-big="${V.big ? '' : 1}">${V.big ? 'Back to the side' : 'Full width'}</button>`}<button class="btn" data-shut>${isFocus() ? 'Back <kbd>Esc</kbd>' : 'Close'}</button></span></header><nav class="toc2" aria-label="In this item"></nav><div id="inside">${it[1]}</div>` : '';
+  sd.innerHTML = it ? `<header><span>${esc(it[0])}</span><span class="acts">${chatOf(V.item) ? `<button class="btn" data-termchat="${esc(chatOf(V.item).id)}" data-name="${esc(chatOf(V.item).name)}">Terminal</button>` : ''}${tk ? `<em class="pill ${TONE[tk.state] || ''}">${tk.state}</em>` : ''}${isFocus() ? (L => { const i = L.indexOf(V.item); return L.length > 1 && i >= 0 ? `<span class="steps2"><button class="btn" data-step="-1" aria-label="Previous" ${i ? '' : 'disabled'}>‹</button>${i + 1} of ${L.length}<button class="btn" data-step="1" aria-label="Next" ${i < L.length - 1 ? '' : 'disabled'}>›</button></span>` : ''; })(neighbours()) : `<button class="btn" data-big="${V.big ? '' : 1}">${V.big ? 'Back to the side' : 'Full width'}</button>`}<button class="btn" data-shut>${isFocus() ? 'Back <kbd>Esc</kbd>' : 'Close'}</button></span></header><nav class="toc2" aria-label="In this item"></nav><div id="inside">${it[1]}</div>` : '';
   const w = way(), first = [w, ...(function* () { for (let u = w.up; u; u = u.up) yield u; })()].at(-1).from; onScreen = { trail: w.trail, from: w.from };
   $('#trail').hidden = !(it && isFocus()); $('#trail').innerHTML = it && isFocus() ? [{ title: `${V.p ? pn(V.p) : 'Chief of staff'} / ${title(s)}`, sub: first }, ...w.trail].map((x, i, L) => `<button data-edge="${i - 1}" data-deep="${Math.min(L.length - i, 4)}"><i>↩</i><b>${esc(x.title)}</b>${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</button>`).join('') : '';
   toc($('#toc'), $('#body')); if (it && (V.big || V.item !== 'chief:')) toc(sd.querySelector('nav'), sd); here();
-  drawAsk(); mount(); screens(); openPapers(); term.list(D.terms);
+  drawAsk(); mount(); drawMax(); screens(); openPapers(); term.list(D.terms);
   document.querySelectorAll('[data-w]').forEach(e => { e.style.width = e.dataset.w + '%'; });
   pg.scrollTop = y; sd.scrollTop = sy; place = at; beside = V.item;
   const T = sd.querySelectorAll('.turn'), lk = V.big && T.length ? V.item + (tk ? talks[tk.id].L.length : T.length) : ''; if (lk && lk !== landed) T[T.length - 1].scrollIntoView({ block: 'start' }); landed = lk; grow();
@@ -507,7 +520,9 @@ document.addEventListener('click', async e => {
   else if ('askstep' in d) { const k = d.id + ':' + d.n, text = d.askstep || drafts[k] || ''; if (text.trim()) { delete drafts[k]; document.activeElement?.blur(); await act('/api/step/ask', { id: d.id, n: d.n, text }, b); } }
   else if ('tellagent' in d) { const text = document.querySelector(`[data-draft="${d.tellagent}:tell"]`).value; if (/_{3}/.test(text)) { b.textContent = 'Fill in the blank first'; return; } document.activeElement?.blur(); await act('/api/steps/finish', { id: d.tellagent, text }, b); if (note) b.textContent = note; }
   else if ('dropsteps' in d) { if (d.sure) { await act('/api/steps/drop', { id: d.dropsteps }, b); leave(); } else { d.sure = 1; b.textContent = 'Press again to remove them'; } }
-  else if ('zoom' in d) { if (+d.zoom) stage?.zoom(+d.zoom); else stage?.reset(); }
+  else if ('zoom' in d) { const s = max ? wide : stage; if (+d.zoom) s?.zoom(+d.zoom); else s?.reset(); }
+  else if ('max' in d) { max = d.max; maxed = ''; drawMax(); $('#max button[data-max]')?.focus(); }
+  else if ('source' in d) { b.disabled = true; try { toast(`Opened ${await post('/api/source', { p: d.of, f: d.source })}`); } catch (x) { toast(x.message); } b.disabled = false; }
   else if ('edit' in d) { editing = d.edit; draw(); $('#side .edit textarea')?.focus(); }
   else if ('save' in d) { const t = $('#side .edit textarea').value; await act('/api/set', { p: SID(), [d.save]: t }, b); editing = ''; for (const k in drafts) delete drafts[k]; draw(); }
   else if ('on' in d) await act('/api/set', { p: SID(), on: !!d.on }, b);
@@ -551,9 +566,11 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey && e.key === '`') { e.preventDefault(); return $('#terms').click(); }
   if (e.target.closest?.('#term')) return; // keys belong to the terminal
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); up ? shut() : find(); }
+  else if (e.key === 'Escape' && !up && max) { max = ''; drawMax(); }
   else if (e.key === 'Escape') up ? shut() : V.item && (isFocus() ? leave() : go(V.big ? { big: false } : { item: '' }));
   else if (up && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); pick = Math.max(0, Math.min(hits.length - 1, pick + (e.key === 'ArrowDown' ? 1 : -1))); list(); }
   else if (up && e.key === 'Enter') { e.preventDefault(); choose(pick); }
+  else if (!up && isFocus() && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.target.closest?.('input, textarea, select, [contenteditable]')) { e.preventDefault(); step(e.key === 'ArrowLeft' ? -1 : 1); }
 });
 
 // ---------- keep it fresh: redraw only when something changed, and never while text is selected or a draft is being typed
@@ -568,7 +585,9 @@ async function refresh() {
     const r = await fetch('/api/state?v=' + version);
     if (r.status === 200) {
       const next = await r.json(), first = !D, sel = getSelection();
-      if (first || ((!sel || sel.isCollapsed) && !document.activeElement?.dataset.draft)) {
+      const typing = $('#ask textarea').value || Object.values(drafts).some(Boolean) || document.activeElement?.closest('#term');
+      if (D && D.build !== next.build && !typing) return location.reload(); // the app was updated, and old page code may not fit what it sends
+      if (first || D.build === next.build && ((!sel || sel.isCollapsed) && !document.activeElement?.dataset.draft)) {
         if (D && D.topics[0]?.id + D.topics.length + D.decisions.length !== next.topics[0]?.id + next.topics.length + next.decisions.length) past = null;
         D = next; version = D.version; if (first && !location.hash) { V.item = 'chief:'; history.replaceState(null, '', urlOf(V)); }
         draw(); document.querySelectorAll('[data-draft]').forEach(t => { if (drafts[t.dataset.draft] !== undefined) t.value = drafts[t.dataset.draft]; });
