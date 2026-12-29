@@ -9,10 +9,47 @@ let D = null, V = { sec: 'today', p: '', item: '', f: '', big: false }, more = 1
 const readUrl = () => {
   const [a, f = ''] = location.hash.slice(1).split('?'), [sec, p, ...i] = a.split('/').map(decodeURIComponent);
   const big = /(^|&)big$/.test(f);
-  V = { sec: SECTIONS.some(s => s[0] === sec) ? sec : 'today', p: p && p !== 'all' ? p : '', item: i.join('/'), f: f.replace(/&?big$/, ''), big: big && !!i.length };
+  V = { sec: SECTIONS.some(s => s[0] === sec) ? sec : 'today', p: p && p !== 'all' ? p : '', item: i.join('/'), f: f.replace(/&?big$/, ''), big: !!i.length && (big || i.join('/') !== 'chief:') };
 };
-const urlOf = v => '#' + [v.sec, v.p || 'all', ...(v.item ? [v.item] : [])].map(encodeURIComponent).join('/').replace(/%3A/g, ':') + (v.f || (v.big && v.item) ? '?' + v.f + (v.big && v.item ? '&big' : '') : '');
-const go = change => { const u = urlOf({ ...V, ...change }); if (u !== location.hash) location.hash = u; else draw(); };
+const urlOf = v => '#' + [v.sec, v.p || 'all', ...(v.item ? [v.item] : [])].map(encodeURIComponent).join('/').replace(/%3A/g, ':') + (v.f || (v.big && v.item === 'chief:') ? '?' + v.f + (v.big && v.item === 'chief:' ? '&big' : '') : '');
+const go = (change, state = null, swap = false) => { const u = urlOf({ ...V, ...change }); if (u === location.hash) return draw(); history[swap ? 'replaceState' : 'pushState'](state, '', u); move(); };
+
+// ---------- what you click becomes the page. It grows out of its row, and each place you came from folds into an edge above it.
+// history.state keeps the way back: trail (the items under this one), list (its neighbours), from (the list's name), prev (the address it was opened from)
+const way = () => ({ trail: [], list: [], from: '', prev: '', ...history.state });
+const spot = {}; // how far each item was scrolled
+const isFocus = () => !!V.item && V.item !== 'chief:';
+const titleNow = () => ($('#side h1')?.textContent || $('#side header span')?.textContent || 'Item').trim();
+function openItem(item, b) {
+  if (item === V.item) return draw(); if (item === 'chief:') return go({ item, big: false });
+  const w = way(), at = w.trail.findIndex(x => x.item === item); if (at >= 0) return backTo(at);
+  const box = b?.closest('.panel, #inside, #body'), like = item.split(':')[0] + ':', list = b && !b.closest('#trail') ? [...new Set([...(box?.querySelectorAll('[data-item]') || [])].map(x => x.dataset.item).filter(x => x.startsWith(like)))].slice(0, 200) : [];
+  go({ item, big: true }, { trail: V.item ? [...w.trail, { item: V.item, title: V.item === 'chief:' ? 'Chief of staff' : titleNow() }] : [], list, from: box?.matches('.panel') ? box.querySelector('h2')?.firstChild?.textContent.trim() || '' : '', prev: location.hash, up: V.item ? w : null });
+}
+/** Go back to an item in the trail, or with -1 to the page itself. */
+function backTo(n) {
+  const w = way(), item = n < 0 ? '' : w.trail[n].item, u = urlOf({ ...V, item, big: item !== 'chief:' });
+  if (w.prev === u) return history.back();
+  let s = w; for (let k = w.trail.length; k > n && s; k--) s = s.up; go({ item, big: item !== 'chief:' }, n < 0 ? null : { ...(s || { trail: w.trail.slice(0, n) }), prev: '' });
+}
+const leave = () => isFocus() ? backTo(way().trail.length - 1) : go({ item: '' });
+function step(by) { const w = way(), i = w.list.indexOf(V.item) + by; if (i >= 0 && i < w.list.length) go({ item: w.list[i], big: true }, w, true); }
+const rowOf = (item, from) => { const L = [...document.querySelectorAll(`${isFocus() ? '#side' : '#body'} [data-item="${CSS.escape(item)}"]`)].filter(x => x.offsetParent); return L.find(x => from && x.closest('.panel')?.querySelector('h2')?.textContent.startsWith(from)) || L[0]; };
+const nameLevel = (e, n) => { if (e) e.style.viewTransitionName = n < 0 ? '' : 'level' + n; };
+/** The page is level 0 and each item one more, so the browser can turn a row into a sheet and a sheet into an edge. */
+function levels() { document.querySelectorAll('[data-lit]').forEach(e => { nameLevel(e, -1); delete e.dataset.lit; }); const n = isFocus() ? $('#trail').children.length : 0; nameLevel($('#page'), n ? -1 : 0); nameLevel($('#side'), n || -1); [...$('#trail').children].forEach((e, i) => nameLevel(e, i)); return n; }
+const light = (e, n) => { if (e) { nameLevel(e, n); e.dataset.lit = 1; } };
+let onScreen = null; // what is on screen now, to tell opening from going back
+function move() {
+  const o = V, was = onScreen || { trail: [], from: '' }; if (isFocus()) spot[V.item] = $('#side').scrollTop; readUrl(); const w = way();
+  if (o.item !== V.item) { aside = false; note = ''; } if (o.sec !== V.sec || o.p !== V.p || o.f !== V.f) more = 1;
+  const same = o.sec === V.sec && o.p === V.p, a = o.item && o.item !== 'chief:' ? was.trail.length + 1 : 0, z = isFocus() ? w.trail.length + 1 : 0;
+  if (!D || !same || o.item === V.item || !a && !z || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { draw(); if (same && z < a) glow(rowOf(o.item, was.from)); return; }
+  const next = V; V = o; const n = levels(); if (z > a) light(rowOf(next.item, w.from), n + 1); V = next;
+  const t = document.startViewTransition(() => { draw(); const m = levels(); if (z < a) { const r = rowOf(o.item, was.from); r?.scrollIntoView({ block: 'nearest' }); light(r, m + 1); } });
+  t.finished.then(() => { document.querySelectorAll('[data-lit]').forEach(e => { nameLevel(e, -1); delete e.dataset.lit; }); if (z < a) glow(rowOf(o.item, was.from)); });
+}
+function glow(e) { if (!e) return; e.classList.add('glow'); e.focus({ preventScroll: true }); setTimeout(() => e.classList.remove('glow'), 1500); }
 
 // ---------- words
 const pn = id => D.products.find(p => p.id === id)?.name || D.companies[id] || '';
@@ -323,7 +360,7 @@ async function screens() { for (const e of document.querySelectorAll('[data-scre
 setInterval(() => { if (!document.hidden) screens(); }, 3000);
 async function mount() {
   const s = $('#stage'); if (!s) return; const { of, file } = s.dataset, key = of + '|' + file, box = V.item.startsWith('box:' + key + '|') ? V.item.slice(key.length + 5) : '';
-  stage = await Diagram.show(s, drawUrl(of, file), box, id => go({ item: `box:${key}|${id}` }));
+  stage = await Diagram.show(s, drawUrl(of, file), box, id => openItem(`box:${key}|${id}`));
 }
 document.addEventListener('change', e => { const k = e.target.dataset.pick; if (k) { const all = [...document.querySelectorAll(`[data-pick="${CSS.escape(k)}"]`)], v = e.target.dataset.part === '0' ? e.target.value : all.map(x => x.value).filter(Boolean).join('|'); picking[k] = v; if (k.startsWith('agent:')) act('/api/set', { p: k.slice(6), agent: v }, e.target).then(() => delete picking[k]); else draw(); } if (e.target.id === 'which') go({ f: e.target.value, item: '' }); });
 addEventListener('resize', () => mount());
@@ -384,7 +421,7 @@ let place = '', beside = '';
 function draw() {
   if (!D) return;
   if (V.p && !pn(V.p)) V.p = '';
-  const pg = $('#page'), sd = $('#side'), at = V.sec + V.p + V.f, y = at === place ? pg.scrollTop : 0, sy = beside === V.item ? sd.scrollTop : 0;
+  const pg = $('#page'), sd = $('#side'), at = V.sec + V.p + V.f, y = at === place ? pg.scrollTop : 0, sy = beside === V.item ? sd.scrollTop : spot[V.item] || 0;
   const title = s => s[0] === 'today' && V.p ? s[2] : s[1], s = SECTIONS.find(x => x[0] === V.sec);
   $('#tabs').innerHTML = SECTIONS.map(x => `<button data-go="${x[0]}" ${x === s ? 'aria-current="page"' : ''}>${title(x)}</button>`).join('');
   $('#menu').innerHTML = `<button data-p="" ${V.p ? '' : 'aria-current="true"'}>Chief of staff</button><hr>` + menu();
@@ -396,8 +433,10 @@ function draw() {
   const n = V.item.indexOf(':'), it = V.item && ITEM[V.item.slice(0, n)]?.(V.item.slice(n + 1));
   const tk = V.big && it && (V.item.startsWith('chat:') ? D.chats.find(c => c.id === V.item.slice(5)) : sess(SID()) && leadChat(sess(SID()))), who = tk && (sess(SID()) ? `${sess(SID()).name} lead` : tk.name); if (tk) it[1] = talk(tk, who);
   if (it && V.item !== 'chief:') { const M = D.chief.messages.filter(m => m.item === V.item); if (M.length) it[1] += `<div class="cthread"><h2>You and the chief of staff about this</h2>${M.map(turn => `<div class="cturn">${chiefTurn(turn)}</div>`).join('')}</div>`; }
-  sd.hidden = !it; document.body.classList.toggle('open', !!it); document.body.classList.toggle('big', !!it && V.big); document.body.classList.toggle('steps', !!it && V.item.startsWith('guide:'));
-  sd.innerHTML = it ? `<header><span>${esc(it[0])}</span><span class="acts">${chatOf(V.item) ? `<button class="btn" data-termchat="${esc(chatOf(V.item).id)}" data-name="${esc(chatOf(V.item).name)}">Terminal</button>` : ''}${tk ? `<em class="pill ${TONE[tk.state] || ''}">${tk.state}</em>` : ''}<button class="btn" data-big="${V.big ? '' : 1}">${V.big ? 'Back to the side' : 'Full width'}</button><button class="btn" data-shut>Close</button></span></header><nav class="toc2" aria-label="In this item"></nav><div id="inside">${it[1]}</div>` : '';
+  sd.hidden = !it; document.body.classList.toggle('open', !!it && !isFocus()); document.body.classList.toggle('big', !!it && V.big); document.body.classList.toggle('steps', !!it && V.item.startsWith('guide:'));
+  sd.innerHTML = it ? `<header><span>${esc(it[0])}</span><span class="acts">${chatOf(V.item) ? `<button class="btn" data-termchat="${esc(chatOf(V.item).id)}" data-name="${esc(chatOf(V.item).name)}">Terminal</button>` : ''}${tk ? `<em class="pill ${TONE[tk.state] || ''}">${tk.state}</em>` : ''}${isFocus() ? (L => { const i = L.indexOf(V.item); return L.length > 1 && i >= 0 ? `<span class="steps2"><button class="btn" data-step="-1" aria-label="Previous" ${i ? '' : 'disabled'}>‹</button>${i + 1} of ${L.length}<button class="btn" data-step="1" aria-label="Next" ${i < L.length - 1 ? '' : 'disabled'}>›</button></span>` : ''; })(way().list) : `<button class="btn" data-big="${V.big ? '' : 1}">${V.big ? 'Back to the side' : 'Full width'}</button>`}<button class="btn" data-shut>${isFocus() ? 'Back <kbd>Esc</kbd>' : 'Close'}</button></span></header><nav class="toc2" aria-label="In this item"></nav><div id="inside">${it[1]}</div>` : '';
+  const w = way(), first = [w, ...(function* () { for (let u = w.up; u; u = u.up) yield u; })()].at(-1).from; onScreen = { trail: w.trail, from: w.from };
+  $('#trail').hidden = !(it && isFocus()); $('#trail').innerHTML = it && isFocus() ? [{ title: `${V.p ? pn(V.p) : 'Chief of staff'} / ${title(s)}`, sub: first }, ...w.trail].map((x, i, L) => `<button data-edge="${i - 1}" data-deep="${Math.min(L.length - i, 4)}"><i>↩</i><b>${esc(x.title)}</b>${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</button>`).join('') : '';
   toc($('#toc'), $('#body')); if (it && (V.big || V.item !== 'chief:')) toc(sd.querySelector('nav'), sd); here();
   drawAsk(); mount(); screens(); openPapers(); term.list(D.terms);
   document.querySelectorAll('[data-w]').forEach(e => { e.style.width = e.dataset.w + '%'; });
@@ -405,14 +444,16 @@ function draw() {
   const T = sd.querySelectorAll('.turn'), lk = V.big && T.length ? V.item + (tk ? talks[tk.id].L.length : T.length) : ''; if (lk && lk !== landed) T[T.length - 1].scrollIntoView({ block: 'start' }); landed = lk; grow();
   if (jump) { marks.find(([h]) => h.firstChild.textContent === jump)?.[1].click(); jump = ''; }
 }
-addEventListener('hashchange', () => { const o = V; readUrl(); if (o.item !== V.item) { aside = false; note = ''; } if (o.sec !== V.sec || o.p !== V.p || o.f !== V.f) more = 1; draw(); });
+addEventListener('popstate', move);
 const term = makePanel({ post, token: () => D.token, nonce: () => D.styleKey, onChange: () => { $('#terms').setAttribute('aria-pressed', term.open); } });
 function toast(text) { const e = D.edits.log.at(-1); $('#toast')?.remove(); if (!text && !e) return; const box = document.createElement('div'); box.id = 'toast'; box.setAttribute('role', 'status'); box.innerHTML = text ? esc(text) : changeRow(e); document.body.append(box); setTimeout(() => box.remove(), 8000); }
 async function openTerm(url, data, b, name) { b.disabled = true; try { const t = await post(url, data); version = ''; await refresh(); term.show(t, name); } catch (e) { note = e.message; drawAsk(); $('#note').textContent = note; } b.disabled = false; }
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (b.id === 'find') find();
-  else if ('item' in d) { shut(); go({ item: d.item, big: V.big || d.item.startsWith('guide:') }); }
+  else if ('item' in d) { shut(); openItem(d.item, b); }
+  else if ('edge' in d) backTo(+d.edge);
+  else if ('step' in d && d.step && !d.edittool) step(+d.step);
   else if ('go' in d) { jump = d.to || ''; go({ sec: d.go, p: d.p ?? V.p, item: '', f: '' }); }
   else if ('p' in d) { shut(); go({ p: d.p, item: '', f: '' }); } // changing product keeps the section
   else if ('f' in d) go({ f: d.f });
@@ -420,7 +461,7 @@ document.addEventListener('click', async e => {
   else if ('more' in d) { more++; draw(); }
   else if ('say' in d) { $('#ask textarea').value = d.say; aside = true; submit(); }
   else if ('act' in d || 'drop' in d) { const id = d.act || d.drop; b.disabled = true; try { await post('/api/act', { id, send: !!d.act, text: $(`[data-draft="${id}"]`)?.value }); } catch (x) { note = x.message; } delete drafts[id]; await refresh(); }
-  else if ('edittool' in d) { await act('/api/edit', { tool: d.edittool, args: JSON.parse(d.args) }, b); if (note) return; if ('close' in d) go({ item: '' }); else if ('next' in d) document.querySelector('.gs:not(.done)')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); toast(); }
+  else if ('edittool' in d) { await act('/api/edit', { tool: d.edittool, args: JSON.parse(d.args) }, b); if (note) return; if ('close' in d) leave(); else if ('next' in d) document.querySelector('.gs:not(.done)')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); toast(); }
   else if ('undo' in d) { await act('/api/undo', { id: d.undo }, b); $('#toast')?.remove(); if (note) toast(note); }
   else if ('savedecision' in d) { const text = $('#side .edit textarea').value; editing = ''; delete drafts['d' + d.savedecision]; document.activeElement?.blur(); await act('/api/edit', { tool: 'change_decision', args: { decision: d.savedecision, text } }, b); toast(); }
   else if ('sendstep' in d) { const k = `${d.n}:m${d.sendstep}`, text = document.querySelector(`[data-draft="${k}"]`).value; document.activeElement?.blur(); delete drafts[k]; await act('/api/step/send', { id: d.id, n: d.n, k: +d.sendstep, text }, b); if (note) toast(note); }
@@ -435,7 +476,7 @@ document.addEventListener('click', async e => {
   else if ('termhide' in d) term.hide();
   else if ('askstep' in d) { const k = d.id + ':' + d.n, text = d.askstep || drafts[k] || ''; if (text.trim()) { delete drafts[k]; document.activeElement?.blur(); await act('/api/step/ask', { id: d.id, n: d.n, text }, b); } }
   else if ('tellagent' in d) { const text = document.querySelector(`[data-draft="${d.tellagent}:tell"]`).value; if (/_{3}/.test(text)) { b.textContent = 'Fill in the blank first'; return; } document.activeElement?.blur(); await act('/api/steps/finish', { id: d.tellagent, text }, b); if (note) b.textContent = note; }
-  else if ('dropsteps' in d) { if (d.sure) { await act('/api/steps/drop', { id: d.dropsteps }, b); go({ item: '' }); } else { d.sure = 1; b.textContent = 'Press again to remove them'; } }
+  else if ('dropsteps' in d) { if (d.sure) { await act('/api/steps/drop', { id: d.dropsteps }, b); leave(); } else { d.sure = 1; b.textContent = 'Press again to remove them'; } }
   else if ('zoom' in d) { if (+d.zoom) stage?.zoom(+d.zoom); else stage?.reset(); }
   else if ('edit' in d) { editing = d.edit; draw(); $('#side .edit textarea')?.focus(); }
   else if ('save' in d) { const t = $('#side .edit textarea').value; await act('/api/set', { p: SID(), [d.save]: t }, b); editing = ''; for (const k in drafts) delete drafts[k]; draw(); }
@@ -445,7 +486,7 @@ document.addEventListener('click', async e => {
   else if ('key' in d) { try { await post('/api/key', { id: d.id, key: d.key }); } catch (x) { note = x.message; drawAsk(); } setTimeout(screens, 400); }
   else if ('add' in d) { adding = !!d.add; for (const k in drafts) if (k.startsWith('new:')) delete drafts[k]; draw(); $('#newproject input')?.focus(); }
   else if ('create' in d) { b.disabled = true; try { const id = await post('/api/project', { p: V.p, name: $('#newproject input').value, goal: $('#newproject textarea').value, milestone: $('#newms')?.value || '' }); adding = false; for (const k in drafts) delete drafts[k]; version = ''; document.activeElement?.blur(); await refresh(); go({ item: 'session:' + id }); } catch (x) { note = x.message; b.disabled = false; drawAsk(); } }
-  else if ('endproject' in d) { if (d.sure) { await act('/api/project/end', { p: SID() }, b); go({ item: '' }); } else { d.sure = 1; b.textContent = 'Press again to end it'; } }
+  else if ('endproject' in d) { if (d.sure) { await act('/api/project/end', { p: SID() }, b); leave(); } else { d.sure = 1; b.textContent = 'Press again to end it'; } }
   else if ('makelead' in d) await act('/api/lead', { p: SID(), chat: d.makelead }, b);
   else if ('newlead' in d) await act('/api/lead', { p: SID(), agent: picking['lead:' + SID()] || 'claude|opus' }, b, 'Starting the lead...');
   else if ('brief' in d) { await act('/api/lead', { p: SID(), introduce: true }, b); if (!note) { note = 'Told the lead.'; drawAsk(); } }
@@ -454,7 +495,7 @@ document.addEventListener('click', async e => {
   else if ('merge' in d) { if (d.sure) await act('/api/merge', { p: d.of, n: +d.merge }, b, 'Merging...'); else { d.sure = 1; b.textContent = 'Press again to merge'; } }
   else if (b.id === 'swap') { aside = !aside; note = ''; drawAsk(); }
   else if (b.matches('#ask .go')) submit();
-  else if ('shut' in d) go({ item: '' });
+  else if ('shut' in d) leave();
   else if ('big' in d) { landed = ''; back = 4; go({ big: !!d.big }); }
   else if ('back' in d) { const s = $('#side'), h = s.scrollHeight; back += 8; draw(); s.scrollTop += s.scrollHeight - h; }
   else if ('answer' in d) { const i = $('#ask textarea'); i.value = d.answer; grow(); i.focus(); note = 'Press Send to answer.'; drawAsk(); }
@@ -471,7 +512,7 @@ function look(q) {
   hits = (w.length ? all.filter(t => w.every(x => has(t[1], x) || has(t[3], x) || has(pn(t[4]), x))).sort((a, b) => w.filter(x => has(b[1], x)).length - w.filter(x => has(a[1], x)).length) : all).slice(0, 40); pick = 0; list();
 }
 const list = () => { $('#finder ul').innerHTML = hits.map((t, n) => `<li><button data-hit="${n}" class="${n === pick ? 'sel' : ''}"><span>${esc(t[1])}</span><small>${esc(t[2] === 'Product' ? '' : pn(t[4]))} ${t[2]}</small></button></li>`).join('') || '<li class="none">Nothing matches.</li>'; $('#finder .sel')?.scrollIntoView({ block: 'nearest' }); };
-const choose = n => { const t = hits[n]; if (!t) return; shut(); if (t[0]) go({ item: t[0] }); else go({ sec: 'today', p: t[4], item: '', f: '' }); };
+const choose = n => { const t = hits[n]; if (!t) return; shut(); if (t[0]) openItem(t[0]); else go({ sec: 'today', p: t[4], item: '', f: '' }); };
 $('#finder').addEventListener('input', e => look(e.target.value));
 $('#finder').addEventListener('click', e => { const b = e.target.closest('[data-hit]'); if (b) choose(+b.dataset.hit); else if (e.target.id === 'finder') shut(); });
 document.addEventListener('keydown', e => {
@@ -479,7 +520,7 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey && e.key === '`') { e.preventDefault(); return $('#terms').click(); }
   if (e.target.closest?.('#term')) return; // keys belong to the terminal
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); up ? shut() : find(); }
-  else if (e.key === 'Escape') up ? shut() : V.item && go(V.big ? { big: false } : { item: '' });
+  else if (e.key === 'Escape') up ? shut() : V.item && (isFocus() ? leave() : go(V.big ? { big: false } : { item: '' }));
   else if (up && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); pick = Math.max(0, Math.min(hits.length - 1, pick + (e.key === 'ArrowDown' ? 1 : -1))); list(); }
   else if (up && e.key === 'Enter') { e.preventDefault(); choose(pick); }
 });

@@ -55,3 +55,7 @@ The app is an MCP server for its own assistants (`/mcp`), with a new key for eac
 - **At once, with Undo:** these change only what the ADE keeps, so they happen right away and are written down.
 - **Needs your Send:** anything that reaches an agent.
 - **Kept apart:** a step's helper can change only its own checklist. A command it suggests can be copied but has no Run button. A corrected decision stays corrected here, and the chat it came from is left as it was.
+
+## Opening something
+
+What you click becomes the page: its row grows into a sheet, and the page it came from folds into a labelled edge above it. Going deeper adds another edge. Press an edge, **Back**, Esc, or the browser's Back to return to the same row, at the same place. The arrows step through the list you opened it from. The chief of staff's chat is the one thing that opens beside the page. Browsers without view transitions, and people who ask for less motion, get the same without the animation.
