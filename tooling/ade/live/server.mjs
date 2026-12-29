@@ -1,0 +1,125 @@
+// The live ADE: the approved screens over real records, and the chief of staff.
+// Looking is free. Anything that reaches an agent needs the person's click, which carries this run's token.
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { loadConfig, makeSources } from './sources.mjs';
+import { makeChief } from './chief.mjs';
+import { makeDrive } from './drive.mjs';
+import { makeDigest } from './digest.mjs';
+import { makeGuides } from './guides.mjs';
+import { makeTerminals } from './terminals.mjs';
+
+const DIR = import.meta.dirname;
+const STATIC = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/terminal.js': ['terminal.js', 'text/javascript; charset=utf-8'], '/vendor/xterm.mjs': ['vendor/xterm.mjs', 'text/javascript; charset=utf-8'], '/vendor/xterm.css': ['vendor/xterm.css', 'text/css; charset=utf-8'], '/diagram.js': ['diagram.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
+// The terminal display adds style sheets of its own, so it needs this run's key. Scripts can never be added.
+const STYLE_KEY = crypto.randomBytes(18).toString('base64');
+const HEADERS = {
+  'content-security-policy': `default-src 'none'; script-src 'self'; style-src 'self' 'nonce-${STYLE_KEY}'; style-src-attr 'unsafe-inline'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+  'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'cross-origin-resource-policy': 'same-origin', 'cache-control': 'no-store',
+};
+const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
+
+export function makeServer(cfg = loadConfig()) {
+  const sources = makeSources(cfg), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), chief = makeChief(cfg, sources, drive, digest), terms = makeTerminals(cfg), guides = makeGuides(cfg, sources, chief), pageId = crypto.randomBytes(24).toString('hex');
+  const same = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+  const body = req => new Promise((ok, no) => { let s = ''; req.setEncoding('utf8'); req.on('data', c => { s += c; if (s.length > 100_000) { no(new Error('That is too long.')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s)); } catch { no(new Error('Unexpected request.')); } }); req.on('error', no); });
+  const text = b => { if (typeof b.text !== 'string' || !b.text.trim()) throw new Error('Write something first.'); return b.text.trim(); };
+  const POST = {
+    '/api/ask': (b, port) => chief.ask(text(b), typeof b.about === 'string' ? b.about : '', port),
+    '/api/stop': () => chief.stop(),
+    '/api/act': b => chief.act(b.id, b.send === true, b.text),
+    '/api/set': b => drive.set(b.p, b),
+    '/api/next': b => drive.next(b.p, b.fromGitHub === true),
+    '/api/tell': b => drive.tell(b.id, text(b)),
+    '/api/key': b => drive.key(String(b.id), b.key, guides.owns),
+    '/api/publish': b => drive.publish(b.id),
+    '/api/approve': b => drive.approve(b.id),
+    '/api/lead': async b => drive.lead(b.p, { ...b, terminal: b.chat ? await chief.terminalOf(b.chat) : '' }),
+    '/api/project': b => drive.addProject(b.p, b),
+    '/api/project/end': b => drive.endProject(b.p),
+    '/api/lead/ask': b => drive.ask(b.p, text(b)),
+    '/api/again': b => drive.again(b.id),
+    '/api/fix': b => drive.fix(b.p, b.n),
+    '/api/drop': b => drive.drop(b.id),
+    '/api/merge': b => drive.merge(b.p, b.n),
+    '/api/step': b => guides.tick1(b.id, b.n, b.done),
+    '/api/step/ask': b => guides.ask(b.id, b.n, text(b)),
+    '/api/step/run': async b => { const r = await guides.run(b.id, b.n, b.i); return terms.add(r.t, r.p, r.name); },
+    '/api/term/open': async b => { const s = await sources.state(), p = s.products.find(x => x.id === b.p); return terms.open(p?.id || '', p?.dir || (Object.hasOwn(cfg.companies, b.p) ? path.join(cfg.root, b.p) : cfg.root), p?.name || cfg.companies[b.p] || 'All products'); },
+    '/api/term/close': b => terms.close(b.t),
+    '/api/term/type': b => terms.type(b.id, b.d),
+    '/api/term/size': b => terms.size(b.id, b.rows, b.cols),
+    '/api/term/chat': async b => chief.terminalOf(b.chat),
+    '/api/steps/drop': b => guides.drop(b.id),
+    '/api/steps/finish': b => guides.finish(b.id, text(b)),
+    '/api/reply': b => chief.sendTo(b.chat, text(b), b.seenAt),
+  };
+  if (cfg.keepGoing !== false) { const sort = async () => { let n = 0; try { n = await digest.tick(await sources.state()); } catch (e) { console.error(e); } setTimeout(sort, n ? 1000 : 300_000).unref(); }; setTimeout(sort, 3000).unref(); }
+  if (cfg.keepGoing !== false) setInterval(() => terms.tidy().catch(e => console.error(e)), 15_000).unref();
+  if (cfg.keepGoing !== false) setInterval(async () => guides.tick(await sources.state()).catch(e => console.error(e)), 5000).unref();
+  if (cfg.keepGoing !== false) setInterval(() => drive.watch().catch(e => console.error(e)), 5000).unref();
+  if (cfg.keepGoing !== false) setInterval(() => drive.tick().catch(e => console.error(e)), 60_000).unref();
+  return http.createServer(async (req, res) => {
+    const send = (status, type, data) => { res.writeHead(status, { ...HEADERS, 'content-type': type }); res.end(req.method === 'HEAD' ? undefined : data); };
+    const port = req.socket.localPort, site = req.headers['sec-fetch-site'];
+    // Private records: answer this computer's own page only
+    if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, 'text/plain', 'This app only answers on this computer.');
+    if (req.method === 'POST') {
+      const at = req.url, origin = req.headers.origin, json = v => send(200, 'application/json; charset=utf-8', JSON.stringify(v));
+      if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return send(415, 'text/plain', 'Unexpected request.');
+      if (at === '/agent') { // a product's lead, with its own key
+        if (origin) return send(401, 'text/plain', 'Not allowed.');
+        try { const r = await drive.command(String(req.headers.authorization || '').replace(/^Bearer /, ''), await body(req)); return r === null ? send(401, 'text/plain', 'That key does not open anything.') : send(200, 'text/plain; charset=utf-8', r); } catch (e) { return send(400, 'text/plain; charset=utf-8', e.message); }
+      }
+      if (at === '/mcp') {
+        if (origin || !same(req.headers.authorization, `Bearer ${chief.key}`)) return send(401, 'text/plain', 'Not allowed.');
+        try { const r = await chief.mcp(await body(req)); if (r) return json(r); res.writeHead(202, HEADERS); return res.end(); } catch (e) { return send(400, 'text/plain', e.message); }
+      }
+      if (origin !== `http://${req.headers.host}` || !same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
+      if (!Object.hasOwn(POST, at)) return send(404, 'text/plain', 'No such action.');
+      try { return json({ done: (await POST[at](await body(req), port)) ?? true }); } catch (e) { return send(400, 'text/plain', e.message); }
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Not supported.');
+    try {
+      const url = new URL(req.url, 'http://x');
+      if (url.pathname !== '/' && site && site !== 'same-origin' && site !== 'none') return send(403, 'text/plain', 'That request came from another site.');
+      if (Object.hasOwn(STATIC, url.pathname)) { const [f, type] = STATIC[url.pathname]; return send(200, type, fs.readFileSync(path.join(DIR, f))); }
+      if (url.pathname === '/favicon.ico') { res.writeHead(204, HEADERS); return res.end(); }
+      if (url.pathname === '/api/state') {
+        const { now, topics, decisions, outcomes, ...found } = await sources.state(), rest = { ...found, chats: found.chats.map(({ pid, todo, ...c }) => ({ ...c, terminal: drive.terminalOf(pid) })), topics: topics.map(({ threads, ...t }) => t), decisions: decisions.map(({ wanted, result, open, ...d }) => d), outcomes, digest: digest.view(), token: pageId, chief: chief.view(), guides: guides.view(), terms: terms.view(), styleKey: STYLE_KEY, drive: drive.view(found.products) }, version = crypto.createHash('sha1').update(JSON.stringify(rest)).digest('hex');
+        if (url.searchParams.get('v') === version) { res.writeHead(304, HEADERS); return res.end(); }
+        return send(200, 'application/json; charset=utf-8', JSON.stringify({ now, version, ...rest }));
+      }
+      if (url.pathname === '/api/past') { const s = await sources.state(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ topics: s.topics, decisions: s.decisions })); }
+      if (url.pathname === '/term') { // everything a terminal shows, so it needs this page's token like an action does
+        if (!same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
+        return terms.show(res, HEADERS, String(url.searchParams.get('t')), url.searchParams.get('rows'), url.searchParams.get('cols'));
+      }
+      if (url.pathname === '/screen') return send(200, 'text/plain; charset=utf-8', await drive.screen(String(url.searchParams.get('id') || ''), guides.owns));
+      if (url.pathname === '/drawing') {
+        const d = await sources.drawing(url.searchParams.get('p'), url.searchParams.get('f'));
+        return d ? send(200, 'application/json; charset=utf-8', JSON.stringify(d)) : send(404, 'text/plain', 'No such diagram.');
+      }
+      if (url.pathname === '/api/talk') {
+        const L = await sources.talk(url.searchParams.get('chat'));
+        return L ? send(200, 'application/json; charset=utf-8', JSON.stringify(L)) : send(404, 'text/plain', 'No such chat.');
+      }
+      if (url.pathname === '/file') {
+        const f = await sources.file(url.searchParams.get('chat'), url.searchParams.get('f'));
+        return f ? send(200, TYPES[path.extname(f).toLowerCase()] || 'text/plain; charset=utf-8', fs.readFileSync(f)) : send(404, 'text/plain', 'No such file.');
+      }
+      if (url.pathname === '/picture') {
+        const f = await sources.picture(url.searchParams.get('p'), url.searchParams.get('f'));
+        return f ? send(200, TYPES[path.extname(f).toLowerCase()], fs.readFileSync(f)) : send(404, 'text/plain', 'No such picture.');
+      }
+      send(404, 'text/plain', 'No such page.');
+    } catch (e) { console.error(e); send(500, 'text/plain', 'Something broke. The reason is in the log.'); }
+  });
+}
+
+if (process.argv[1] === import.meta.filename) {
+  const port = +process.env.PORT || 4750;
+  makeServer().listen(port, '127.0.0.1', () => console.log(`ADE is at http://127.0.0.1:${port}`));
+}

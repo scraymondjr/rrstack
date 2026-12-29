@@ -1,0 +1,489 @@
+import { Diagram } from './diagram.js';
+import { makePanel } from './terminal.js';
+const $ = q => document.querySelector(q);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SECTIONS = [['today', 'Chat', 'Overview'], ['direction', 'Direction'], ['work', 'Work'], ['product', 'Product'], ['system', 'System'], ['knowledge', 'Knowledge'], ['history', 'History']];
+let D = null, V = { sec: 'today', p: '', item: '', f: '', big: false }, more = 1, openMs = {}, version = '';
+
+// ---------- the address holds the whole view: #section/product/kind:id?filter
+const readUrl = () => {
+  const [a, f = ''] = location.hash.slice(1).split('?'), [sec, p, ...i] = a.split('/').map(decodeURIComponent);
+  const big = /(^|&)big$/.test(f);
+  V = { sec: SECTIONS.some(s => s[0] === sec) ? sec : 'today', p: p && p !== 'all' ? p : '', item: i.join('/'), f: f.replace(/&?big$/, ''), big: big && !!i.length };
+};
+const urlOf = v => '#' + [v.sec, v.p || 'all', ...(v.item ? [v.item] : [])].map(encodeURIComponent).join('/').replace(/%3A/g, ':') + (v.f || (v.big && v.item) ? '?' + v.f + (v.big && v.item ? '&big' : '') : '');
+const go = change => { const u = urlOf({ ...V, ...change }); if (u !== location.hash) location.hash = u; else draw(); };
+
+// ---------- words
+const pn = id => D.products.find(p => p.id === id)?.name || D.companies[id] || '';
+const inside = p => !V.p || p === V.p || p.startsWith(V.p + '/'); // a company page covers its products
+const one = () => D.products.find(p => p.id === V.p);
+const mine = L => L.filter(x => inside(x.p));
+const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+const day = t => sameDay(t, D.now) ? 'Today' : sameDay(t, D.now - 864e5) ? 'Yesterday' : new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(new Date(t).getFullYear() !== new Date(D.now).getFullYear() && { year: 'numeric' }) });
+const when = t => sameDay(t, D.now) ? new Date(t).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase() : day(t);
+const many = (n, one, more = one + 's') => `${n} ${n === 1 ? one : more}`;
+// A full path is noise: show only the last name in it. Commands in code marks stay whole, so they can be copied.
+const PATH = /(^|[\s("'[])((?:~|\/(?:Users|home|private|tmp|var|opt|Volumes))\/[^\s`"'),;:\]|]*)/g, lastName = f => f.replace(/\/+$/, '').split('/').at(-1);
+const short = s => s.replace(/`(?:~|\/(?:Users|home|private|tmp|var|opt|Volumes))\/[^`\s]*`|`[^`]*`/g, x => /^`[~/][^\s]*`$/.test(x) ? '`' + lastName(x.slice(1, -1)) + '`' : x).split(/(`[^`]*`)/).map((x, n) => n % 2 ? x : x.replace(PATH, (_, a, f) => a + lastName(f))).join('');
+const inline = s => esc(short(s)).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,:;]|$)/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+const bare = s => s.replace(/[*`_>#]/g, '').replace(/\s+/g, ' ').trim();
+const link = s => esc(short(s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '\u0001$1\u0002$2\u0003'))).replace(/(^|[\s(])(https:\/\/[^\s<)\u0001-\u0003]*[^\s<).,;:\u0001-\u0003])/g, '$1\u0001$2\u0002$2\u0003').replace(/\u0001(.*?)\u0002(.*?)\u0003/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
+const REC = '<span class="rec">Recommended</span>', MARK = { '✅': 'good', '⚠️': 'warnm', '⚠': 'warnm', '❓': 'open', '❌': 'bad' };
+// The same marks as inline(), but links work too. Only for text that is not inside a button.
+const rich = s => link(s).replace(/`\[y\]`|\[y\]/g, REC).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,:;]|$)/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+// A question with numbered options becomes buttons. Pressing one writes the answer in the box; the person still sends it.
+function askCard(lines) {
+  const L = lines.filter(l => l.trim()), opts = L.filter(l => /^\s*\d+\.\s/.test(l)), rest = L.filter(l => !opts.includes(l));
+  const o = opts.map(l => { const [, n, t] = l.match(/^\s*(\d+)\.\s+(.*)/), m = t.match(/^\*\*(.+?)\*\*[:.]?\s*(.*)$/), y = /\[y\]/.test(t), c = x => inline(x.replace(/`?\[y\]`?/g, '').replace(/^\s*[:.,]\s*|\s+$/g, '')); return `<button class="opt ${y ? 'yes' : ''}" data-answer="${esc(n + '. ' + bare((m ? m[1] : t).replace(/`?\[y\]`?/g, '')).replace(/:$/, ''))}"><i>${n}</i><span><b>${c(m ? m[1].replace(/:$/, '') : t)}</b>${y ? REC : ''}${m && m[2].trim() ? `<small>${c(m[2].replace(/^\W*[a-z]/, x => x.toUpperCase()))}</small>` : ''}</span></button>`; }).join('');
+  return `<div class="ask">${rest.map((l, n) => `<p${n ? '' : ' class="q"'}>${rich(l)}</p>`).join('')}${o}</div>`;
+}
+function md(text) {
+  const L = text.replace(/\r/g, '').split('\n'), out = []; let list = '';
+  const end = () => { if (list) out.push(`</${list}>`); list = ''; };
+  for (let n = 0; n < L.length; n++) {
+    const l = L[n], take = ok => { const G = []; while (n < L.length && ok(L[n])) G.push(L[n++]); n--; return G; };
+    if (/^\s*```/.test(l)) { end(); n++; const G = []; while (n < L.length && !/^\s*```/.test(L[n])) G.push(L[n++]); out.push(`<pre>${esc(G.join('\n'))}</pre>`); continue; }
+    if (/^\s*\|/.test(l)) {
+      end(); const G = take(x => /^\s*\|/.test(x)), cells = x => x.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => rich(c.trim())), head = /^[\s|:-]+$/.test(G[1] || ''), body = head ? G.slice(2) : G;
+      out.push(`<div class="tbl"><table>${head ? `<thead><tr>${cells(G[0]).map(c => `<th>${c}</th>`).join('')}</tr></thead>` : ''}<tbody>${body.map(r => `<tr>${cells(r).map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`); continue;
+    }
+    if (/^\s*>/.test(l)) { end(); const G = take(x => /^\s*>/.test(x)).map(x => x.replace(/^\s*>\s?/, '')); out.push(/\?|\[y\]/.test(G.join(' ')) && G.some(x => /^\s*\d+\.\s/.test(x)) ? askCard(G) : `<blockquote>${G.filter(x => x.trim()).map(x => `<p>${rich(x)}</p>`).join('')}</blockquote>`); continue; }
+    if (/^\s*(---+|\*\*\*+)\s*$/.test(l)) { end(); out.push('<hr>'); continue; }
+    const li = l.match(/^(\s*)(?:([-*•])|(\d+)[.)])\s+(.*)/), h = l.match(/^#+\s+(.*)/);
+    if (li) {
+      const kind = li[2] ? 'ul' : 'ol'; if (list !== kind && !(list && li[1].length > 1)) { end(); out.push(kind === 'ol' ? `<ol start="${li[3]}">` : '<ul>'); list = kind; }
+      const mark = Object.keys(MARK).find(m => li[4].startsWith(m));
+      out.push(`<li class="${mark ? 'mark ' + MARK[mark] : ''} ${li[1].length > 1 ? 'deep' : ''}">${mark ? `<span class="ic">${{ good: '✓', warnm: '!', open: '?', bad: '×' }[MARK[mark]]}</span><span>${rich(li[4].slice(mark.length).trim())}</span>` : rich(li[4])}</li>`);
+    } else if (h) { end(); out.push(`<h2>${rich(h[1])}</h2>`); }
+    else if (l.trim()) { end(); out.push(`<p>${rich(l)}</p>`); }
+    else if (!/^\s*(?:[-*•]|\d+[.)])\s/.test(L[n + 1] || '')) end();
+  }
+  end(); return `<div class="md">${out.join('')}</div>`;
+}
+
+// ---------- pieces
+// Each product keeps one color, so it can be found without reading
+const tile = id => `<i class="tile k${Math.max(0, D.products.map(p => p.id).sort().indexOf(id)) % 8}">${esc((pn(id) || '?')[0].toUpperCase())}</i>`;
+const src = (p, f) => `/picture?p=${encodeURIComponent(p)}&f=${encodeURIComponent(f)}`;
+const open = (kind, id) => `data-item="${esc(kind + ':' + id)}"`;
+const row = (at, name, sub, right, tone = '') => `<button class="row ${at.includes(`"${esc(V.item)}"`) && V.item ? 'sel' : ''}" ${at}><span><b>${name}</b>${sub ? `<p class="clip">${sub}</p>` : ''}</span><i class="${tone}">${right}</i></button>`;
+const none = t => `<p class="none">${t}</p>`;
+// The fullest of the newest screens: a small file is mostly empty space
+const cover = p => [...p.pictures].sort((a, b) => b.kind - a.kind || b.at - a.at).slice(0, 8).sort((a, b) => b.kind - a.kind || b.size - a.size)[0];
+const quiet = p => p.last < D.now - 7 * 864e5 && !D.chats.some(c => c.p === p.id);
+const low = s => s.replace(/^(Today|Yesterday)$/, x => x.toLowerCase());
+const shot = (p, x, at) => `<button class="pic" ${at}>${x ? `<img loading="lazy" alt="${esc(x.name)}" src="${src(p.id, x.file)}">` : '<span>No picture in this repo yet</span>'}</button>`;
+const TONE = { 'Asks you': 'w', Working: 'on' };
+const ORDER = { 'Asks you': 0, Working: 1, Idle: 2 };
+const chatRow = c => row(open('chat', c.id), esc(c.name), c.question ? inline(c.question.split('\n')[0]) : esc(short(c.asked.split('\n')[0])), `${one() ? '' : esc(pn(c.p)) + ' &nbsp; '}${c.state}, ${when(c.at)}`, TONE[c.state]);
+const chatsNow = L => L.length ? [...L].sort((a, b) => ORDER[a.state] - ORDER[b.state] || b.at - a.at).map(chatRow).join('') : none('No chats are open.');
+const subject = s => { const T = s.topics.map(id => D.topics.find(t => t.id === id)).filter(Boolean); return `${s.know ? `<p class="know">${esc(s.know)}</p>` : ''}${s.facts.map(f => `<button class="fct" ${open('topic', f.topic)}>${esc(f.text)}</button>`).join('')}<p class="from"><span>From</span> ${T.map(t => `<button class="a" ${open('topic', t.id)}>${esc(t.name)}</button>`).join('')}</p>`; };
+// The product's features by area. "on" is the column: works, being built, planned.
+function areas(p) {
+  const d = D.digest['map:' + p.id], C = p.milestones.flatMap(m => m.cases), on = s => ['done', 'verified', 'works'].includes(s) ? 0 : s === 'building' ? 1 : 2, one = c => ({ id: c.id, title: c.title, on: on(c.status), checked: c.status === 'verified' });
+  if (C.length) { const at = Object.fromEntries(C.map(c => [c.id, c])), seen = new Set(d?.areas?.flatMap(a => a.features)), L = d && !d.draft ? d.areas.map(a => ({ name: a.name, F: a.features.filter(id => at[id]).map(id => one(at[id])) })) : [], rest = Object.values(at).filter(c => d?.draft || !seen.has(c.id)); if (rest.length) L.push({ name: L.length ? 'New' : 'Everything', F: rest.map(one) }); return { L }; }
+  return d?.draft ? { draft: true, L: d.areas.map(a => ({ name: a.name, F: a.features.map(f => ({ title: f.title, on: on(f.status) })) })) } : null;
+}
+// The long text of past chats, read only when something needs it
+let past = null, asking = false;
+function needPast() { if (past || asking) return past; asking = true; fetch('/api/past').then(r => r.json()).then(x => { past = { topics: new Map(x.topics.map(t => [t.id, t])), decisions: new Map(x.decisions.map(d => [d.id, d])) }; draw(); if (!$('#finder').hidden) $('#finder input').dispatchEvent(new Event('input')); }).finally(() => { asking = false; }); return null; }
+const topicRow = t => row(open('topic', t.id), esc(t.name), esc(t.outcome), `${one() ? '' : esc(pn(t.p)) + ' &nbsp; '}${when(t.at)}`);
+const decRow = d => row(open('decision', d.id), esc(d.text), '', `${one() ? '' : esc(pn(d.p)) + ' &nbsp; '}${d.by}`);
+const prRow = (p, x) => row(open('pr', p.id + '|' + x.n), esc(x.title), `${one() ? '' : esc(p.name) + ', '}pull request ${x.n}${x.draft ? ', draft' : ''}, opened ${low(day(x.at))}`, x.checks, x.checks === 'Checks failed' ? 'w' : '');
+const byDay = (L, f) => { let d = ''; return L.map(x => { const n = day(x.at), h = n !== d ? `<p class="day">${n}</p>` : ''; d = n; return h + f(x); }).join(''); };
+const paged = (L, f) => byDay(L.slice(0, 60 * more), f) + (L.length > 60 * more ? `<p><button class="btn" data-more>Show more, ${L.length - 60 * more} left</button></p>` : '');
+const chips = (L, now) => `<div class="chips">${L.map(([k, t]) => `<button data-f="${k}" aria-pressed="${k === now}">${t}</button>`).join('')}</div>`;
+const done = c => c.status === 'verified', built = c => done(c) || c.status === 'done';
+const current = p => p.milestones.find(m => m.cases.some(c => !done(c)));
+const bar = m => { const n = m.cases.length || 1, v = m.cases.filter(done).length, b = m.cases.filter(built).length - v; return `<span class="bar" role="img" aria-label="${v} checked and ${b} built of ${m.cases.length}"><i class="v" data-w="${v / n * 100}"></i><i data-w="${b / n * 100}"></i></span>`; };
+const STATUS = { verified: 'Checked', done: 'Built, not checked', building: 'Being built', planned: 'Planned', specced: 'Written up', idea: 'Idea' };
+const milestones = p => p.milestones.map(m => {
+  const id = p.id + '/' + m.id, o = openMs[id] ?? m === current(p), v = m.cases.filter(done).length;
+  return `<button class="ms" data-ms="${esc(id)}" data-o="${o ? 1 : ''}" aria-expanded="${o}"><span>${o ? '▾' : '▸'}</span><b>${esc(m.name)}</b><small>${v === m.cases.length && v ? 'All checked' : `${v} of ${m.cases.length} checked`}</small>${bar(m)}</button>${o ? `<div class="sub">${m.cases.map(c => row(open('case', p.id + '|' + c.id), esc(c.title), '', STATUS[c.status] || esc(c.status) || 'Not written yet', c.status === 'building' ? 'on' : '')).join('')}</div>` : ''}`;
+}).join('');
+const panel = (title, body, { note = '', to = '', all = '', cls = '' } = {}) => `<section class="panel ${cls}"><header><h2>${title}${note ? `<small>${note}</small>` : ''}</h2>${to ? `<button class="a" data-go="${to}">${all}</button>` : ''}</header>${body}</section>`;
+const line1 = (at, name, right = '', tone = '') => `<button class="line ${V.item && at.includes(`"${esc(V.item)}"`) ? 'sel' : ''}" ${at}><span>${name}</span><i class="${tone}">${right}</i></button>`;
+// One line on where a chat is: what it last said, or what it was asked
+const gist = c => bare(short((c.said || c.asked).split('\n').find(l => l.trim()) || '')).slice(0, 200);
+const ask1 = c => bare(short(c.question.split('\n')[0])).replace(/^\d+\.\s*|\s*\[y\]/g, '');
+const asks = L => L.filter(c => c.state === 'Asks you').sort((a, b) => b.at - a.at);
+const RUN = { starting: 'Starting', working: 'An agent is on it', review: 'Ready to look at', merged: 'Merged', closed: 'Closed', failed: 'Stopped', late: 'No result after 6 hours', asks: 'Asks you', blocked: 'Stuck on a permission', ready: 'Ready to look at', proposed: 'Waiting for your OK' };
+const NEEDS = ['review', 'failed', 'late', 'asks', 'blocked', 'ready', 'proposed'];
+const runs = () => mine(D.drive.runs).toReversed();
+const runRow = r => line1(r.state === 'review' ? open('pr', r.p + '|' + r.pr) : open('run', r.id), `${esc(r.title)}${one() ? '' : ` <small>${esc(pn(r.p))}</small>`}`, RUN[r.state], NEEDS.includes(r.state) ? 'w' : ['starting', 'working'].includes(r.state) ? 'on' : '');
+// Only what is stopped until the person does something
+const needs = () => {
+  const row = (at, text, sub, right, p) => `<button class="line" ${at}>${one() ? '' : tile(p)}<span><b>${text}</b><small>${sub}</small></span><i>${right}</i></button>`, who = p => one() ? '' : esc(pn(p) || 'No product') + ', ';
+  const L = [...mine(D.guides).filter(g => !g.sent).toReversed().map(g => { const n = g.steps.filter(s => s.done).length; return row(open('guide', g.id), esc(g.title), `${who(g.p)}${n === g.steps.length ? 'all steps done, tell the agent' : `${n} of ${many(g.steps.length, 'step')} done`}`, '<em class="pill w">Steps for you</em>', g.p); }), ...runs().filter(r => NEEDS.includes(r.state)).map(r => row(r.state === 'review' ? open('pr', r.p + '|' + r.pr) : open('run', r.id), r.state === 'review' ? `Merge "${esc(r.title)}"?` : esc(r.title), who(r.p) + (r.state === 'review' ? 'an agent finished this' : esc(short(r.note || RUN[r.state]))), when(r.at), r.p)), ...asks(mine(D.chats)).map(c => row(open('chat', c.id), esc(ask1(c)), who(c.p) + esc(c.name), when(c.at), c.p))];
+  return L.length ? panel('Needs you', L.join(''), { cls: 'need' }) : '';
+};
+const moving = () => { const L = sessions().filter(d => d.lead || d.on || D.drive.runs.some(r => r.sid === d.id && !['merged', 'closed'].includes(r.state))); return panel('Sessions', L.map(sessRow).join('') || none('None yet. Open a product to start one.')); };
+const SID = () => V.item.startsWith('session:') ? V.item.slice(8) : '';
+let editing = '', jump = '', picking = {};
+const agentName = a => { const [h, m] = a.split('|'), t = D.drive.agents.find(x => x.id === h); return (t?.name || h) + (m ? ', ' + m : ''); };
+const picker = (k, now, cloud = true) => { const [h, m = ''] = (picking[k] || now).split('|'), L = D.drive.agents.filter(t => cloud || t.id !== 'cloud'), t = L.find(x => x.id === h); return `<span class="pickers"><select data-pick="${esc(k)}" data-part="0" aria-label="Agent">${L.map(x => `<option value="${x.id}" ${x.id === h ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>${t?.models.length ? `<select data-pick="${esc(k)}" data-part="1" aria-label="Model"><option value="">Its usual model</option>${t.models.map(x => `<option ${x === m ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>` : ''}</span>`; };
+// ---------- sessions: one for a product's strategy, one for each project. Each has its own lead, goal and limits.
+const sess = id => D.drive.sessions.find(x => x.id === id), sessions = () => D.drive.sessions.filter(x => inside(x.p));
+const leadChat = d => d.lead && D.chats.find(c => c.terminal === d.lead);
+const sessRow = d => { const c = leadChat(d), R = D.drive.runs.filter(r => r.sid === d.id), n = R.filter(r => NEEDS.includes(r.state)).length, w = R.filter(r => ['starting', 'working'].includes(r.state)).length; return `<button class="line sess ${V.item === 'session:' + d.id ? 'sel' : ''}" ${open('session', d.id)}><span><b>${one() ? '' : esc(pn(d.p)) + ': '}${esc(d.name)}</b><small>${esc(d.goal) || (d.strategy ? 'What it should become, and in what order' : 'No goal set')}</small></span><i class="${n || c?.state === 'Asks you' ? 'w' : w || c?.state === 'Working' ? 'on' : ''}">${n ? `${n} need${n === 1 ? 's' : ''} you` : c?.state === 'Asks you' ? 'Asks you' : w ? many(w, 'agent') + ' working' : c?.state === 'Working' ? 'Lead is working' : d.lead ? 'Lead is ready' : 'No lead yet'}</i></button>`; };
+let adding = false;
+function newProject(p) {
+  if (!adding) return `<p><button class="btn" data-add="1">New project</button></p>`;
+  const M = p.milestones.filter(m => m.cases.some(c => c.status !== 'verified'));
+  return `<div class="edit" id="newproject"><label>Name<input data-draft="new:name" placeholder="Get it live online"></label><label>Goal<textarea data-draft="new:goal" rows="2" placeholder="What should be true when this is done?"></textarea></label>${M.length ? `<label>Milestone<select id="newms"><option value="">None</option>${M.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('')}</select></label>` : ''}<button class="btn main" data-create>Create</button><button class="btn" data-add="">Cancel</button></div>`;
+}
+function session(d) {
+  const p = D.products.find(x => x.id === d.p), c = leadChat(d), R = D.drive.runs.filter(r => r.sid === d.id).toReversed(), busy = R.some(r => ['starting', 'working', 'review'].includes(r.state)), C = D.chats.filter(x => x.p === d.p && !D.drive.sessions.some(y => y.lead && y.lead === x.terminal));
+  const edit = (k, label, hint) => editing === d.id + k ? `<div class="edit"><label>${label}<textarea data-draft="${esc(d.id + k)}" rows="3" placeholder="${hint}">${esc(d[k])}</textarea></label><button class="btn main" data-save="${k}">Save</button><button class="btn" data-edit="">Cancel</button></div>` : `<div class="fact"><span class="m">${label}</span><span>${esc(d[k]) || `<span class="m">${hint}</span>`}</span><button class="a" data-edit="${esc(d.id + k)}">${d[k] ? 'Change' : 'Set'}</button></div>`;
+  return `<h1>${esc(d.name)}</h1><h2>Lead</h2>${d.lead ? `${c ? `<p class="${c.state === 'Asks you' ? 'w' : c.state === 'Working' ? 'on' : 'm'}">${c.state}</p>${c.said ? md(c.said) + papers(c) : ''}` : `<pre class="screen" data-screen="${esc(d.lead)}">Reading...</pre>${keys(d.lead)}`}<p><button class="btn" data-brief>Tell it how to hand out work</button><button class="a" data-unlead>Remove as lead</button></p>`
+    : `<p class="m">${d.strategy ? 'One agent you talk to about where this product goes: who it is for, future uses, and the order to build them. It does not touch current projects.' : 'One agent you talk to about this project. It plans the next steps and hands work to other agents.'}</p><div class="fact two"><span>${picker('lead:' + d.id, 'claude|opus', false)}</span><button class="btn main" data-newlead>Start a lead</button></div>${C.map(x => `<div class="fact two"><span>${esc(x.name)}<br><small class="m">Open chat</small></span><button class="btn" data-makelead="${esc(x.id)}">Use this one</button></div>`).join('')}`}
+<h2>Direction</h2>${edit('goal', 'Goal', d.strategy ? 'What are you trying to work out?' : 'What should be true when this is done?')}
+${d.strategy ? '' : `<div class="fact"><span class="m">Next step</span><span>${esc(d.next) || `<span class="m">${d.lead ? 'The lead picks it' : 'Set a goal, and an agent will pick the first step'}</span>`}</span>${d.next && !d.lead ? `<button class="btn main" data-next ${busy ? 'disabled' : ''}>${busy ? 'One at a time' : 'Start it'}</button>` : '<span></span>'}</div>`}
+<div class="fact"><span class="m">Keep going</span><span>${d.on ? d.lead ? 'On. The lead hands out work by itself, within your guardrails.' : `On. After each merge, an agent starts the next step, up to ${D.drive.stepsADay} a day.` : d.lead ? 'Off. Work the lead asks for waits for your OK.' : 'Off. Turn it on and agents take one step after another.'}</span><button class="switch" role="switch" aria-checked="${d.on}" aria-label="Keep going" data-on="${d.on ? '' : 1}"><i></i></button></div>
+<div class="fact"><span class="m">Done by</span><span>${picker('agent:' + d.id, d.agent)}</span><span></span></div>${d.cannot ? `<p class="warn">${esc(d.cannot)}</p>` : ''}
+${edit('limits', 'Guardrails', 'Add your own limits')}<ul class="always">${[...(d.strategy ? ['Changes only plans and documents, never the app'] : []), ...D.drive.limits].map(l => `<li>${esc(l)}</li>`).join('')}</ul>
+${R.length ? `<h2>Work</h2>${R.slice(0, 12).map(runRow).join('')}` : ''}${d.strategy || d.id.endsWith('#main') ? '' : '<p><br><button class="a" data-endproject>End this project</button></p>'}`;
+}
+const scope = () => D.products.filter(p => inside(p.id));
+
+// ---------- pages
+function card(p) {
+  const busy = D.chats.filter(c => c.p === p.id && c.state === 'Working'), n = asks(D.chats.filter(c => c.p === p.id)).length + D.drive.runs.filter(r => r.p === p.id && NEEDS.includes(r.state)).length;
+  const o = D.outcomes.find(x => x.p === p.id && x.text), c = p.commits[0], x = cover(p), at = `data-go="today" data-p="${esc(p.id)}"`;
+  return `<button class="card" ${at}><span class="pic">${x ? `<img loading="lazy" alt="" src="${src(p.id, x.file)}">` : `<em>${esc(p.name[0].toUpperCase())}</em>`}</span><span class="in"><span class="nm"><b>${esc(p.name)}</b><i class="${n ? 'w' : busy.length ? 'on' : ''}">${n ? 'Needs you' : busy.length || D.drive.runs.some(r => r.p === p.id && ['starting', 'working'].includes(r.state)) ? 'Working' : day(p.last)}</i></span><span class="clip m">${esc(o && (!c || o.at >= c.at - 36e5) ? o.text : c?.text || 'Nothing in 30 days')}</span></span></button>`;
+}
+const PAGE = {
+  today() {
+    if (!one()) {
+      const P = scope(), live = P.filter(p => !quiet(p)), rest = P.filter(quiet), T = mine(D.topics);
+      return `${needs()}${moving(live)}<h2 class="over">Active products</h2><div class="cards">${live.map(card).join('')}</div>${panel('Recently talked about', D.hasPast ? T.slice(0, 5).map(t => line1(open('topic', t.id), esc(t.name), esc(pn(t.p)))).join('') : none('Past chats are not connected. Set topicsDb in the settings file.'), { to: 'knowledge', all: `All ${T.length}` })}${rest.length ? panel('Quiet for a week or more', rest.map(p => line1(`data-go="today" data-p="${esc(p.id)}"`, esc(p.name), day(p.last))).join('')) : ''}`;
+    }
+    const p = scope()[0], m = current(p), x = cover(p), dec = mine(D.decisions).filter(d => d.by === 'You'), chats = mine(D.chats).filter(c => c.state !== 'Asks you'), T = mine(D.topics), left = m ? m.cases.filter(c => !done(c)) : [];
+    const now = [...chats.sort((a, b) => ORDER[a.state] - ORDER[b.state]).map(c => line1(open('chat', c.id), `<b>${esc(c.name)}</b><small>${esc(gist(c))}</small>`, c.state === 'Working' ? 'Working' : 'Open chat', TONE[c.state])), ...p.prs.map(y => line1(open('pr', p.id + '|' + y.n), esc(y.title), y.checks === 'Checks failed' ? 'Checks failed' : 'Pull request', y.checks === 'Checks failed' ? 'w' : ''))];
+    return `<div class="hero ${x ? '' : 'bare'}">${x ? shot(p, x, 'data-go="product" aria-label="See its pictures"') : ''}<div><h1>${esc(p.name)}</h1><p>${esc(p.about) || 'This repo has no short description yet.'}</p></div></div>
+${needs()}
+${panel('Sessions', `<div class="sessions">${sessions().map(sessRow).join('')}</div>` + newProject(p), { note: 'Who you talk to about this product' })}
+${panel('Going on now', now.slice(0, 4).join('') || none('Nothing is running.'), { to: 'work', all: now.length > 4 ? `All ${now.length}` : 'Go to Work' })}
+${p.commits.length ? panel('What changed', p.commits.slice(0, 6).map(c => `<div class="line"><span>${esc(c.text)}</span><i>${when(c.at)}</i></div>`).join(''), { note: (n => n ? `${many(n, 'change')} in the last day` : `Last one ${low(day(p.last))}`)(p.commits.filter(c => c.at > D.now - 864e5).length), to: 'history', all: 'History' }) : ''}
+${m ? panel('Current milestone', `<div class="goal"><b>${esc(m.name)}</b>${bar(m)}<small>${m.cases.length - left.length} of ${m.cases.length} checked</small></div>${left.slice(0, 4).map(c => line1(open('case', p.id + '|' + c.id), esc(c.title), STATUS[c.status] || 'Planned', c.status === 'building' ? 'on' : '')).join('')}`, { to: 'work', all: `All ${p.milestones.length} milestones` }) : ''}
+${dec.length ? panel('What you decided last', dec.slice(0, 3).map(d => line1(open('decision', d.id), esc(d.text), day(d.at))).join(''), { to: 'direction', all: `All ${dec.length}` }) : ''}
+${T.length ? panel('Recently talked about', T.slice(0, 3).map(t => line1(open('topic', t.id), esc(t.name), day(t.at))).join(''), { to: 'knowledge', all: `All ${T.length}` }) : ''}`;
+  },
+  direction() { const top = panel('Strategy', sessions().filter(d => d.strategy && (one() || d.lead || d.goal)).map(sessRow).join('') || none('No strategy session yet. Open a product to start one.')); return top + `<section class="panel"><h2>Decisions</h2>${PAGE.decisions()}</section>`; },
+  decisions() {
+    const all = mine(D.decisions), f = V.f || 'you', L = all.filter(d => f === 'all' || (f === 'you') === (d.by === 'You'));
+    return `<p class="lead m">Decisions found in your chats. Product bets are not recorded anywhere yet, so none are shown.</p><br>${chips([['you', `By you ${all.filter(d => d.by === 'You').length}`], ['agents', `By agents ${all.filter(d => d.by !== 'You').length}`], ['all', 'Everything']], f)}${L.length ? paged(L, decRow) : none('No decisions found.')}`;
+  },
+  work() {
+    const P = scope(), prs = P.flatMap(p => p.prs.map(x => [p, x])), ms = P.filter(p => p.milestones.length);
+    const C = mine(D.chats).filter(c => c.state !== 'Asks you');
+    return `${needs()}${panel('Projects', sessions().filter(d => !d.strategy && (one() || d.lead || d.on || d.goal)).map(sessRow).join('') + (one() ? newProject(one()) : '') || none('No project yet. Open a product to start one.'))}${runs().length ? panel('Agent work', runs().slice(0, 12).map(runRow).join('')) : ''}${panel('Other open chats', chatsNow(C))}${panel('Pull requests', prs.map(([p, x]) => prRow(p, x)).join('') || none('None are open.'))}${ms.map(p => panel(one() ? 'Milestones' : esc(p.name), milestones(p), { note: one() ? '' : 'Milestones' })).join('') || (one() ? panel('Milestones', none('This repo has no milestones file.')) : '')}`;
+  },
+  product() {
+    if (!one()) return `<div class="maps">${scope().map(p => { const A = areas(p); return `<button class="panel" data-go="product" data-p="${esc(p.id)}"><h2>${esc(p.name)}${A?.draft ? '<small>Draft map</small>' : ''}</h2><p class="m">${esc(p.about.length > 120 ? p.about.slice(0, 120).replace(/\s\S*$/, '...') : p.about)}</p>${A ? A.L.map(a => { const n = a.F.filter(f => f.on === 0).length; return `<span class="ar"><span>${esc(a.name)}</span><i>${n ? `${n} of ${a.F.length} work` : 'Not working yet'}</i></span>`; }).join('') : '<p class="m">No map yet</p>'}</button>`; }).join('')}</div>`;
+    const p = one(), A = areas(p), pics = p.pictures.filter(x => x.kind !== 1), all = V.f === 'screens';
+    if (all) return `<p><button class="a" data-f="">Back to the map</button></p><h2>Screens</h2><div class="grid">${pics.map(x => `<div>${shot(p, x, open('picture', p.id + '|' + x.file))}<small>${esc(x.name)}, ${x.at ? day(x.at) : 'no date'}</small></div>`).join('')}</div>`;
+    const card = f => f.id ? `<button class="ft c${f.on}" ${open('case', p.id + '|' + f.id)}>${esc(f.title)}${f.checked ? '<small>Checked</small>' : ''}</button>` : `<div class="ft c${f.on}">${esc(f.title)}</div>`;
+    return panel('Product map', A ? `${A.draft ? `<p class="warn">Drafted from this product's documents, because it has no feature list yet. <button class="a" data-say="Prepare a task to write this product's feature list in its repo, starting from the drafted map you can see in the ADE.">Have an agent write one</button></p>` : ''}<p class="key">${['Works today', 'Being built', 'Planned'].map((t, n) => `<span class="c${n}"><i></i>${t} <b>${A.L.flatMap(a => a.F).filter(f => f.on === n).length}</b></span>`).join('')}</p><div class="map">${A.L.map(a => `<section><h3>${esc(a.name)}</h3>${a.F.toSorted((x, y) => x.on - y.on).map(card).join('')}</section>`).join('')}</div>` : none('No feature list or documents to make a map from yet.')) + diagrams('product')
+      + (pics.length ? panel('Screens', `<div class="strip">${pics.slice(0, 4).map(x => shot(p, x, open('picture', p.id + '|' + x.file))).join('')}</div>${pics.length > 4 ? `<p><button class="a" data-f="screens">All ${pics.length}</button></p>` : ''}`) : '');
+  },
+  system() {
+    return diagrams('system') + scope().filter(p => one() || p.hosts.length).map(p => {
+      const H = {}; p.hosts.forEach(h => (H[h.name] ||= []).push(h.file));
+      return panel(one() ? 'Set up to run on' : esc(p.name), Object.entries(H).map(([n, f]) => `<div class="row"><span><b>${n}</b><p>${f.map(esc).join(', ')}</p></span><i>Live status not connected</i></div>`).join('') || none('No hosting setup found in the code.')) + (one() ? panel('Working copies', `<div class="row"><span><b>${esc(p.branch) || 'No branch'}</b><p>${esc(p.dir)}</p></span><i>${p.unsaved ? many(p.unsaved, 'file') + ' not committed' : 'All committed'}</i></div>${p.copies.map(t => `<div class="row"><span><b>${esc(t.branch) || 'No branch'}</b><p>${esc(t.dir)}</p></span><i></i></div>`).join('')}`) : '');
+    }).join('');
+  },
+  knowledge() {
+    const sorted = id => D.digest['know:' + id]?.subjects;
+    if (!one()) {
+      const L = [...scope().map(p => [p.id, p.name]), ...Object.entries(D.companies).filter(([id]) => !V.p || V.p === id).map(([id, n]) => [id, n + ' as a company']), ...(V.p ? [] : [['', 'Not about one product']])].filter(([id]) => sorted(id) || D.topics.some(t => t.p === id));
+      return L.map(([id, n]) => panel(esc(n), sorted(id)?.map(s => `<button class="line" ${id && pn(id) && D.products.some(p => p.id === id) ? `data-go="knowledge" data-p="${esc(id)}" data-to="${esc(s.name)}"` : open('subject', id + '|' + s.name)}><span><b>${esc(s.name)}</b><small>${esc(s.know)}</small></span><i>${s.topics.length}</i></button>`).join('') || none('Being sorted into subjects.'))).join('') || none('No past chats found.');
+    }
+    const S = sorted(V.p), T = mine(D.topics), old = new Set(S?.flatMap(s => s.topics)), fresh = S ? T.filter(t => !old.has(t.id)) : [];
+    if (!T.length) return none('Nothing learned here yet. This fills in as you work on it in chats.');
+    if (!S) return `<p class="warn">Being sorted into subjects. This takes a minute or two.</p>${T.slice(0, 20).map(topicRow).join('')}`;
+    return (fresh.length ? panel('New, not sorted yet', fresh.map(topicRow).join('')) : '') + S.map(s => panel(esc(s.name), subject(s))).join('');
+  },
+  history() {
+    const L = scope().flatMap(p => p.commits.map(c => ({ ...c, p: p.id }))).sort((a, b) => b.at - a.at);
+    return `<p class="lead m">Everything committed in the last 30 days, up to 150 for each product.</p>${L.length ? paged(L, c => `<div class="row"><span>${esc(c.text)}</span><i>${one() ? '' : esc(pn(c.p)) + ' &nbsp; '}${new Date(c.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase()}</i></div>`) : none('Nothing in 30 days.')}`;
+  },
+};
+
+// ---------- the item beside the page
+const resume = (id, name) => { const c = D.chats.find(x => x.id === id); return c ? `<p><button class="a" ${open('chat', id)}>Open the chat this came from</button></p>` : `<p class="m">From the chat "${esc(name)}".</p><button class="btn" data-copy="claude --resume ${esc(id)}">Copy the command to continue it</button>`; };
+const ACT = { waiting: '', sending: 'Sending...', sent: 'Sent', dropped: 'Not sent', failed: 'Not sent' };
+const action = a => `<div class="act ${a.state}"><b>${{ reply: 'Reply to', work: 'New work in', goal: 'New goal for' }[a.kind]} ${esc(a.title)}</b>${['waiting', 'failed'].includes(a.state) ? `<textarea data-draft="${esc(a.id)}" aria-label="What will be sent" rows="${Math.min(12, 2 + Math.ceil(a.text.length / 52))}">${esc(a.text)}</textarea>` : `<p class="said">${esc(a.text)}</p>`}${a.result ? `<p class="${a.state === 'failed' ? 'w' : 'm'}">${esc(a.result).replace(/https:\/\/claude\.ai\/code\/[\w]+/, u => `<a href="${u}" target="_blank" rel="noreferrer">Open it</a>`)}</p>` : ACT[a.state] ? `<p class="m">${ACT[a.state]}</p>` : ''}${['waiting', 'failed'].includes(a.state) ? `<button class="btn main" data-act="${esc(a.id)}">${a.state === 'failed' ? 'Try again' : 'Send'}</button><button class="btn" data-drop="${esc(a.id)}">Don't send</button>` : ''}</div>`;
+const keys = id => `<p class="keys"><span class="m">Answer a question on its screen:</span>${[['up', 'Up'], ['down', 'Down'], ['enter', 'Enter'], ['esc', 'Esc']].map(([k, t]) => `<button class="btn" data-key="${k}" data-id="${esc(id)}">${t}</button>`).join('')}</p>`;
+const ITEM = {
+  session(id) { const d = sess(id); return d && [d.strategy ? `Strategy for ${pn(d.p)}` : `Project in ${pn(d.p)}`, session(d)]; },
+  run(id) {
+    const r = D.drive.runs.find(x => x.id === id); if (!r) return;
+    const b = (k, t, main) => `<button class="btn ${main ? 'main' : ''}" data-run="${k}" data-id="${r.id}">${t}</button>`;
+    return [`Agent work in ${pn(r.p)}`, `<h1>${esc(r.title)}</h1><p class="${NEEDS.includes(r.state) ? 'w' : 'on'}">${RUN[r.state]}</p><p class="m">${esc(r.who)}, ${r.state === 'proposed' ? 'asked for' : 'started'} ${when(r.at)} by ${r.by === 'You' ? 'you' : r.by === 'The lead' ? 'the lead' : 'Keep going'}</p>${r.note ? `<p class="warn said">${esc(short(r.note))}</p>` : ''}
+<p>${r.state === 'proposed' ? b('approve', 'Start it', 1) : ''}${r.state === 'ready' && r.repo ? b('publish', 'Open a pull request', 1) : ''}${r.state === 'failed' ? b('again', r.unsynced ? 'Start from the GitHub copy anyway' : 'Try again', 1) : ''}${r.url ? `<a class="btn" href="${esc(/^https:/.test(r.url) ? r.url : '#')}" target="_blank" rel="noreferrer">${r.pr ? 'See it on GitHub' : 'Watch or talk to the agent'}</a>` : ''}${['merged', 'closed', 'review'].includes(r.state) ? '' : b('drop', r.state === 'working' ? 'Stop it' : 'Drop it')}</p>
+${r.summary ? `<h2>What it did</h2>${md(r.summary)}` : ''}${r.files ? `<h2>Files changed</h2><pre>${esc(r.files)}</pre>` : ''}${r.terminal && !['merged', 'closed'].includes(r.state) ? `<h2>Its screen</h2><pre class="screen" data-screen="${r.id}">Reading...</pre>${keys(r.id)}` : ''}<h2>What it was asked</h2><p class="said">${esc(short(r.task))}</p>${r.copy ? `<p class="m"><small>Its copy: ${esc(lastName(r.copy))}</small></p>` : ''}`];
+  },
+  pr(id) {
+    const n = id.lastIndexOf('|'), p = D.products.find(x => x.id === id.slice(0, n)), x = p?.prs.find(y => y.n === +id.slice(n + 1)); if (!x) return ['Pull request', '<h1>This pull request is no longer open</h1>'];
+    return [`Pull request ${x.n} in ${p.name}`, `<h1>${esc(x.title)}</h1><p class="${x.checks === 'Checks failed' ? 'w' : 'm'}">${x.checks}, opened ${low(day(x.at))}, ${many(x.files.length, 'file')} changed</p><p><button class="btn main" data-merge="${x.n}" data-of="${esc(p.id)}" ${x.draft || x.checks !== 'Checks passed' && x.checks !== 'No checks' ? 'disabled' : ''}>${x.draft ? 'Still a draft' : 'Merge it'}</button><a class="btn" href="${esc(/^https:\/\/github\.com\//.test(x.url) ? x.url : '#')}" target="_blank" rel="noreferrer">See it on GitHub</a></p>${x.checks === 'Checks failed' && !D.drive.products[p.id].cannot ? `<p><button class="btn main" data-fix="${x.n}" data-of="${esc(p.id)}">Have an agent fix the checks</button></p>` : ''}${x.checks === 'No checks' ? '<p class="warn">Nothing has tested this automatically.</p>' : ''}${x.body ? md(x.body.replace(/<!--[\s\S]*?-->/g, '').replace(/^ADE-run:.*$/m, '')) : none('It has no description.')}`];
+  },
+  // What the person has to do by hand, one step at a time, with questions answered inside the step
+  guide(id) {
+    const g = D.guides.find(x => x.id === id); if (!g) return ['Steps', '<h1>These steps were removed</h1>'];
+    const n = g.steps.filter(s => s.done).length, at = i => `data-id="${id}" data-n="${i}"`;
+    return [`Steps for you${g.p ? ' in ' + pn(g.p) : ''}`, `<div class="guide"><h1>${esc(g.title)}</h1><p class="m">${esc(g.why)}</p><div class="prog"><span class="bar"><i class="v" data-w="${100 * n / g.steps.length}"></i></span><b>${n} of ${g.steps.length} done</b></div>
+${g.steps.map((s, i) => `<section class="gs ${s.done ? 'done' : ''}"><button class="tick" ${at(i)} data-tick="${s.done ? '' : 1}" role="checkbox" aria-checked="${s.done}" aria-label="Mark step ${i + 1} ${s.done ? 'not done' : 'done'}">${s.done ? '✓' : i + 1}</button><div><h2>${esc(s.title)}</h2>${s.done ? '' : `<ul class="acts2">${s.actions.map(a => `<li>${rich(a)}</li>`).join('')}</ul>${s.commands.map((c, k) => `<div class="cmd"><code>${esc(c)}</code><button class="btn" data-copy="${esc(c)}">Copy</button><button class="btn main" ${at(i)} data-cmd="${k}">Run it</button></div>`).join('')}${s.terminal && D.terms.some(x => x.t === s.terminal) ? `<p><button class="btn" data-term="${esc(s.terminal)}">Show its terminal</button></p>` : ''}${s.links.map(l => `<a class="btn" href="${esc(l.url)}" target="_blank" rel="noreferrer">${esc(l.label)}</a>`).join('')}${s.works ? `<p class="works"><b>It worked if:</b> ${rich(s.works)}</p>` : ''}
+<div class="qa">${s.asks.map(q => `<p class="you">${esc(q.q)}</p>${q.busy ? '<p class="busy">Looking into it</p>' : md(q.a)}`).join('')}${s.asks.some(q => q.busy) ? '' : `<div class="askstep"><textarea rows="1" data-draft="${id}:${i}" aria-label="Ask about step ${i + 1}" placeholder="Ask anything about this step"></textarea><button class="btn" ${at(i)} data-askstep>Ask</button></div>${s.asks.length ? '' : `<p class="quick">${['Show me exactly how', 'What does it cost?', 'Why is this needed?'].map(t => `<button ${at(i)} data-askstep="${t}">${t}</button>`).join('')}</p>`}`}</div><button class="btn main" ${at(i)} data-tick="1">Done, next step</button>`}</div></section>`).join('')}
+<section class="gs fin"><span class="tick">✉</span><div><h2>Tell the agent</h2>${g.sent ? `<p class="m">Sent ${when(g.sent)}.</p>` : `<p class="m">This goes to "${esc(g.name)}". Fill in any blanks first.</p><textarea rows="3" data-draft="${id}:tell" aria-label="Message to the agent">${esc(g.tell)}</textarea><button class="btn ${n === g.steps.length ? 'main' : ''}" data-tellagent="${id}">Send it</button>`}</div></section>
+${g.next.length ? `<h2>What the agent does next</h2><ol class="after">${g.next.map(x => `<li>${rich(x)}</li>`).join('')}</ol>` : ''}<h2>The agent's original message</h2><div class="paper small">${md(g.source)}</div><p><button class="a" data-dropsteps="${id}">Remove these steps</button></p></div>`];
+  },
+  chief() {
+    const M = D.chief.messages;
+    return ['Chief of staff', M.length ? M.map(m => `<div class="turn" id="m-${m.id}"><p class="said you">${esc(m.ask)}</p>${m.about ? `<small>About ${esc(m.about)}</small>` : ''}${m.busy ? `<p class="on">${esc(m.step)}...</p>` : m.failed ? `<p class="w">${esc(m.text)}</p>` : md(m.text)}${(m.actions || []).map(id => action(D.chief.actions.find(a => a.id === id))).join('')}</div>`).join('') : '<h1>What should we move forward?</h1><p class="m">I can see every product, open chat and past decision here. I can write replies and tasks for you, and nothing goes out until you press Send.</p><br><button class="btn" data-say="What needs me first today, and what would you do about it?">What needs me first today?</button><button class="btn" data-say="What is stuck or spread too thin, and what should I stop?">What should I stop?</button>'];
+  },
+  chat(id) {
+    const c = D.chats.find(x => x.id === id); if (!c) return ['Chat', '<h1>This chat has closed</h1>'];
+    const said = c.question ? c.said.slice(0, Math.max(0, c.said.lastIndexOf('\n>' ) > 0 ? c.said.indexOf('\n> ' + c.question.split('\n')[0]) : c.said.lastIndexOf(c.question))) || c.said : c.said;
+    return [`Chat${c.p ? ' in ' + pn(c.p) : ''}`, `<h1>${esc(c.name)}</h1><p class="${TONE[c.state] || 'm'}">${c.state}, ${when(c.at)}</p>${c.question ? askCard(c.question.split('\n')) : ''}<h2>You asked</h2><div class="you">${esc(short(c.asked)) || 'Not found in the recent part of the chat.'}</div><h2>${c.state === 'Working' ? 'It last said' : 'It answered'}</h2>${said ? md(said) + papers(c) : none(c.state === 'Working' ? 'Nothing yet.' : 'Nothing found.')}<h2>Folder</h2><p class="m">${esc(lastName(c.dir))}</p>`];
+  },
+  subject(id) { const n = id.indexOf('|'), s = D.digest['know:' + id.slice(0, n)]?.subjects.find(x => x.name === id.slice(n + 1)); return s && ['Subject', `<h1>${esc(s.name)}</h1>${subject(s)}`]; },
+  topic(id) {
+    let t = D.topics.find(x => x.id === id); if (!t) return; t = needPast()?.topics.get(id) || { ...t, threads: [] };
+    return [`Topic${t.p ? ' in ' + pn(t.p) : ''}`, `<h1>${esc(t.name)}</h1><p>${esc(t.outcome)}</p>${t.threads.map(h => `<h2>${esc(h.title)}</h2><p>${esc(h.summary)}</p>${h.points.length ? `<div class="md"><ul>${h.points.map(x => `<li>${inline(x)}</li>`).join('')}</ul></div>` : ''}${h.turns.slice(0, 12).map(q => `<div class="row"><span>${esc(q.ask)}<p>${esc(q.gist)}</p></span><i>${when(q.at)}</i></div>`).join('')}`).join('')}<h2>Where it was said</h2>${resume(t.chat, t.chatName)}`];
+  },
+  decision(id) {
+    let d = D.decisions.find(x => x.id === id); if (!d) return; d = needPast()?.decisions.get(id) || { wanted: [], result: [], open: [], ...d }; const l = (t, L) => L.length ? `<h2>${t}</h2><div class="md"><ul>${L.map(x => `<li>${inline(x)}</li>`).join('')}</ul></div>` : '';
+    return [`Decision${d.p ? ' in ' + pn(d.p) : ''}`, `<h1>${esc(d.text)}</h1><p class="m">${d.by}, ${day(d.at)}</p>${l('What you wanted', d.wanted)}${l('What came of it', d.result)}${l('Worth knowing', d.open)}<h2>Where it was said</h2>${resume(d.chat, d.chatName)}`];
+  },
+  case(id) {
+    const [pid, cid] = id.split('|'), p = D.products.find(x => x.id === pid), m = p?.milestones.find(x => x.cases.some(c => c.id === cid)), c = m?.cases.find(x => x.id === cid); if (!c) return;
+    return [`Feature in ${p.name}`, `<h1>${esc(c.title)}</h1><p class="m">${STATUS[c.status] || 'Not written yet'}. Part of ${esc(m.name)}.</p><h2>Who it is for</h2><p>${esc(c.statement) || 'Not written yet.'}</p>${c.notes ? `<h2>Notes from the builder</h2>${md(c.notes)}` : ''}`];
+  },
+  box(id) {
+    const [p, file, b] = id.split('|'), url = drawUrl(p, file), T = Diagram.words(url, b);
+    if (!T) { Diagram.ready(url).then(() => { if (Diagram.words(url, b)) draw(); }); return ['Part of a diagram', '<p class="m">Reading...</p>']; }
+    const COMMON = /^(the|and|for|with|from|that|this|into|your|you|are|not|has|have|all|one|its|can|what|when|how|app|data|user|agent|agents|work|product)$/, W = [...new Set(T[0].toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !COMMON.test(w)))];
+    const hit = s => W.length && W.filter(w => new RegExp('\\b' + w).test(s.toLowerCase())).length >= Math.min(2, W.length), here = q => q === p || q.startsWith(p + '/'), P = D.products.filter(q => here(q.id));
+    const S = [['Features', P.flatMap(q => q.milestones.flatMap(m => m.cases).filter(c => hit(c.title + ' ' + c.statement)).map(c => line1(open('case', q.id + '|' + c.id), esc(c.title), STATUS[c.status] || '')))],
+      ['Being changed now', P.flatMap(q => q.prs.filter(x => hit(x.title)).map(x => line1(open('pr', q.id + '|' + x.n), esc(x.title), 'Pull request')))],
+      ['Decisions', D.decisions.filter(d => here(d.p) && hit(d.text)).slice(0, 6).map(d => line1(open('decision', d.id), esc(d.text), when(d.at)))],
+      ['Talked about', D.topics.filter(t => here(t.p) && hit(t.name + ' ' + t.outcome)).slice(0, 6).map(t => line1(open('topic', t.id), esc(t.name), when(t.at)))],
+      ['Recent changes', P.flatMap(q => q.commits.filter(c => hit(c.text))).slice(0, 6).map(c => `<div class="row"><span>${esc(c.text)}</span><i>${when(c.at)}</i></div>`)]].filter(x => x[1].length);
+    return [`Part of ${pn(p)}`, `<h1>${esc(T[0])}</h1>${T.slice(1).map(t => `<p>${esc(t)}</p>`).join('')}${S.map(([h, L]) => `<h2>${h}</h2>${L.join('')}`).join('') || none('Nothing else here mentions this part.')}<p class="m"><small>Matched by name, so some may be off.</small></p>`];
+  },
+  picture(id) {
+    const n = id.indexOf('|'), p = D.products.find(x => x.id === id.slice(0, n)), x = p?.pictures.find(y => y.file === id.slice(n + 1)); if (!x) return;
+    return [`Picture in ${p.name}`, `<h1>${esc(x.name)}</h1><p class="m">${x.at ? 'Changed ' + low(day(x.at)) : 'No date'}</p><br><a href="${src(p.id, x.file)}" target="_blank"><img class="big" alt="${esc(x.name)}" src="${src(p.id, x.file)}"></a><p class="m">${esc(x.file)}</p>`];
+  },
+};
+
+// ---------- diagrams: one at a time, drawn in the page. A box opens what we know about that part.
+const drawUrl = (p, f) => `/drawing?p=${encodeURIComponent(p)}&f=${encodeURIComponent(f)}`;
+const allDrawings = of => [...Object.entries(D.companyDrawings).filter(([id]) => V.p === id || !V.p).flatMap(([id, L]) => L.map(x => ({ ...x, p: id }))), ...scope().flatMap(p => [...p.drawings.map(x => ({ ...x, p: p.id })), ...p.pictures.filter(x => x.kind === 1).map(x => ({ ...x, p: p.id, flat: true }))])].filter(x => x.of === of);
+const shown = of => { const L = allDrawings(of); return L.find(x => x.p + '|' + x.file === decodeURIComponent(V.f)) || L[0]; };
+let stage = null;
+function diagrams(of) {
+  const L = allDrawings(of), x = shown(of); if (!x) return of === 'product' ? '' : panel('How it fits together', none('No technical diagram in the repo yet.') + (one() ? '<button class="btn" data-say="Draft a task to draw how this product fits together: its main parts, what each does, and what talks to what. Save it as an Excalidraw file in the repo\'s docs.">Have an agent draw it</button>' : ''));
+  const label = y => (one() ? '' : pn(y.p) + ': ') + y.name[0].toUpperCase() + y.name.slice(1);
+  return panel(of === 'product' ? 'Other maps' : 'How it fits together', `<div class="dbar"><select id="which" aria-label="Diagram">${L.map(y => `<option value="${esc(encodeURIComponent(y.p + '|' + y.file))}" ${y === x ? 'selected' : ''}>${esc(label(y))}</option>`).join('')}</select><small>Changed ${low(day(x.at))}</small>${x.flat ? '' : '<span class="zoom"><button data-zoom="0.75" aria-label="Zoom out">&minus;</button><button data-zoom="0">Fit</button><button data-zoom="1.35" aria-label="Zoom in">+</button></span>'}</div>${x.flat ? `<button class="flat" ${open('picture', x.p + '|' + x.file)}><img alt="${esc(x.name)}" src="${src(x.p, x.file)}"></button>` : `<div id="stage" data-of="${esc(x.p)}" data-file="${esc(x.file)}"></div>`}`, { cls: 'wide' });
+}
+// Plans and pictures an answer points to are shown under it, so nobody has to go and open a file
+// The conversation with one agent, for the full-width view: newest exchange first in view, older ones above it
+const chatOf = item => item.startsWith('chat:') ? D.chats.find(c => c.id === item.slice(5)) : item.startsWith('session:') && sess(SID()) ? leadChat(sess(SID())) : null;
+const talks = {}; let back = 4, landed = '';
+const talkKey = c => c.id + c.at + c.state;
+async function readTalk(c) { const k = talkKey(c); if (talks[c.id]?.k === k) return; talks[c.id] = { ...talks[c.id], k }; const r = await fetch('/api/talk?chat=' + encodeURIComponent(c.id)).catch(() => null); if (r?.ok) { talks[c.id] = { k, L: await r.json() }; draw(); } else delete talks[c.id].k; }
+function talk(c, name) {
+  readTalk(c); const L = talks[c.id]?.L; if (!L) return '<p class="m">Reading the conversation...</p>';
+  const S = L.slice(-back), last = L.at(-1), setup = t => /^You are the (strategy )?lead for/.test(t.asked);
+  return `<div class="talk">${L.length > back ? `<button class="btn" data-back>Show earlier messages</button>` : ''}${S.map(t => `<section class="turn">${t.asked ? setup(t) ? '<p class="you setup">You started this lead with its goal and guardrails</p>' : `<p class="you">${esc(short(t.asked))}</p>` : ''}${t.said ? `<div class="reply"><p class="by"><b>${esc(name)}</b> ${when(t.at)}</p>${md(t.said)}${t === last ? papers(c) : ''}</div>` : ''}${t === last && c.state === 'Working' ? '<p class="busy">Working on it</p>' : ''}</section>`).join('')}</div>`;
+}
+const papers = c => (c.files || []).map(f => { const u = `/file?chat=${encodeURIComponent(c.id)}&f=${encodeURIComponent(f)}`; return /\.md$/i.test(f) ? `<div class="paper" data-paper="${esc(u + '&at=' + c.at)}">${read[u + '&at=' + c.at] ?? '<p class="m">Reading...</p>'}</div>` : `<img class="shot" alt="${esc(lastName(f))}" src="${esc(u)}">`; }).join('');
+const read = {};
+async function openPapers() { for (const e of document.querySelectorAll('[data-paper]')) { const u = e.dataset.paper; if (u in read) continue; read[u] = '<p class="m">Reading...</p>'; const r = await fetch(u).catch(() => null); read[u] = r?.ok ? md(await r.text()) : '<p class="m">This file is no longer there.</p>'; draw(); } }
+let seen = {};
+async function screens() { for (const e of document.querySelectorAll('[data-screen]')) { const id = e.dataset.screen; if (seen[id]) e.textContent = seen[id]; const t = await fetch('/screen?id=' + encodeURIComponent(id)).then(r => r.text()).catch(() => ''); if (e.isConnected && (!getSelection() || getSelection().isCollapsed)) { seen[id] = t.replace(/\n{3,}/g, '\n\n').trim(); e.textContent = seen[id] || 'Nothing on it yet.'; } } }
+setInterval(() => { if (!document.hidden) screens(); }, 3000);
+async function mount() {
+  const s = $('#stage'); if (!s) return; const { of, file } = s.dataset, key = of + '|' + file, box = V.item.startsWith('box:' + key + '|') ? V.item.slice(key.length + 5) : '';
+  stage = await Diagram.show(s, drawUrl(of, file), box, id => go({ item: `box:${key}|${id}` }));
+}
+document.addEventListener('change', e => { const k = e.target.dataset.pick; if (k) { const all = [...document.querySelectorAll(`[data-pick="${CSS.escape(k)}"]`)], v = e.target.dataset.part === '0' ? e.target.value : all.map(x => x.value).filter(Boolean).join('|'); picking[k] = v; if (k.startsWith('agent:')) act('/api/set', { p: k.slice(6), agent: v }, e.target).then(() => delete picking[k]); else draw(); } if (e.target.id === 'which') go({ f: e.target.value, item: '' }); });
+addEventListener('resize', () => mount());
+
+// ---------- every section of a page is listed beside it, so nothing is only found by scrolling
+let marks = [];
+function toc(nav, box) {
+  const T = box.id === 'side' ? [...box.querySelectorAll('.turn')] : [], H = T.length ? [...T.map(t => t.querySelector('.you') || t.querySelector('.by')), ...T.at(-1).querySelectorAll('h2')].filter(Boolean) : [...box.querySelectorAll('h2, .day, [data-more]')].filter(h => box.id !== 'body' && !h.closest('.guide') || !h.closest('.md')), count = h => { const s = h.matches('h2') && h.closest('.panel'); return s ? s.querySelectorAll('.line, .row, .ms').length : 0; };
+  nav.hidden = H.length < 2; if (box.id === 'body') marks = [];
+  nav.innerHTML = box.id === 'body' ? '<b>On this page</b>' : '';
+  H.forEach(h => {
+    const b = document.createElement('button'), n = count(h), t = (h.matches('[data-more]') ? h.textContent.replace('Show more, ', 'Earlier, ') : h.firstChild.textContent).trim();
+    b.innerHTML = `<span>${esc(t)}</span>${n ? `<i>${n}</i>` : ''}`; if (h.closest('.need')) b.className = 'w'; if (T.length && h.matches('h2')) b.className = 'deep';
+    b.onclick = () => h.matches('[data-more]') ? h.click() : (h.closest('.panel') || h).scrollIntoView({ block: 'start' });
+    nav.append(b); if (box.id === 'body') marks.push([h, b]);
+  });
+}
+function here() { const top = $('#page').getBoundingClientRect().top + 90, end = $('#page').scrollTop + $('#page').clientHeight >= $('#page').scrollHeight - 4 && $('#page').scrollTop > 0; const now = end ? marks.at(-1) : marks.filter(([h]) => h.getBoundingClientRect().top <= top).at(-1) || marks[0]; marks.forEach(m => m[1].toggleAttribute('aria-current', m === now)); }
+$('#page').addEventListener('scroll', here, { passive: true });
+
+// ---------- one box, always at the bottom, that says who it goes to
+function target() {
+  const id = V.item.slice(V.item.indexOf(':') + 1), c = V.item.startsWith('chat:') && D.chats.find(x => x.id === id), run = V.item.startsWith('run:') && D.drive.runs.find(x => x.id === id && x.terminal && !['merged', 'closed'].includes(x.state)), p = one(), about = V.item && V.item !== 'chief:' ? `${$('#side header span')?.textContent}: ${$('#side h1')?.textContent}` : V.p ? `${pn(V.p)}, ${$('#where b').textContent}` : '';
+  const other = c ? { to: c.name, url: '/api/reply', data: { chat: c.id, seenAt: c.at } } : run ? { to: `the agent on "${run.title}"`, url: '/api/tell', data: { id: run.id } } : sess(SID())?.lead ? { to: `the ${sess(SID()).strategy ? 'strategy' : sess(SID()).name} lead`, url: '/api/lead/ask', data: { p: SID() } } : null;
+  return { about, other, use: other && !aside ? other : null };
+}
+let aside = false, note = '';
+function grow() { const i = $('#ask textarea'); i.style.height = 'auto'; i.style.height = Math.min(i.scrollHeight + 2, innerHeight * .4) + 'px'; }
+$('#ask textarea').addEventListener('input', grow);
+function drawAsk() {
+  const t = target(), busy = D.chief.messages.some(m => m.busy), i = $('#ask textarea');
+  $('#to').textContent = t.use ? `To: ${t.use.to}` : `To: Chief of staff${t.about ? ', about ' + t.about : ''}`; $('#to').className = t.use ? 'chat' : '';
+  $('#swap').hidden = !t.other; $('#swap').textContent = t.use ? 'Ask the chief of staff instead' : `Send to ${t.other?.to} instead`;
+  i.placeholder = t.use ? 'This goes straight to that agent' : 'Ask, change direction, or hand out work';
+  $('#ask .go').textContent = busy && !t.use ? 'Stop' : 'Send'; $('#note').textContent = note;
+}
+async function post(url, data) { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ade-token': D.token }, body: JSON.stringify(data) }); if (!r.ok) throw new Error(await r.text()); return (await r.json()).done; }
+async function act(url, data, b, wait = '') { b.disabled = true; note = wait; drawAsk(); try { const r = await post(url, data); note = typeof r === 'string' ? r : ''; } catch (e) { note = e.message; b.disabled = false; } version = ''; await refresh(); drawAsk(); }
+async function submit() {
+  const i = $('#ask textarea'), t = target(), text = i.value.trim(); note = '';
+  try {
+    if (!t.use && D.chief.messages.some(m => m.busy)) await post('/api/stop', {});
+    else if (!text) return;
+    else if (t.use) { note = 'Sending...'; drawAsk(); const { url, data } = t.use; note = await post(url, { ...data, text }); i.value = ''; grow(); }
+    else { await post('/api/ask', { text, about: t.about }); i.value = ''; grow(); if (V.item !== 'chief:') go({ item: 'chief:' }); }
+  } catch (e) { note = e.message; }
+  await refresh(); drawAsk();
+}
+
+function menu() {
+  const item = p => { const C = D.chats.filter(c => c.p === p.id), R = D.drive.runs.filter(r => r.p === p.id), a = D.guides.some(g => g.p === p.id && !g.sent) || C.some(c => c.state === 'Asks you') || R.some(r => NEEDS.includes(r.state)), w = C.some(c => c.state === 'Working') || R.some(r => ['starting', 'working'].includes(r.state)); return `<button data-p="${esc(p.id)}" ${p.id === V.p ? 'aria-current="true"' : ''}>${tile(p.id)}<span>${esc(p.name)}</span>${a ? '<i class="dot w" title="Needs you"></i>' : w ? '<i class="dot" title="Working"></i>' : ''}</button>`; };
+  const alone = D.products.filter(p => !p.company), old = alone.filter(quiet);
+  return alone.filter(p => !quiet(p)).map(item).join('') + Object.entries(D.companies).map(([id, name]) => `<button class="co" data-p="${esc(id)}" ${id === V.p ? 'aria-current="true"' : ''}>${esc(name)}</button>${D.products.filter(p => p.company === id).map(item).join('')}`).join('') + (old.length ? `<p class="co">Quiet</p>${old.map(item).join('')}` : '');
+}
+
+// ---------- drawing. A redraw never moves the page under the person.
+let place = '', beside = '';
+function draw() {
+  if (!D) return;
+  if (V.p && !pn(V.p)) V.p = '';
+  const pg = $('#page'), sd = $('#side'), at = V.sec + V.p + V.f, y = at === place ? pg.scrollTop : 0, sy = beside === V.item ? sd.scrollTop : 0;
+  const title = s => s[0] === 'today' && V.p ? s[2] : s[1], s = SECTIONS.find(x => x[0] === V.sec);
+  $('#tabs').innerHTML = SECTIONS.map(x => `<button data-go="${x[0]}" ${x === s ? 'aria-current="page"' : ''}>${title(x)}</button>`).join('');
+  $('#menu').innerHTML = `<button data-p="" ${V.p ? '' : 'aria-current="true"'}>Chief of staff</button><hr>` + menu();
+  $('#where').innerHTML = `<span>${V.p ? esc(pn(V.p)) : 'Chief of staff'}</span><span>/</span><b>${title(s)}</b>`;
+  document.body.classList.toggle('calm', ['today', 'direction', 'work', 'system', 'product', 'knowledge'].includes(V.sec));
+  document.body.classList.toggle('full', V.sec === 'system' || V.sec === 'product');
+  document.title = `${title(s)}, ${V.p ? pn(V.p) : 'Chief of staff'}`;
+  pg.innerHTML = '<nav id="toc" aria-label="On this page"></nav><div id="body">' + D.problems.map(x => `<p class="warn">${esc(x.source)} could not be read: ${esc(x.text)}</p>`).join('') + PAGE[V.sec]() + '</div>';
+  const n = V.item.indexOf(':'), it = V.item && ITEM[V.item.slice(0, n)]?.(V.item.slice(n + 1));
+  const tk = V.big && it && (V.item.startsWith('chat:') ? D.chats.find(c => c.id === V.item.slice(5)) : sess(SID()) && leadChat(sess(SID()))), who = tk && (sess(SID()) ? `${sess(SID()).name} lead` : tk.name); if (tk) it[1] = talk(tk, who);
+  sd.hidden = !it; document.body.classList.toggle('open', !!it); document.body.classList.toggle('big', !!it && V.big); document.body.classList.toggle('steps', !!it && V.item.startsWith('guide:'));
+  sd.innerHTML = it ? `<header><span>${esc(it[0])}</span><span class="acts">${chatOf(V.item) ? `<button class="btn" data-termchat="${esc(chatOf(V.item).id)}" data-name="${esc(chatOf(V.item).name)}">Terminal</button>` : ''}${tk ? `<em class="pill ${TONE[tk.state] || ''}">${tk.state}</em>` : ''}<button class="btn" data-big="${V.big ? '' : 1}">${V.big ? 'Back to the side' : 'Full width'}</button><button class="btn" data-shut>Close</button></span></header><nav class="toc2" aria-label="In this item"></nav><div id="inside">${it[1]}</div>` : '';
+  toc($('#toc'), $('#body')); if (it && (V.big || V.item !== 'chief:')) toc(sd.querySelector('nav'), sd); here();
+  drawAsk(); mount(); screens(); openPapers(); term.list(D.terms);
+  document.querySelectorAll('[data-w]').forEach(e => { e.style.width = e.dataset.w + '%'; });
+  pg.scrollTop = y; sd.scrollTop = sy; place = at; beside = V.item;
+  const T = sd.querySelectorAll('.turn'), lk = V.big && T.length ? V.item + (tk ? talks[tk.id].L.length : T.length) : ''; if (lk && lk !== landed) T[T.length - 1].scrollIntoView({ block: 'start' }); landed = lk; grow();
+  if (jump) { marks.find(([h]) => h.firstChild.textContent === jump)?.[1].click(); jump = ''; }
+}
+addEventListener('hashchange', () => { const o = V; readUrl(); if (o.item !== V.item) { aside = false; note = ''; } if (o.sec !== V.sec || o.p !== V.p || o.f !== V.f) more = 1; draw(); });
+const term = makePanel({ post, token: () => D.token, nonce: () => D.styleKey, onChange: () => { $('#terms').setAttribute('aria-pressed', term.open); } });
+async function openTerm(url, data, b, name) { b.disabled = true; try { const t = await post(url, data); version = ''; await refresh(); term.show(t, name); } catch (e) { note = e.message; drawAsk(); $('#note').textContent = note; } b.disabled = false; }
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if (b.id === 'find') find();
+  else if ('item' in d) { shut(); go({ item: d.item, big: V.big || d.item.startsWith('guide:') }); }
+  else if ('go' in d) { jump = d.to || ''; go({ sec: d.go, p: d.p ?? V.p, item: '', f: '' }); }
+  else if ('p' in d) { shut(); go({ p: d.p, item: '', f: '' }); } // changing product keeps the section
+  else if ('f' in d) go({ f: d.f });
+  else if ('ms' in d) { openMs[d.ms] = !d.o; draw(); }
+  else if ('more' in d) { more++; draw(); }
+  else if ('say' in d) { $('#ask textarea').value = d.say; aside = true; submit(); }
+  else if ('act' in d || 'drop' in d) { const id = d.act || d.drop; b.disabled = true; try { await post('/api/act', { id, send: !!d.act, text: $(`[data-draft="${id}"]`)?.value }); } catch (x) { note = x.message; } delete drafts[id]; await refresh(); }
+  else if ('tick' in d) { await act('/api/step', { id: d.id, n: +d.n, done: !!d.tick }, b); if (d.tick) document.querySelector('.gs:not(.done)')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+  else if ('cmd' in d) await openTerm('/api/step/run', { id: d.id, n: +d.n, i: +d.cmd }, b);
+  else if (b.id === 'terms') { if (term.open) term.hide(); else { const t = D.terms.findLast(x => x.p === V.p) || (V.p ? null : D.terms.at(-1)); if (t) term.show(t.t); else await openTerm('/api/term/open', { p: V.p }, b); } }
+  else if ('term' in d) term.show(d.term);
+  else if ('termchat' in d) await openTerm('/api/term/chat', { chat: d.termchat }, b, d.name);
+  else if ('termnew' in d) await openTerm('/api/term/open', { p: V.p }, b);
+  else if ('termtab' in d) term.show(d.termtab);
+  else if ('termclose' in d) { const at = d.termclose === term.at; if (!d.guest) await post('/api/term/close', { t: d.termclose }).catch(x => { note = x.message; }); version = ''; await refresh(); if (at) { const t = D.terms.at(-1); if (t) term.show(t.t); else term.hide(); } }
+  else if ('termtall' in d) term.tall();
+  else if ('termhide' in d) term.hide();
+  else if ('askstep' in d) { const k = d.id + ':' + d.n, text = d.askstep || drafts[k] || ''; if (text.trim()) { delete drafts[k]; document.activeElement?.blur(); await act('/api/step/ask', { id: d.id, n: +d.n, text }, b); } }
+  else if ('tellagent' in d) { const text = document.querySelector(`[data-draft="${d.tellagent}:tell"]`).value; if (/_{3}/.test(text)) { b.textContent = 'Fill in the blank first'; return; } document.activeElement?.blur(); await act('/api/steps/finish', { id: d.tellagent, text }, b); if (note) b.textContent = note; }
+  else if ('dropsteps' in d) { if (d.sure) { await act('/api/steps/drop', { id: d.dropsteps }, b); go({ item: '' }); } else { d.sure = 1; b.textContent = 'Press again to remove them'; } }
+  else if ('zoom' in d) { if (+d.zoom) stage?.zoom(+d.zoom); else stage?.reset(); }
+  else if ('edit' in d) { editing = d.edit; draw(); $('#side .edit textarea')?.focus(); }
+  else if ('save' in d) { const t = $('#side .edit textarea').value; await act('/api/set', { p: SID(), [d.save]: t }, b); editing = ''; for (const k in drafts) delete drafts[k]; draw(); }
+  else if ('on' in d) await act('/api/set', { p: SID(), on: !!d.on }, b);
+  else if ('next' in d) await act('/api/next', { p: SID() }, b, 'Starting an agent. This takes up to a minute...');
+  else if ('run' in d) await act('/api/' + d.run, { id: d.id }, b, d.run === 'drop' ? '' : 'Working on it. This takes up to a minute...');
+  else if ('key' in d) { try { await post('/api/key', { id: d.id, key: d.key }); } catch (x) { note = x.message; drawAsk(); } setTimeout(screens, 400); }
+  else if ('add' in d) { adding = !!d.add; for (const k in drafts) if (k.startsWith('new:')) delete drafts[k]; draw(); $('#newproject input')?.focus(); }
+  else if ('create' in d) { b.disabled = true; try { const id = await post('/api/project', { p: V.p, name: $('#newproject input').value, goal: $('#newproject textarea').value, milestone: $('#newms')?.value || '' }); adding = false; for (const k in drafts) delete drafts[k]; version = ''; document.activeElement?.blur(); await refresh(); go({ item: 'session:' + id }); } catch (x) { note = x.message; b.disabled = false; drawAsk(); } }
+  else if ('endproject' in d) { if (d.sure) { await act('/api/project/end', { p: SID() }, b); go({ item: '' }); } else { d.sure = 1; b.textContent = 'Press again to end it'; } }
+  else if ('makelead' in d) await act('/api/lead', { p: SID(), chat: d.makelead }, b);
+  else if ('newlead' in d) await act('/api/lead', { p: SID(), agent: picking['lead:' + SID()] || 'claude|opus' }, b, 'Starting the lead...');
+  else if ('brief' in d) { await act('/api/lead', { p: SID(), introduce: true }, b); if (!note) { note = 'Told the lead.'; drawAsk(); } }
+  else if ('unlead' in d) await act('/api/lead', { p: SID() }, b);
+  else if ('fix' in d) await act('/api/fix', { p: d.of, n: +d.fix }, b, 'Starting an agent. This takes up to a minute...');
+  else if ('merge' in d) { if (d.sure) await act('/api/merge', { p: d.of, n: +d.merge }, b, 'Merging...'); else { d.sure = 1; b.textContent = 'Press again to merge'; } }
+  else if (b.id === 'swap') { aside = !aside; note = ''; drawAsk(); }
+  else if (b.matches('#ask .go')) submit();
+  else if ('shut' in d) go({ item: '' });
+  else if ('big' in d) { landed = ''; back = 4; go({ big: !!d.big }); }
+  else if ('back' in d) { const s = $('#side'), h = s.scrollHeight; back += 8; draw(); s.scrollTop += s.scrollHeight - h; }
+  else if ('answer' in d) { const i = $('#ask textarea'); i.value = d.answer; grow(); i.focus(); note = 'Press Send to answer.'; drawAsk(); }
+  else if ('copy' in d) { await navigator.clipboard.writeText(d.copy); b.textContent = 'Copied'; }
+});
+
+// ---------- find anything
+let hits = [], pick = 0;
+const things = () => [...D.products.map(p => ['', p.name, 'Product', p.about, p.id]), ['chief:', 'Your chat with the chief of staff', 'Chat', D.chief.messages.map(m => m.ask + ' ' + m.text).join(' '), ''], ...D.chats.map(c => ['chat:' + c.id, c.name, 'Open chat', c.asked + ' ' + c.said, c.p]), ...D.topics.map(t => ['topic:' + t.id, t.name, 'Topic, ' + day(t.at), t.outcome + ' ' + (past?.topics.get(t.id)?.threads || []).map(h => h.title + ' ' + h.summary + ' ' + h.points.join(' ')).join(' '), t.p]), ...D.decisions.map(x => ['decision:' + x.id, x.text, `Decision, ${day(x.at)}`, '', x.p]), ...D.products.flatMap(p => p.milestones.flatMap(m => m.cases.map(c => [`case:${p.id}|${c.id}`, c.title, 'Feature', c.statement, p.id])))];
+const shut = () => { $('#finder').hidden = true; };
+function find() { if (!D) return; needPast(); $('#finder').hidden = false; $('#finder').innerHTML = '<div role="dialog" aria-label="Find anything"><input aria-label="Find anything" placeholder="Find a chat, topic, decision or feature"><ul></ul></div>'; $('#finder input').focus(); look(''); }
+function look(q) {
+  const w = q.toLowerCase().split(/\s+/).filter(Boolean), all = things(), has = (s, x) => s.toLowerCase().includes(x);
+  hits = (w.length ? all.filter(t => w.every(x => has(t[1], x) || has(t[3], x) || has(pn(t[4]), x))).sort((a, b) => w.filter(x => has(b[1], x)).length - w.filter(x => has(a[1], x)).length) : all).slice(0, 40); pick = 0; list();
+}
+const list = () => { $('#finder ul').innerHTML = hits.map((t, n) => `<li><button data-hit="${n}" class="${n === pick ? 'sel' : ''}"><span>${esc(t[1])}</span><small>${esc(t[2] === 'Product' ? '' : pn(t[4]))} ${t[2]}</small></button></li>`).join('') || '<li class="none">Nothing matches.</li>'; $('#finder .sel')?.scrollIntoView({ block: 'nearest' }); };
+const choose = n => { const t = hits[n]; if (!t) return; shut(); if (t[0]) go({ item: t[0] }); else go({ sec: 'today', p: t[4], item: '', f: '' }); };
+$('#finder').addEventListener('input', e => look(e.target.value));
+$('#finder').addEventListener('click', e => { const b = e.target.closest('[data-hit]'); if (b) choose(+b.dataset.hit); else if (e.target.id === 'finder') shut(); });
+document.addEventListener('keydown', e => {
+  const up = !$('#finder').hidden;
+  if (e.ctrlKey && e.key === '`') { e.preventDefault(); return $('#terms').click(); }
+  if (e.target.closest?.('#term')) return; // keys belong to the terminal
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); up ? shut() : find(); }
+  else if (e.key === 'Escape') up ? shut() : V.item && go(V.big ? { big: false } : { item: '' });
+  else if (up && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); pick = Math.max(0, Math.min(hits.length - 1, pick + (e.key === 'ArrowDown' ? 1 : -1))); list(); }
+  else if (up && e.key === 'Enter') { e.preventDefault(); choose(pick); }
+});
+
+// ---------- keep it fresh: redraw only when something changed, and never while text is selected or a draft is being typed
+const drafts = {};
+document.addEventListener('input', e => { if (e.target.dataset.draft) drafts[e.target.dataset.draft] = e.target.value; });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && e.target.matches('#ask textarea, .askstep textarea') && !e.isComposing) { e.preventDefault(); e.target.closest('.askstep') ? e.target.nextElementSibling.click() : submit(); } });
+let timer = 0, lastAsk = '';
+async function refresh() {
+  clearTimeout(timer);
+  try {
+    const r = await fetch('/api/state?v=' + version);
+    if (r.status === 200) {
+      const next = await r.json(), first = !D, sel = getSelection();
+      if (first || ((!sel || sel.isCollapsed) && !document.activeElement?.dataset.draft)) {
+        if (D && D.topics[0]?.id + D.topics.length + D.decisions.length !== next.topics[0]?.id + next.topics.length + next.decisions.length) past = null;
+        D = next; version = D.version; if (first && !location.hash) { V.item = 'chief:'; history.replaceState(null, '', urlOf(V)); }
+        draw(); document.querySelectorAll('[data-draft]').forEach(t => { if (drafts[t.dataset.draft] !== undefined) t.value = drafts[t.dataset.draft]; });
+        const m = D.chief.messages.at(-1), k = m && m.id + m.busy; if (V.item === 'chief:' && m && k !== lastAsk) $('#m-' + m.id)?.scrollIntoView({ block: 'start' }); lastAsk = k;
+      }
+    } else if (r.status !== 304) throw new Error(await r.text());
+    $('#gone')?.remove();
+  } catch (e) { if (!$('#gone')) $('#page').insertAdjacentHTML('afterbegin', '<p class="warn" id="gone">The app is not answering, so this page may be out of date.</p>'); }
+  timer = setTimeout(refresh, D?.chief.messages.some(m => m.busy) || D?.guides.some(g => g.steps.some(s => s.asks.some(q => q.busy))) ? 1200 : 10_000);
+}
+readUrl(); refresh();

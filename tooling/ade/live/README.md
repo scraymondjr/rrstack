@@ -1,0 +1,49 @@
+# Live ADE
+
+One place to direct many software products while agents do the work. It runs on your computer, over the records already there.
+
+```bash
+node server.mjs               # http://127.0.0.1:4750, or set PORT
+node --test live.test.mjs
+```
+
+It needs Node 24 or later and Herdr Core (`hc`), which runs the agents' terminals.
+
+## How work moves
+
+| Part | What it is |
+| --- | --- |
+| Chief of staff | Claude, seeing every product through read-only tools. It prepares replies, tasks and goals. You press Send. |
+| Session | One for a product's strategy, and one for each project. Each has its own lead, goal and guardrails. |
+| Lead | The one agent you talk to in a session. It hands out work with `ade.mjs`, using a key that opens only its session. |
+| Agent | Does one task in its own copy of the repo. It can be Claude Code, Codex, Antigravity, OpenCode, Pi, or Claude in the cloud. |
+| Keep going | Off: work a lead asks for waits for your OK. On: it starts by itself, up to a daily limit. |
+
+An agent on this computer is told not to commit or push. It writes `ADE-DONE.md` when it is finished, and then the ADE saves the work. It opens a pull request by itself only in a private repo whose owner is in `cloudOwners`. Files that look like secrets stop the save, and so does strategy work that touches the app. Nothing merges without your click.
+
+To add another agent, add a line to `HARNESS` in `harness.mjs`.
+
+## Where things come from
+
+| On the page | Comes from |
+| --- | --- |
+| Products | Git repos in `~/Code` with commits in the last 45 days. A repo listed in `companies` is not a product: each folder in its `products/` is one. |
+| Open chats, and what they ask you | `claude agents --json`, and the end of each chat's file |
+| Topics and decisions | An optional SQLite file of past chats (`topicsDb`) |
+| Milestones and features | `product/` in each repo, as the product-model skill writes it |
+| Knowledge subjects and map areas | Worked out by a small Claude model from the records above. A map made without a feature list says it is a draft. |
+| Pull requests | `gh` |
+| Diagrams | `.excalidraw` files, drawn in the page |
+
+## Settings
+
+Optional, and outside the repo, in `~/.config/ade/live.json`. The names and defaults are in `loadConfig` in `sources.mjs`. Messages, sessions and keys are kept in `~/.local/share/ade-live`, readable only by you.
+
+Not connected yet: product bets, and live hosting status. The page says so where it matters.
+
+## Conversations, steps and terminals
+
+- **Full width:** any open item can fill the page. A chat then shows its recent back and forth, and a question with numbered options becomes buttons that fill in the answer for you to send.
+- **Steps for you:** when an agent asks you to do something by hand, Claude turns that message into a checklist that stays put (`guides.mjs`). Commands and links are kept only if the agent wrote them. A question asked inside a step goes to a helper that can only search the web, so the agent's chat is left alone.
+- **Terminal:** the panel at the bottom runs real terminals through Herdr (`terminals.mjs`, `term_view.py`, `terminal.js`), so they outlive the page. It can also show an agent's own terminal. It needs `python3` and Herdr Core's `hc`. The display is xterm.js, copied into `vendor/`.
+- **Safety:** a terminal can do anything you can, so opening, reading and typing all need the page's token, and the app answers only this computer.
