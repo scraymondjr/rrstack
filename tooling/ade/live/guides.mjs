@@ -51,8 +51,9 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
   const save = () => { wipe(); fs.writeFileSync(file + '.new', JSON.stringify(G), { mode: 0o600 }); fs.renameSync(file + '.new', file); sweep(); };
   const claude = (args, text, watch) => new Promise((ok, no) => {
     const c = execFile(cfg.claude, ['-p', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence', '--output-format', ...(watch ? ['stream-json', '--verbose'] : ['json']), ...args], { cwd: cfg.data, env: claudeEnv(), timeout: 200_000, maxBuffer: 32e6 }, (e, out) => {
-      try { const E = watch ? out.split('\n').filter(Boolean).map(l => JSON.parse(l)) : []; E.forEach(x => watch.event(x)); const r = watch ? E.findLast(x => x.type === 'result') : JSON.parse(out); if (!r) throw new Error('It stopped early.'); if (r.is_error) throw new Error(String(r.result).slice(0, 300)); ok(r); } catch (x) { no(e?.killed ? new Error('It took too long.') : e && !out ? e : x); }
+      try { const E = watch ? out.split('\n').filter(Boolean).map(l => JSON.parse(l)) : []; const r = watch ? E.findLast(x => x.type === 'result') : JSON.parse(out); if (!r) throw new Error('It stopped early.'); if (r.is_error) throw new Error(String(r.result).slice(0, 300)); ok(r); } catch (x) { no(e?.killed ? new Error('It took too long.') : e && !out ? e : x); }
     });
+    let part = ''; if (watch) c.stdout.on('data', d => { const L = (part + d).split('\n'); part = L.pop(); for (const l of L) try { watch.event(JSON.parse(l)); } catch { /* not an event */ } }); // as they happen, so the times are right
     c.stdin.on('error', () => {}); c.stdin.end(text);
   });
   // Agents keep pictures in folders that get cleared, so a step keeps its own copy.
