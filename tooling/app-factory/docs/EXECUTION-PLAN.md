@@ -18,7 +18,7 @@ Written 2026-12-24 for Stephen. Planning only: nothing was bought, deployed, com
 | AppModel JSON schema is UC-01, built before anything runs | A small typed resource definition per app; full schema only at the Door B gate |
 | Pillar 2 (agent-to-agent) at M4, after public launch | Thinnest pillar 2 proof (chore swap) inside the first slice |
 | 14 Core checklist items block from the first app | 12 block for v0.1, the A2A card joins at the swap step, webhooks carry a recorded exception |
-| 24 infrastructure components behind ports | One concrete default stack, portability held at four seams |
+| 24 logical components behind ports | One concrete default stack, portability held at four seams |
 | 43 use cases planned | About 8 active as kit capabilities; the rest parked with a named trigger |
 
 **Top decisions for Stephen** (details and defaults in section 5)

@@ -1,6 +1,6 @@
 # Logical architecture
 
-What the parts of a Factory app are and how they connect, whoever hosts them. All **proposed** (split out of `infrastructure.md` on 2026-12-28; the components are from 2026-12-06, v2). No host or vendor is named here. Where each part runs is in [`infrastructure.md`](infrastructure.md) and [`docs/DEPLOYMENT-PATHS.md`](../../docs/DEPLOYMENT-PATHS.md).
+What the parts of a Factory app are and how they connect, whoever hosts them. All **proposed** (split out of `infrastructure.md` on 2026-12-28; the components are from 2026-12-06, v2). No host or hosting vendor is named here. Where each part runs is in [`infrastructure.md`](infrastructure.md) and [`docs/DEPLOYMENT-PATHS.md`](../../docs/DEPLOYMENT-PATHS.md).
 
 ![A person, their AI agent and someone else's agent enter through the web app, the front door and agent-to-agent. Requests pass through permissions to the app rules, which use the data and files. Sign-in, live updates and scheduled jobs support them. Email, AI models and shops are outside services.](../../docs/logical-architecture.png)
 

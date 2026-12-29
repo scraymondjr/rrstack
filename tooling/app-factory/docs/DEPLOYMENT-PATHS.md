@@ -85,6 +85,7 @@ The design does not change between paths. These are the ten parts of the [logica
 The picture's editable source is [deployments.html](deployments.html).
 
 - **Permissions** are drawn with the server code. With Postgres, the database also enforces them with row-level security. D1 cannot.
+- **Files in the mix** are drawn on Supabase Storage as a suggestion. R2 would also work.
 - **Live updates on AWS** have no verified home yet.
 - **Scheduled jobs on AWS** need a Lambda function you deploy yourself, outside Amplify.
 

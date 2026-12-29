@@ -414,7 +414,7 @@ Copied with these modifications:
 - Added `THIRD_PARTY_LICENSES.md`, the upstream third-party notice, unchanged. Paths in that file are written from the upstream repository root; the skill files they name are in this folder.
 - Added the license texts that notice points at for icon sets bundled here: `licenses/tabler-icons.MIT.txt` (Copyright (c) 2020-2026 Paweł Kuna), `licenses/log-z-logos.MIT.txt` (Copyright (c) 2021 log-Z), `licenses/devicon.MIT.txt` (Copyright (c) 2015 konpa), and `licenses/simple-icons.CC0.md` (CC0 1.0 Universal).
 - Added a layered architecture variant of Layer stack: `references/type-layered-architecture.md` and `assets/example-layered-architecture.html`, with its routing row, node limit, and description entry in this file, a pointer in `references/type-layers.md`, and its limits in `references/layout-budget.md`.
-- Separated logical architecture from deployment: a "Logical or mixed" section in `references/type-architecture.md`, a pointer in `references/type-deployment.md`, and the two routing rows in this file.
+- Separated logical architecture from deployment: a "Logical or mixed" section in `references/type-architecture.md`, a pointer in `references/type-deployment.md`, the UML deployment route in `references/type-uml-class.md`, and the two routing rows in this file.
 - Added `privacy-allow` comments in some `assets/`, `references/primitive-icons.md`, and `scripts/` files, where SVG coordinates and parser variables trip this repo's privacy check.
 
 Instructions, `references/`, `assets/`, and `scripts/` are otherwise unchanged from that commit.

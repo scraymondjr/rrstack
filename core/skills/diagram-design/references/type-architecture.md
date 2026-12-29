@@ -2,16 +2,16 @@
 
 **Best for:** system overviews, data-flow diagrams, integration maps, and logical architecture.
 
-**Use something else when:** the question is where the software runs, on which hosts, or in which network ([Deployment](type-deployment.md)).
+**Use something else when:** the question is where the software runs or on which hosts ([Deployment](type-deployment.md)). A network hierarchy on its own (VPC, subnets) stays here, under Containment.
 
 ## Logical or mixed
 
 Decide which one you are drawing, and say so in the title.
 
 - **Logical architecture** (the default for a product's parts): components named by their job, and how they connect. No hosts, hosting vendors, regions, or plan limits. It stays true when the host changes. Outside services the product depends on wherever it runs can stay, outside its boundary. In UML and C4 the close match is a component diagram.
-- **Mixed overview:** parts and hosts together. Draw it only when the reader needs both at once, such as a trust-boundary review, and title it "System overview". The boundary rules below (VPC, security group) apply to this kind.
+- **Mixed overview:** parts and hosts together. Draw it only when the reader needs both at once, such as a trust-boundary review, and say in the title that it shows both. The boundary rules below (VPC, security group) and Containment apply to this kind.
 
-To show both properly, draw a logical architecture and a [Deployment](type-deployment.md), with the same name and color for each part.
+To show both properly, draw a logical architecture and a [Deployment](type-deployment.md), with the same name for each part.
 
 ## Layout conventions
 - Group components by tier or trust boundary (frontend → backend → data; public → private).
