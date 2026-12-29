@@ -9,6 +9,8 @@ import { makeEdits } from './edits.mjs';
 import { makeOutside } from './outside.mjs';
 import { makeTerminals } from './terminals.mjs';
 import { forPhone, honest, looksLikeSteps, makeGuides } from './guides.mjs';
+import { makeInbox, checked, waits } from './inbox.mjs';
+import { watch, makeTraces } from './trace.mjs';
 import { written, filesIn, lastWords, question, owner, productModel, makeSources } from './sources.mjs';
 import { makeServer } from './server.mjs';
 import { tidy } from './digest.mjs';
@@ -258,4 +260,32 @@ test('an agent builds a step from pieces, gets answers back as data, and cannot 
   fs.rmSync(path.join(shelf, 'kept.png'));
   fs.writeFileSync(png, 'x'); const again = G.show('k', who, one([{ type: 'picture', file: png }, { type: 'text', text: 'a\u0001b' }], { private: true })); assert.equal(G.get(again.list).steps[0].blocks[1].text, 'ab');
   G.get(again.list).steps[0].done = true; G.save(); assert.equal(fs.readdirSync(shelf).length, 0); // ticked off by hand
+});
+
+test('what needs the person is sorted, never answered for them, and never shown for a newer question', async () => {
+  const data = path.join(box, 'inbox'), chat = (id, at = 1) => ({ id, p: 'a', name: 'N', state: 'Asks you', at, asked: '', said: '', question: 'Ship?' }), P = [{ id: 'a', name: 'A', about: '', prs: [], milestones: [], pictures: [{ file: 'x.png' }] }];
+  const state = { products: P, chats: [chat('1'), chat('2'), chat('3')] }, one = (id, more) => ({ id, label: 'L', title: 'T', why: 'W', facts: [], product: 'a', picture: 'nope.png', asks: [{ name: 'q', options: [{ label: 'Yes', note: '' }, { label: 'No', note: '' }], best: 5 }], put: 'decide', reason: '', same: '', ...more });
+  let answer = [one('chat:2'), one('chat:1'), one('chat:9'), one('chat:3', { put: 'outdated', reason: 'Settled' })], asked = 0; const sent = [];
+  const I = makeInbox({ ...cfg, data }, { ask: async () => { asked++; return { items: answer }; }, sendTo: async (...x) => { if (x[0] === '2') throw new Error('It moved on.'); sent.push(x); } });
+  assert.equal(await I.tick(state, [], []), false); I.looked(); await I.tick(state, [], []); let v = I.view(state, [], []); // nothing runs until someone looks
+  assert.deepEqual(v.order, ['chat:2', 'chat:1', 'chat:3']); assert.equal(v.cards['chat:2'].picture, ''); assert.equal(v.cards['chat:2'].asks[0].best, -1); assert.equal(v.cards['chat:3'].put, 'outdated');
+  assert.equal(await I.tick(state, [], []), false); assert.equal(asked, 1);
+  assert.equal(I.view({ ...state, chats: [chat('1', 2)] }, [], []).cards['chat:1'], undefined); // it asked something newer
+  I.back({ id: 'chat:3' }); assert.equal(I.view(state, [], []).cards['chat:3'].put, 'decide'); assert.throws(() => I.back({ id: 'nope' })); assert.throws(() => I.move({ id: 'x', order: ['y'] }));
+  // A new sort may reorder, but never rewrites a card or its buttons while the chat says the same. What it left out is not asked for again.
+  const four = { ...state, chats: [...state.chats, chat('4'), chat('5')] }; answer = [one('chat:4'), one('chat:1', { title: 'Other', asks: [{ name: 'q', options: [{ label: 'No', note: '' }, { label: 'Yes', note: '' }], best: 0 }] })]; const J = JSON.parse(fs.readFileSync(path.join(data, 'inbox.json'))); fs.writeFileSync(path.join(data, 'inbox.json'), JSON.stringify({ ...J, next: 0 }));
+  const K = makeInbox({ ...cfg, data }, { ask: async () => { asked++; return { items: answer }; }, sendTo: async () => {} }); K.looked(); await K.tick(four, [], []); v = K.view(four, [], []); assert.equal(asked, 2); assert.equal(v.cards['chat:1'].title, 'T'); assert.equal(v.cards['chat:1'].asks[0].options[0].label, 'Yes'); assert.equal(v.cards['chat:5'], undefined); assert.ok(v.cards['chat:4']);
+  const kept = JSON.parse(fs.readFileSync(path.join(data, 'inbox.json'))); fs.writeFileSync(path.join(data, 'inbox.json'), JSON.stringify({ ...kept, next: 0 })); const M = makeInbox({ ...cfg, data }, { ask: async () => { asked++; return { items: answer }; }, sendTo: async () => {} }); M.looked(); assert.equal(await M.tick(four, [], []), false); assert.equal(asked, 2);
+  const odd = checked({ items: [one('chat:1', { asks: [{ name: '!q', options: [{ label: '!rm x', note: '' }, { label: 'Yes', note: '' }, { label: 'No', note: '' }], best: 2 }] })] }, waits(state, [], []), P)[0].asks[0]; assert.deepEqual([odd.name, odd.options.map(o => o.label), odd.best], ['q', ['Yes', 'No'], 1]); // a label is typed into a chat, where ! starts a command
+  I.answer({ id: 'chat:1', text: 'Yes', seenAt: 1 }, 40); assert.throws(() => I.answer({ id: 'chat:1', text: 'Yes', seenAt: 1 }), /already/); I.unsend({ id: 'chat:1' }); await new Promise(r => setTimeout(r, 80)); assert.deepEqual(sent, []);
+  I.answer({ id: 'chat:1', text: 'Yes', seenAt: 1 }, 1); I.answer({ id: 'chat:2', text: 'No', seenAt: 1 }, 1); await new Promise(r => setTimeout(r, 40)); assert.deepEqual(sent, [['1', 'Yes', 1]]); assert.equal(I.view(state, [], []).going['chat:2'].error, 'It moved on.'); assert.throws(() => I.unsend({ id: 'chat:1' }));
+  assert.throws(() => I.answer({ id: 'pr:a|1', text: 'Merge' })); // only a chat takes words; a merge keeps its own button
+  const pr = checked({ items: [one('pr:a|1')] }, [{ id: 'pr:a|1', p: 'a', sign: 's' }], P); assert.deepEqual(pr[0].asks, []);
+  assert.equal(checked({ items: [one('chat:1', { put: 'same', same: 'chat:1', reason: 'r' }), one('chat:2', { put: 'agent' })] }, waits(state, [], []), P).every(c => c.put === 'decide'), true);
+});
+
+test('a record of what an assistant did is kept, and only read by its ID', () => {
+  const w = watch({ who: 'Step helper', rules: 'R', given: 'G' }), T = makeTraces({ data: path.join(box, 'traced') }), id = 'abcdef0123';
+  for (const e of [{ type: 'system', subtype: 'init', model: 'm', tools: ['mcp__ade__find'] }, { type: 'assistant', message: { content: [{ type: 'tool_use', id: 't', name: 'mcp__ade__find', input: { text: 'x' } }] } }, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't', content: [{ text: 'found' }] }] } }, { type: 'result', duration_ms: 5, num_turns: 2, usage: { input_tokens: 1, cache_read_input_tokens: 2, output_tokens: 3 } }]) w.event(e);
+  T.keep(id, w); const t = T.read(id); assert.deepEqual([t.model, t.could, t.steps[0].tool, t.steps[0].got, t.read, t.wrote], ['m', ['find'], 'find', 'found', 3, 3]); assert.equal(T.read('../inbox'), null); assert.equal(T.read('ffffffff00'), null);
 });

@@ -10,6 +10,7 @@ import { answer, answers, build, filesOf, inWords, plainLink } from './blocks.mj
 import { claudeEnv, speak } from './chief.mjs';
 import { filesIn } from './sources.mjs';
 import { herdr } from './harness.mjs';
+import { watch } from './trace.mjs';
 
 const S = { type: 'string' }, arr = items => ({ type: 'array', items }), obj = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const SHAPE = obj({ title: S, why: S, steps: arr(obj({ title: S, actions: arr(S), commands: arr(S), links: arr(obj({ label: S, url: S, phone: { type: 'boolean' } })), pictures: arr({ type: 'integer' }), works: S })), tell: S, next: arr(S) });
@@ -18,6 +19,7 @@ const MAKE = `You turn an AI agent's message into a checklist for the busy perso
 - title: what the whole list achieves, under 9 words. why: one sentence on what it unlocks.
 - Each step: a title starting with a verb, under 8 words; "actions", 1 to 5 short things to do in order, one action each, with every choice, price and warning kept; "commands", copied exactly, without a leading "!"; "links", only addresses written in the message or the notes on files, with "phone" true when they must open it on their phone; "pictures", the numbers of the listed files this step needs them to see, such as a QR code to scan, or none. If a later note says a file was replaced or should be ignored, use the newer one; "works", how they can tell it worked, or "" if the message does not say.
 - Do not repeat a command inside "actions"; say "Run the command below".
+- Put a value they must type or paste exactly, such as a record name, in backticks, so that it can be copied.
 - tell: a short message the person can send back when done, in their voice, with ___ where they must fill something in.
 - next: what the agent will do after that, in order.`;
 const HELP = `You help a person with one step of a checklist an AI agent gave them. Answer directly, in plain words, under 120 words. For "how", give numbered clicks or commands, naming the exact buttons and pages. Look it up on the web when it is about a current site, price or command, and link the page you used. Never put private names or details from the notes in a search. If you are not sure, say so.
@@ -38,7 +40,7 @@ export function honest(g, source, files = []) {
   return { ...g, steps: g.steps.slice(0, 12).map(s => ({ ...s, commands: s.commands.map(c => c.trim().replace(/^!\s*/, '')).filter(c => c && !c.includes('\n') && from.includes(flat(c))), links: s.links.filter(l => /^https:\/\//.test(l.url) && notes.includes(l.url)), pictures: [...new Set(s.pictures || [])].filter(n => files[n - 1]).slice(0, 3).map(n => files[n - 1].file) })) };
 }
 
-export function makeGuides(cfg, sources, chief, edits) {
+export function makeGuides(cfg, sources, chief, edits, traces) {
   const file = path.join(cfg.data, 'guides.json'); fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 });
   const G = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { list: [], seen: {} };
   for (const g of G.list) for (const s of g.steps) s.id ||= crypto.randomBytes(4).toString('hex');
@@ -47,10 +49,11 @@ export function makeGuides(cfg, sources, chief, edits) {
   // A private step's pieces go as soon as it is done
   const wipe = () => { for (const g of G.list) for (const s of g.steps) if (s.private && s.done && s.blocks?.length) { s.result ??= []; s.blocks = []; s.values = {}; } };
   const save = () => { wipe(); fs.writeFileSync(file + '.new', JSON.stringify(G), { mode: 0o600 }); fs.renameSync(file + '.new', file); sweep(); };
-  const claude = (args, text) => new Promise((ok, no) => {
-    const c = execFile(cfg.claude, ['-p', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence', '--output-format', 'json', ...args], { cwd: cfg.data, env: claudeEnv(), timeout: 200_000, maxBuffer: 32e6 }, (e, out) => {
-      try { const r = JSON.parse(out); if (r.is_error) throw new Error(String(r.result).slice(0, 300)); ok(r); } catch (x) { no(e?.killed ? new Error('It took too long.') : e && !out ? e : x); }
+  const claude = (args, text, watch) => new Promise((ok, no) => {
+    const c = execFile(cfg.claude, ['-p', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence', '--output-format', ...(watch ? ['stream-json', '--verbose'] : ['json']), ...args], { cwd: cfg.data, env: claudeEnv(), timeout: 200_000, maxBuffer: 32e6 }, (e, out) => {
+      try { const E = watch ? out.split('\n').filter(Boolean).map(l => JSON.parse(l)) : []; const r = watch ? E.findLast(x => x.type === 'result') : JSON.parse(out); if (!r) throw new Error('It stopped early.'); if (r.is_error) throw new Error(String(r.result).slice(0, 300)); ok(r); } catch (x) { no(e?.killed ? new Error('It took too long.') : e && !out ? e : x); }
     });
+    let part = ''; if (watch) c.stdout.on('data', d => { const L = (part + d).split('\n'); part = L.pop(); for (const l of L) try { watch.event(JSON.parse(l)); } catch { /* not an event */ } }); // as they happen, so the times are right
     c.stdin.on('error', () => {}); c.stdin.end(text);
   });
   // Agents keep pictures in folders that get cleared, so a step keeps its own copy.
@@ -128,8 +131,9 @@ export function makeGuides(cfg, sources, chief, edits) {
       const key = crypto.randomBytes(24).toString('hex'), conf = path.join(cfg.data, `helper-${key.slice(0, 8)}.json`);
       helpers.set(key, { ...edits.tools({ by: 'Step helper', guide: g.id, note: x => (q.changes ||= []).push(x) }), write_message: ['Write a message to the agent that gave these steps. The person must press Send.', obj({ text: S }), async ({ text }) => { q.message = text.trim().slice(0, 4000); return 'Ready. The person can read it and press Send.'; }] });
       fs.writeFileSync(conf, JSON.stringify({ mcpServers: { ade: { type: 'http', url: `http://127.0.0.1:${port}/mcp`, headers: { Authorization: `Bearer ${key}` } } } }), { mode: 0o600 });
-      claude(['--model', cfg.chiefModel, '--mcp-config', conf, '--tools', 'WebSearch,WebFetch', '--allowedTools', 'WebSearch,WebFetch,mcp__ade', '--permission-mode', 'dontAsk', '--system-prompt', HELP], `The checklist: ${g.title}. ${g.why}\n\nThe agent's original message:\n${g.source}\n\nRecent chat with that agent:\n${talk}\n\nToday is ${new Date().toDateString()}. The checklist's ID is ${g.id}. Its steps now:\n${g.steps.map(x => `- step ${x.id} "${x.title}"${x.done ? ', done' : x.later ? ', saved for later' : ''}`).join('\n')}\n\nThe person is on step ${s.id}: ${JSON.stringify({ title: s.title, actions: s.actions, commands: s.commands, suggested: s.suggested, works: s.works, picturesShown: (s.files || []).map(f => f.name), blocks: s.private ? 'private' : s.blocks })}\n${s.asks.slice(0, -1).map(x => `\nEarlier question: ${x.q}\nAnswer: ${x.a}`).join('')}\n\nWhat they say now: ${text}`)
-        .then(r => { q.a = r.result; }, e => { q.a = `I could not answer that. ${e.message}`; }).finally(() => { q.busy = false; helpers.delete(key); fs.rmSync(conf, { force: true }); save(); });
+      const given = `The checklist: ${g.title}. ${g.why}\n\nThe agent's original message:\n${g.source}\n\nRecent chat with that agent:\n${talk}\n\nToday is ${new Date().toDateString()}. The checklist's ID is ${g.id}. Its steps now:\n${g.steps.map(x => `- step ${x.id} "${x.title}"${x.done ? ', done' : x.later ? ', saved for later' : ''}`).join('\n')}\n\nThe person is on step ${s.id}: ${JSON.stringify({ title: s.title, actions: s.actions, commands: s.commands, suggested: s.suggested, works: s.works, picturesShown: (s.files || []).map(f => f.name), blocks: s.private ? 'private' : s.blocks })}\n${s.asks.slice(0, -1).map(x => `\nEarlier question: ${x.q}\nAnswer: ${x.a}`).join('')}\n\nWhat they say now: ${text}`, seen = watch({ who: 'Step helper', rules: HELP, given });
+      claude(['--model', cfg.chiefModel, '--mcp-config', conf, '--tools', 'WebSearch,WebFetch', '--allowedTools', 'WebSearch,WebFetch,mcp__ade', '--permission-mode', 'dontAsk', '--system-prompt', HELP], given, seen)
+        .then(r => { q.a = r.result; }, e => { q.a = `I could not answer that. ${e.message}`; }).finally(() => { q.busy = false; q.trace = traces.keep(crypto.randomUUID(), seen); helpers.delete(key); fs.rmSync(conf, { force: true }); save(); });
     },
     /** Runs a command the agent wrote, exactly as shown on the button, in a terminal of its own. */
     async run(id, n, i) {
