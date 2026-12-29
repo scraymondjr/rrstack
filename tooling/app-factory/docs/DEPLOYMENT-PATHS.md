@@ -36,6 +36,8 @@ Every path fills in the same five steps. An app is not ready to go live until al
 
 ### Cloudflare
 
+Start with the [Cloudflare starter guide](CLOUDFLARE-STARTER.md) for accounts, multiple products, services and the first deploy.
+
 - **Runs on:** Workers, the D1 database, and R2 for files.
 - **Preview:** `wrangler preview` makes a copy per branch. Give it its own database. Links are public until Cloudflare Access is on. Scheduled jobs, routes and calls to other Workers still point at production, so turn those off or fake them in previews.
 - **Go live:** `wrangler deploy` for all at once, or `wrangler versions upload` and then `wrangler versions deploy` for a share of traffic at a time.
