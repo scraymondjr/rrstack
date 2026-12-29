@@ -196,7 +196,7 @@ export function filesIn(said) {
 }
 export async function openChats(cfg) {
   const L = await attempt('Open chats', async () => JSON.parse(await out('claude', ['agents', '--json'], { must: true })), []);
-  return L.filter(s => s.sessionId).map(s => {
+  return L.filter(s => s.sessionId && !(cfg.data && s.cwd === cfg.data)).map(s => { // the app's own short calls to Claude are not chats
     let w = { said: '', at: 0, asked: '', question: '' };
     const f = path.join(cfg.chats, slugOf(s.cwd), s.sessionId + '.jsonl');
     try { w = lastWords(tail(f)); } catch { /* the chat has no file yet */ }

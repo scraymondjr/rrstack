@@ -2,12 +2,12 @@ import { Diagram } from './diagram.js';
 import { makePanel } from './terminal.js';
 const $ = q => document.querySelector(q);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const SECTIONS = [['needs', 'Needs you'], ['today', 'Chat', 'Overview'], ['direction', 'Direction'], ['work', 'Work'], ['product', 'Product'], ['system', 'System'], ['knowledge', 'Knowledge'], ['history', 'History']];
-const HOME = ['needs', 'today', 'work', 'knowledge'], tabsFor = p => p ? SECTIONS.slice(1) : SECTIONS.filter(s => HOME.includes(s[0])); // the chief of staff looks across products, so it has only the pages that make sense across all of them
+const SECTIONS = [['needs', 'Needs you'], ['agents', 'Agents'], ['today', 'Chat', 'Overview'], ['direction', 'Direction'], ['work', 'Work'], ['product', 'Product'], ['system', 'System'], ['knowledge', 'Knowledge'], ['history', 'History']];
+const HOME = ['needs', 'agents', 'today', 'work', 'knowledge'], tabsFor = p => p ? SECTIONS.slice(2) : SECTIONS.filter(s => HOME.includes(s[0])); // the chief of staff looks across products, so it has only the pages that make sense across all of them
 let D = null, V = { sec: 'today', p: '', item: '', f: '', big: false }, more = 1, openMs = {}, version = '';
 
 // ---------- the address holds the whole view: #section/product/kind:id?filter
-const secIn = (sec, p) => !SECTIONS.some(s => s[0] === sec) ? 'today' : sec === 'needs' ? p ? 'today' : sec : p || HOME.includes(sec) ? sec : 'work';
+const secIn = (sec, p) => !SECTIONS.some(s => s[0] === sec) ? 'today' : ['needs', 'agents'].includes(sec) ? p ? 'today' : sec : p || HOME.includes(sec) ? sec : 'work';
 const readUrl = () => {
   const [a, f = ''] = location.hash.slice(1).split('?'), [sec, of, ...i] = a.split('/').map(decodeURIComponent);
   const big = /(^|&)big$/.test(f), p = of && of !== 'all' ? of : '';
@@ -203,6 +203,45 @@ function decision() {
   return `<section class="panel one">${head}<p class="first">${esc(c.why)}</p>${pic}${c.facts.length ? `<ul>${c.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}${own}${ask}${later}${kind === 'chat' ? '' : `<div class="whole">${all}</div>`}</section>`;
 }
 
+// ---------- "Agents": what each one is doing now, as a timeline or as a graph
+let crew = null, crewKey = '', crewBusy = false;
+async function readCrew() { if (crewBusy) return; crewBusy = true; try { const r = await fetch('/api/agents'); if (!r.ok) return; const t = await r.text(); if (t === crewKey) return; crewKey = t; crew = JSON.parse(t); if (V.sec === 'agents' && getSelection().isCollapsed) draw(); } catch { /* the next look tries again */ } finally { crewBusy = false; } }
+const CREW = { Working: 'Working', 'Asks you': 'Waiting for you', Idle: 'Finished' };
+const nowOf = c => c.state === 'Working' ? c.now || (c.helpers.some(h => h.on) ? 'Waiting for its helpers' : 'Thinking') : c.state === 'Asks you' ? cardOf('chat:' + c.id)?.title || (x => x?.question ? ask1(x) : 'It asked you something')(D.chats.find(x => x.id === c.id)) : c.bars.length ? `Last active ${low(when((c.bars.at(-1)[1] + 1) * 6e4))}` : '';
+const openCrew = c => c.state === 'Asks you' && cardOf('chat:' + c.id) ? `data-card="chat:${esc(c.id)}"` : open('chat', c.id);
+function crewPage() {
+  if (!crew) { readCrew(); return '<p class="m">Looking...</p>'; }
+  const graph = V.f === 'graph', L = crew.chats, on = L.filter(c => c.state === 'Working'), H = L.flatMap(c => c.helpers), done = H.filter(h => !h.on).length, asks = L.filter(c => c.state === 'Asks you').length;
+  const what = [on.length && many(on.length, 'chat'), H.length - done && many(H.length - done, 'helper'), crew.runs.length && many(crew.runs.length, 'agent') + ' in the cloud'].filter(Boolean).join(', ');
+  return `<div class="crewtop"><div><h1>${crew.working ? `${many(crew.working, 'agent')} working now` : 'No agents are working'}</h1><p class="m">${what}${what && asks ? '. ' : ''}${asks ? `${asks} waiting for you` : ''}${what || asks ? '.' : ''}</p></div>${chips([['', 'Timeline'], ['graph', 'Graph']], graph ? 'graph' : '')}</div>${graph ? crewGraph(L) : crewLines(L, done)}`;
+}
+function crewLines(L, done) {
+  const from = crew.minute - crew.window, pc = m => Math.max(0, (m - from) / crew.window * 100), track = B => `<span class="tr">${B.map(([a, b]) => `<u style="left:${Math.min(pc(a), 99.3).toFixed(1)}%;width:${Math.max(.7, Math.min(pc(b + 1), 100) - pc(a)).toFixed(1)}%"></u>`).join('')}</span>`, all = V.f === 'helpers';
+  const row = c => `<button class="crow ${c.state === 'Working' ? 'live' : ''}" ${openCrew(c)}><span class="cnm">${tile(c.p)}<span><b>${esc(pn(c.p) || 'No product')}</b><small>${esc(c.name)}</small></span></span>${track(c.bars)}<span class="cnow"><em class="pill ${TONE[c.state] || ''}">${CREW[c.state]}</em>${esc(nowOf(c))}</span></button>${c.helpers.filter(h => h.on || all).map(h => `<div class="crow kidrow ${h.on ? 'live' : ''}"><span class="cnm">${esc(h.name)}</span>${track(h.bars)}<span class="cnow">${h.on ? `Helper: ${esc(h.now || 'thinking')}` : 'Helper, finished'}</span></div>`).join('')}`;
+  const cloud = r => `<div class="crow"><span class="cnm">${tile(r.p)}<span><b>${esc(pn(r.p) || 'No product')}</b><small>${esc(r.name)}</small></span></span><span class="tr since"><u style="left:${Math.min(pc(r.at / 6e4), 99).toFixed(1)}%;right:0"></u></span><span class="cnow"><em class="pill on">In the cloud</em>Started ${low(when(r.at))}. The ADE cannot see its steps.${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Open it</a>` : ''}</span></div>`;
+  return `<section class="panel lines"><div class="crow ax"><span></span><span class="hrs"><i>3 hours ago</i><i>2 hours</i><i>1 hour</i><i>Now</i></span><span>Doing now</span></div>${L.map(row).join('')}${crew.runs.map(cloud).join('') || (L.length ? '' : none('Nothing has run in the last 3 hours.'))}</section>${done ? `<p><button class="a" data-f="${all ? '' : 'helpers'}">${all ? 'Hide finished helpers' : `Show ${many(done, 'finished helper')}`}</button></p>` : ''}`;
+}
+/** You in the middle, your chats around you, and what each one started further out. Lines between chats are messages they sent each other. */
+function crewGraph(L) {
+  const W = Math.max(960, Math.min(1320, $('#page').clientWidth - 72)), CW = 216, HW = 168, YW = 104, CH = 106, HH = 46, G = 16, own = new Set();
+  const N = L.map(c => { const same = L.filter(x => x.p === c.p), R = same[0] === c ? crew.runs.filter(r => r.p === c.p) : []; R.forEach(r => own.add(r.id)); const kids = [...c.helpers.filter(h => h.on).map(h => ({ name: h.name, sub: h.now || 'Thinking', on: true })), ...R.map(r => ({ name: r.name, sub: 'In the cloud', cloud: true, url: r.url }))]; return { c, kids, h: Math.max(CH, kids.length * (HH + 6) - 6) }; });
+  for (const r of crew.runs.filter(x => !own.has(x.id))) N.push({ r, kids: [], h: CH });
+  const sides = [[], []], tall = [0, 0]; for (const n of [...N].sort((a, b) => b.h - a.h)) { const s = tall[1] < tall[0] ? 1 : 0; sides[s].push(n); tall[s] += n.h + G; }
+  const H = Math.max(420, ...tall) + 10, lines = [], boxes = [], at = new Map(), mid = H / 2, line = (x1, y1, x2, y2, cls) => { const d = (x2 - x1) / 2; lines.push(`<path class="${cls}" d="M${x1} ${y1}C${x1 + d} ${y1} ${x2 - d} ${y2} ${x2} ${y2}"/>`); };
+  const put = (x, y, w, h, cls, attr, html) => { const t = attr.startsWith('href') ? 'a' : attr ? 'button' : 'div'; boxes.push(`<${t} class="gn ${cls}" ${attr} style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${html}</${t}>`); };
+  sides.forEach((S, s) => { let y = (H - tall[s] + G) / 2; const cx = s ? W - HW - 40 - CW : HW + 40, inner = s ? cx : cx + CW, outer = s ? cx + CW : cx, hx = s ? W - HW : 0;
+    for (const n of S) { const c = n.c, my = y + n.h / 2, live = !c || c.state === 'Working';
+      line(W / 2, mid, inner, my, live ? 'on' : c.state === 'Asks you' ? 'ask' : 'off');
+      if (c) { at.set(c.id, { x: inner, y: my, s }); put(cx, my - CH / 2, CW, CH, live ? 'live' : c.state === 'Asks you' ? 'mine' : '', openCrew(c), `<span>${tile(c.p)}<b>${esc(pn(c.p) || 'No product')}</b></span><i>${esc(c.name)}</i><small>${c.state === 'Asks you' ? '<em>Waiting for you:</em> ' : ''}${esc(nowOf(c))}</small>`); }
+      else put(cx, my - CH / 2, CW, CH, 'cloud', n.r.url ? `href="${esc(n.r.url)}" target="_blank" rel="noopener noreferrer"` : '', `<span>${tile(n.r.p)}<b>${esc(pn(n.r.p) || 'No product')}</b></span><small>In the cloud: ${esc(n.r.name)}</small>`);
+      let ky = my - (n.kids.length * (HH + 6) - 6) / 2; for (const k of n.kids) { line(outer, my, s ? hx : hx + HW, ky + HH / 2, k.cloud ? 'cl' : 'on'); put(hx, ky, HW, HH, 'kid ' + (k.cloud ? 'cloud' : 'live'), k.url ? `href="${esc(k.url)}" target="_blank" rel="noopener noreferrer"` : '', `<b>${esc(k.name)}</b><small>${esc(k.sub)}</small>`); ky += HH + 6; }
+      y += n.h + G; } });
+  const pairs = new Map(); for (const t of crew.talks) { const k = [t.from, t.to].sort().join(' '); if (at.has(t.from) && at.has(t.to)) pairs.set(k, t); }
+  for (const t of pairs.values()) { const a = at.get(t.from), b = at.get(t.to), da = a.s ? -1 : 1, db = b.s ? -1 : 1, far = a.s === b.s ? 34 + Math.abs(a.y - b.y) / 9 : 90; lines.push(`<path class="talk" d="M${a.x} ${a.y + 14}C${a.x + da * far} ${a.y + 14} ${b.x + db * far} ${b.y + 14} ${b.x} ${b.y + 14}"/>`); }
+  const key = [['on', 'Working'], ['ask', 'Waiting for you'], ...(crew.runs.length ? [['cl', 'In the cloud, same product']] : []), ...(pairs.size ? [['talk', 'Wrote to each other']] : [])];
+  return `<div class="gkey">${key.map(([c, t]) => `<span><svg width="30" height="8" aria-hidden="true"><path class="${c}" d="M0 4H30"/></svg>${t}</span>`).join('')}</div><div class="gwrap"><div class="graph" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}" aria-hidden="true">${lines.join('')}</svg>${boxes.join('')}<div class="gn me" style="left:${W / 2 - YW / 2}px;top:${mid - 30}px;width:${YW}px;height:60px"><b>You</b></div></div></div>`;
+}
+
 const moving = () => { const L = sessions().filter(d => d.lead || d.on || D.drive.runs.some(r => r.sid === d.id && !['merged', 'closed'].includes(r.state))); return panel('Sessions', L.map(sessRow).join('') || none('None yet. Open a product to start one.')); };
 const SID = () => V.item.startsWith('session:') ? V.item.slice(8) : '';
 let editing = '', jump = '', picking = {};
@@ -244,7 +283,7 @@ const agents = () => {
   return panel('What your agents did here', (did(E) || none('Nothing yet. Any of your agents on this Mac can use the ADE.')) + (R.length ? `<h3>Did not work</h3>${did(R)}` : ''));
 };
 const PAGE = {
-  needs: decision,
+  needs: decision, agents: crewPage,
   today() {
     if (!one()) {
       const P = scope(), live = P.filter(p => !quiet(p)), rest = P.filter(quiet), T = mine(D.topics);
@@ -453,7 +492,7 @@ async function mount() {
   stage = await Diagram.show(s, drawUrl(of, file), box, id => openItem(`box:${key}|${id}`));
 }
 document.addEventListener('change', e => { const k = e.target.dataset.pick; if (k) { const all = [...document.querySelectorAll(`[data-pick="${CSS.escape(k)}"]`)], v = e.target.dataset.part === '0' ? e.target.value : all.map(x => x.value).filter(Boolean).join('|'); picking[k] = v; if (k.startsWith('agent:')) act('/api/set', { p: k.slice(6), agent: v }, e.target).then(() => delete picking[k]); else draw(); } });
-addEventListener('resize', () => mount());
+addEventListener('resize', () => { mount(); if (D && V.sec === 'agents' && V.f === 'graph') draw(); });
 
 // ---------- every section of a page is listed beside it, so nothing is only found by scrolling
 let marks = [];
@@ -516,10 +555,10 @@ function draw() {
   if (V.p && !pn(V.p)) { V.p = ''; V.sec = secIn(V.sec, ''); }
   pin(); const pg = $('#page'), sd = $('#side'), at = V.sec + V.p + V.f, y = at === place ? pg.scrollTop : 0, sy = beside === V.item ? sd.scrollTop : spot[V.item] || 0;
   const title = s => s[0] === 'today' && V.p ? s[2] : s[1], s = SECTIONS.find(x => x[0] === V.sec);
-  $('#tabs').innerHTML = tabsFor(V.p).map(x => `<button data-go="${x[0]}" ${x === s ? 'aria-current="page"' : ''}>${title(x)}${x[0] === 'needs' && waiting().length ? `<i>${waiting().length}</i>` : ''}</button>`).join('');
+  $('#tabs').innerHTML = tabsFor(V.p).map(x => `<button data-go="${x[0]}" ${x === s ? 'aria-current="page"' : ''}>${title(x)}${x[0] === 'needs' && waiting().length ? `<i>${waiting().length}</i>` : x[0] === 'agents' && D.atWork ? `<i class="go2">${D.atWork}</i>` : ''}</button>`).join('');
   $('#menu').innerHTML = `<button data-p="" ${V.p ? '' : 'aria-current="true"'}>Chief of staff</button><hr>` + menu();
   $('#where').innerHTML = `<span>${V.p ? esc(pn(V.p)) : 'Chief of staff'}</span><span>/</span><b>${title(s)}</b>`;
-  document.body.classList.toggle('queue', V.sec === 'needs'); document.body.classList.toggle('calm', ['needs', 'today', 'direction', 'work', 'system', 'product', 'knowledge'].includes(V.sec));
+  document.body.classList.toggle('queue', V.sec === 'needs'); document.body.classList.toggle('crew', V.sec === 'agents'); document.body.classList.toggle('calm', ['needs', 'agents', 'today', 'direction', 'work', 'system', 'product', 'knowledge'].includes(V.sec));
   document.body.classList.toggle('full', V.sec === 'system' || V.sec === 'product');
   document.title = `${title(s)}, ${V.p ? pn(V.p) : 'Chief of staff'}`;
   pg.innerHTML = '<nav id="toc" aria-label="On this page"></nav><div id="body">' + D.problems.map(x => `<p class="warn">${esc(x.source)} could not be read: ${esc(x.text)}</p>`).join('') + PAGE[V.sec]() + '</div>';
@@ -688,6 +727,7 @@ async function refresh() {
     } else if (r.status !== 304) throw new Error(await r.text());
     $('#gone')?.remove();
   } catch (e) { if (!$('#gone')) $('#page').insertAdjacentHTML('afterbegin', '<p class="warn" id="gone">The app is not answering, so this page may be out of date.</p>'); }
-  timer = setTimeout(refresh, Object.values(D?.inbox.going || {}).some(g => g.state === 'soon' || g.state === 'sending') || D?.chief.messages.some(m => m.busy) || D?.guides.some(g => g.steps.some(s => s.asks.some(q => q.busy))) ? 1200 : 10_000);
+  if (V.sec === 'agents' && !document.hidden) await readCrew();
+  timer = setTimeout(refresh, V.sec === 'agents' ? 4000 : Object.values(D?.inbox.going || {}).some(g => g.state === 'soon' || g.state === 'sending') || D?.chief.messages.some(m => m.busy) || D?.guides.some(g => g.steps.some(s => s.asks.some(q => q.busy))) ? 1200 : 10_000);
 }
 readUrl(); refresh();
