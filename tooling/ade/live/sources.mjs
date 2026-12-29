@@ -52,7 +52,7 @@ export async function findRepos(cfg) {
     return subs.map(async s => {
       const id = s ? `${d.name}/${s}` : d.name, sub = s && `products/${s}`;
       const last = +(await out('git', ['-C', repoDir, 'log', '--all', '-1', '--format=%ct', ...(s ? ['--', sub] : [])])) * 1000;
-      return { id, name: cfg.names[id] || (s ? s[0].toUpperCase() + s.slice(1).replace(/-/g, ' ') : id), dir: path.join(repoDir, sub), repoDir, sub, company: s ? d.name : '', last };
+      return { id, name: cfg.names[id] || top(read(path.join(repoDir, sub, 'product/product.yaml')), 'name') || (s ? s[0].toUpperCase() + s.slice(1).replace(/-/g, ' ') : id), dir: path.join(repoDir, sub), repoDir, sub, company: s ? d.name : '', last };
     });
   }));
   return found.filter(p => p.company || p.last > Date.now() - cfg.activeDays * DAY).sort((a, b) => b.last - a.last);
@@ -84,6 +84,21 @@ export function productModel(dir) {
     name: (b.match(/^\s*name:\s*(.*)$/m) || [])[1]?.trim().replace(/^(['"])(.*)\1$/, '$2') || '',
     cases: ((b.match(/use_cases:([\s\S]*?)(?=\n\s*[a-z_]+:|$)/) || [])[1]?.match(/[A-Z]+-\d+/g) || []).map(id => cases[id] || { id, title: id, status: '' }),
   }));
+}
+
+// ---------- what the repo says about itself: product/product.yaml, and the files it points at
+const wrapped = s => s.replace(/<!--[\s\S]*?-->/g, '').replace(/([^\n|>])\n(?=[^\s|>#`~*+-]|\*\*|\*[^\s*])(?!\d+[.)] )/g, (all, c, at, t) => /^\s*(#|\||```|---)/.test(t.slice(t.lastIndexOf('\n', at) + 1)) ? all : c + ' '); // one paragraph is one line
+export function written(dir) {
+  const y = read(path.join(dir, 'product/product.yaml')), missing = [];
+  // Only Markdown inside the product's own folder is ever read
+  const at = f => { try { const root = fs.realpathSync(dir), r = fs.realpathSync(path.join(dir, f)); return r.startsWith(root + path.sep) && (fs.statSync(r).isDirectory() || /\.md$/.test(r)) ? r : ''; } catch { return ''; } };
+  const find = (key, usual) => { const said = top(y, key); if (said && !at(said)) missing.push(said); return said ? at(said) && said : usual.find(at) || ''; };
+  const text = f => wrapped(read(at(f)).slice(0, 60_000)), title = t => plain((t.match(/^#+ +(.*)$/m) || [])[1] || '');
+  const parts = t => t.split(/^(?=## )/m).map(s => ({ title: /^## /.test(s) ? title(s) : '', text: s.replace(/^\s*#{1,2} .*\n?/, '').trim() })).filter(s => s.text);
+  const file = find('direction', ['product/direction.md', 'product/discovery/brief.md']), d = find('decisions', ['product/decisions', 'product/discovery/decisions.md']);
+  const L = !d ? [] : fs.statSync(at(d)).isDirectory() ? fs.readdirSync(at(d)).filter(f => /^[^_].*\.md$/.test(f) && f !== 'README.md').sort().reverse().map(f => path.join(d, f)).filter(at).map(f => { const t = text(f); return { file: f, title: title(t) || NAME(f), text: t.replace(/^\s*# .*\n?/, '').trim() }; })
+    : parts(text(d)).filter(s => s.title).map(s => ({ file: d, ...s }));
+  return { about: top(y, 'about'), direction: file ? { file, parts: parts(text(file)) } : null, choices: L.slice(0, 60), missing };
 }
 
 const HOSTS = [['Cloudflare Workers', /(^|\/)wrangler\.(jsonc?|toml)$/], ['Vercel', /(^|\/)vercel\.json$/], ['Fly.io', /(^|\/)fly\.toml$/],
@@ -128,8 +143,9 @@ export async function readRepo(p, asked = {}) {
   const all = !repo ? [] : await (asked[repo] ||= attempt(`Pull requests for ${repo}`, () => pulls(repo), []));
   const mine = p.sub ? all.filter(x => x.files.some(f => f.startsWith(p.sub + '/'))) : all;
   const prs = mine.filter(x => x.state === 'OPEN'), runPrs = Object.fromEntries(all.filter(x => x.run).map(x => [x.run, { n: x.n, state: x.state }]));
+  const own = written(p.dir);
   return {
-    ...p, repo, about: about(p.dir), branch: branch.trim(), unsaved: dirty.split('\n').filter(Boolean).length,
+    ...p, repo, about: own.about || about(p.dir), direction: own.direction, choices: own.choices, missing: own.missing, branch: branch.trim(), unsaved: dirty.split('\n').filter(Boolean).length,
     commits: log.split('\n').filter(Boolean).map(l => { const [h, t, who, ...s] = l.split('\t'); return { h, at: t * 1000, who, text: s.join(' ') }; }),
     copies: trees.split('\n\n').slice(1).map(b => ({ dir: (b.match(/^worktree (.*)$/m) || [])[1], branch: (b.match(/^branch refs\/heads\/(.*)$/m) || [])[1] || '' })).filter(t => t.dir),
     prs, runPrs, prStates: Object.fromEntries(all.map(x => [x.n, x.state])), milestones: productModel(p.dir), pictures: await pictures(p, files), drawings: await drawings(p.dir, files),

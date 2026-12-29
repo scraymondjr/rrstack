@@ -9,7 +9,7 @@ import { makeEdits } from './edits.mjs';
 import { makeOutside } from './outside.mjs';
 import { makeTerminals } from './terminals.mjs';
 import { forPhone, honest, looksLikeSteps, makeGuides } from './guides.mjs';
-import { filesIn, lastWords, question, owner, productModel, makeSources } from './sources.mjs';
+import { written, filesIn, lastWords, question, owner, productModel, makeSources } from './sources.mjs';
 import { makeServer } from './server.mjs';
 import { tidy } from './digest.mjs';
 import { brief, makeDrive, nextStep } from './drive.mjs';
@@ -63,6 +63,18 @@ execFileSync('git', ['init', '-q', dir]);
 execFileSync('git', ['-C', dir, 'add', '.']);
 execFileSync('git', ['-C', dir, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-qm', 'Start']);
 
+test('a repo says its own direction and decisions, and can point at files it already has', () => {
+  const d = path.join(box, 'says'), put = (f, s) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), s); };
+  put('README.md', '# x\n'); assert.deepEqual(written(d), { about: '', direction: null, choices: [], missing: [] });
+  put('product/direction.md', '# Direction\n\n## The problem\n\nLong line\nthat wraps.\n\n- a\n- b\n\n## Who it is for\n\n<!-- fill in -->\n');
+  assert.deepEqual(written(d).direction, { file: 'product/direction.md', parts: [{ title: 'The problem', text: 'Long line that wraps.\n\n- a\n- b' }] });
+  put('docs/VISION.md', '# Vision\n\nOne line.\n\n## Now\n\nThis.\n'); put('docs/decisions/0001-a.md', '# First\n\nWhy.\n'); put('docs/decisions/0002-b.md', '# Second\n\nWhy.\n');
+  put('product/product.yaml', 'name: X\nabout: "What it is: a thing"\ndirection: docs/VISION.md\ndecisions: docs/decisions/\n');
+  let w = written(d); assert.equal(w.about, 'What it is: a thing'); assert.deepEqual(w.direction.parts.map(p => p.title), ['', 'Now']); assert.deepEqual(w.choices.map(c => c.title), ['Second', 'First']);
+  put('product/discovery/decisions.md', '# Decisions\n\nCopy here.\n\n## Keep it\n\nWorks.\n'); fs.writeFileSync(path.join(box, 'secret.md'), '# no'); fs.symlinkSync(path.join(box, 'secret.md'), path.join(d, 'out.md')); put('.env', 'K=1');
+  for (const f of ['../secret.md', 'out.md', '.env', 'gone.md']) { put('product/product.yaml', `direction: ${f}\n`); w = written(d); assert.equal(w.direction, null); assert.deepEqual(w.missing, [f]); }
+  assert.deepEqual(w.choices.map(c => c.title), ['Keep it']);
+});
 test('milestones keep their order, and a feature with no file still shows', () => {
   const [m] = productModel(dir);
   assert.deepEqual(m.cases.map(c => [c.id, c.title, c.status]), [['UC-01', 'See it', 'done'], ['UC-02', 'UC-02', '']]);
