@@ -30,6 +30,7 @@ To add another agent, add a line to `HARNESS` in `harness.mjs`.
 | Products | Git repos in `~/Code` with commits in the last 45 days. A repo listed in `companies` is not a product: each folder in its `products/` is one. |
 | Open chats, and what they ask you | `claude agents --json`, and the end of each chat's file |
 | Topics and decisions | An optional SQLite file of past chats (`topicsDb`) |
+| Name, one line, direction and written decisions | `product/product.yaml` and `product/direction.md` in each repo. See [the product-model format](../../../core/skills/product-model/reference/format.md) |
 | Milestones and features | `product/` in each repo, as the product-model skill writes it |
 | Knowledge subjects and map areas | Worked out by a small Claude model from the records above. A map made without a feature list says it is a draft. |
 | Pull requests | `gh` |
