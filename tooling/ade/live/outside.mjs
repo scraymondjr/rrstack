@@ -40,8 +40,8 @@ export function makeOutside(cfg, { sources, drive }) {
       wait_for_owner: ['Stop a feature from being started until the owner has checked something. Only the owner can lift it.', obj({ product: PRODUCT, feature: S('Feature ID that must wait, such as UC-02'), why: S('What the owner has to check first, in one sentence') }, ['product', 'feature', 'why']), async a => { const [p] = await product(a.product), c = feature(p, a.feature); await drive.hold(p.id, c.id, a.why, by); return `"${c.title}" in ${p.name} now waits for the owner.`; }],
     };
     return Object.fromEntries(Object.entries(T).map(([n, [d, shape, run]]) => [n, [d, shape, async a => {
-      const note = (text, no = false) => { k.at = Date.now(); if (n !== 'status') { A.log.push({ at: k.at, name: k.name, p: k.products.includes(a.product) ? a.product : k.products[0], text: cut(text, 400), ...(no && { no }) }); A.log = [...A.log.filter(e => !e.no).slice(-200), ...A.log.filter(e => e.no).slice(-50)].sort((x, y) => x.at - y.at); } save(); };
-      try { for (const [x, v] of Object.entries(a)) if (typeof v !== 'string') throw new Error(`"${x}" must be text.`); const r = await run(a); note(r); return r; } catch (e) { note(`Refused: ${n}. ${e.message}`, true); throw e; }
+      const note = (text, no = false) => { k.at = Date.now(); if (n !== 'status') { A.log.push({ at: k.at, name: k.name, key: k.id, p: k.products.includes(a.product) ? a.product : k.products[0], text: cut(text, 400), ...(no && { no }) }); A.log = [...A.log.filter(e => !e.no).slice(-200), ...A.log.filter(e => e.no).slice(-50)].sort((x, y) => x.at - y.at); } save(); };
+      try { for (const [x, v] of Object.entries(a)) if (typeof v !== 'string') throw new Error(`"${x}" must be text.`); if (n !== 'status' && A.log.filter(e => !e.no && e.key === k.id && Date.now() - e.at < 3600_000).length >= 20) throw new Error('That is 20 changes in an hour, the most a session can make.'); const r = await run(a); note(r); return r; } catch (e) { note(`Refused: ${n}. ${e.message}`, true); throw e; }
     }]]));
   }
   return {

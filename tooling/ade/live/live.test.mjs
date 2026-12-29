@@ -207,5 +207,6 @@ test('another session can only do what its key allows, and never passes a step t
   drive.lift('a', 'UC-2'); await T.start_next[2]({ product: 'a' }); const R = drive.view(ps).runs; assert.equal(R.at(-1).by, 'The session "Other"'); 
   await T.link_pull_request[2]({ product: 'a', run: R[0].id, pull_request: '7' }); assert.equal(drive.view(ps).runs[0].state, 'review');
   drive.drop(R.at(-1).id); await T.start_next[2]({ product: 'a' }); await assert.rejects(T.start_next[2]({ product: 'a' }), /daily limit/); // listed work does not use up the day
+  await assert.rejects((async () => { for (let i = 0; i < 21; i++) await T2.set_goal[2]({ product: 'a', goal: 'G' + i }); })(), /20 changes/);
   O.revoke(O.view().keys[0].id); assert.equal(O.knows(key), false);
 });
