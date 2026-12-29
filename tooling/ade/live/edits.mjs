@@ -17,7 +17,7 @@ export function makeEdits(cfg, { guides, sources }) {
   const E = { decisions: {}, added: [], later: {}, log: [], ...(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}) };
   const save = () => { fs.writeFileSync(file + '.new', JSON.stringify(E), { mode: 0o600 }); fs.renameSync(file + '.new', file); };
   const kinds = {
-    guide: { get: k => { const g = guides().get(k); return g && { steps: g.steps, tell: g.tell, title: g.title }; }, set: (k, v) => { const g = guides().get(k); if (!g || !v) throw new Error('That checklist is gone.'); const asks = new Map(g.steps.map(s => [s.id, s.asks])); Object.assign(g, v); for (const s of g.steps) s.asks = asks.get(s.id) || s.asks; guides().save(); } },
+    guide: { get: k => { const g = guides().get(k); return g && { steps: g.steps.map(s => s.private ? { ...s, blocks: 'private', values: {} } : s), tell: g.tell, title: g.title }; }, set: (k, v) => { const g = guides().get(k); if (!g || !v) throw new Error('That checklist is gone.'); const now = new Map(g.steps.map(s => [s.id, s])), asks = new Map(g.steps.map(s => [s.id, s.asks])); Object.assign(g, v); for (const s of g.steps) { s.asks = asks.get(s.id) || s.asks; if (s.blocks === 'private') Object.assign(s, { blocks: now.get(s.id)?.blocks || [], values: now.get(s.id)?.values || {} }); } guides().save(); } },
     decision: { get: k => E.decisions[k], set: (k, v) => { if (v) E.decisions[k] = v; else delete E.decisions[k]; } },
     added: { get: k => E.added.find(d => d.id === k), set: (k, v) => { E.added = E.added.filter(d => d.id !== k); if (v) E.added.push(v); } },
     later: { get: k => E.later[k], set: (k, v) => { if (v) E.later[k] = v; else delete E.later[k]; } },

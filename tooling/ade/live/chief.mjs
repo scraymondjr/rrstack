@@ -36,7 +36,7 @@ export async function speak(TOOLS, msg) {
     const tool = Object.hasOwn(TOOLS, msg.params?.name) && TOOLS[msg.params.name], args = msg.params?.arguments || {};
     try {
       if (!tool) throw new Error('No such tool.');
-      for (const k of tool[1].required) if (typeof args[k] !== 'string' || !args[k].trim()) throw new Error(`"${k}" is missing.`);
+      for (const k of tool[1].required) if (args[k] === undefined || tool[1].properties[k].type === 'string' && (typeof args[k] !== 'string' || !args[k].trim())) throw new Error(`"${k}" is missing.`);
       return reply({ content: [{ type: 'text', text: cut(await tool[2](args), 60_000) }] });
     } catch (e) { return reply({ isError: true, content: [{ type: 'text', text: e.message }] }); }
   }

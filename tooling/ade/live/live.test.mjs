@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { makeEdits } from './edits.mjs';
 import { makeOutside } from './outside.mjs';
 import { makeTerminals } from './terminals.mjs';
-import { honest, looksLikeSteps } from './guides.mjs';
+import { forPhone, honest, looksLikeSteps, makeGuides } from './guides.mjs';
 import { filesIn, lastWords, question, owner, productModel, makeSources } from './sources.mjs';
 import { makeServer } from './server.mjs';
 import { tidy } from './digest.mjs';
@@ -35,7 +35,7 @@ test('steps for the person are found under later chatter, and only commands the 
   assert.equal(w.todo.text, steps); assert.match(w.said, /Sign up[\s\S]*Nothing new/);
   assert.equal(looksLikeSteps('Which one?\n\n> 1. A\n> 2. B'), false);
   const g = honest({ steps: [{ commands: ['! fly auth signup', 'rm -rf x'], links: [{ url: 'https://evil.example' }] }] }, steps);
-  assert.deepEqual(g.steps[0], { commands: ['fly auth signup'], links: [] });
+  assert.deepEqual(g.steps[0], { commands: ['fly auth signup'], links: [], pictures: [] });
 });
 test('a question the person already answered is not shown again', () => {
   const asked = [line('user', 'fix it'), line('assistant', [{ type: 'text', text: 'Merge?' }])];
@@ -209,4 +209,22 @@ test('another session can only do what its key allows, and never passes a step t
   drive.drop(R.at(-1).id); await T.start_next[2]({ product: 'a' }); await assert.rejects(T.start_next[2]({ product: 'a' }), /daily limit/); // listed work does not use up the day
   await assert.rejects((async () => { for (let i = 0; i < 21; i++) await T2.set_goal[2]({ product: 'a', goal: 'G' + i }); })(), /20 changes/);
   O.revoke(O.view().keys[0].id); assert.equal(O.knows(key), false);
+});
+test('a step keeps the picture it needs, and a phone link becomes a QR code unless it carries a secret', () => {
+  const s = pictures => ({ steps: [{ commands: [], pictures, links: [{ url: 'https://a.example/t', label: 'T', phone: true }] }] }), files = [{ file: '/x/new.png', text: 'Open https://a.example/t' }, { file: '/x/old.png', text: '' }];
+  const g = honest(s([1, 1, 7]), 'Scan the code I sent', files).steps[0]; assert.deepEqual(g.pictures, ['/x/new.png']); assert.equal(g.links.length, 1);
+  assert.equal(honest(s([1]), 'Scan the code I sent').steps[0].links.length, 0);
+  assert.equal(forPhone({ url: 'https://a.example/t', phone: true }), true); for (const url of ['https://a.example/?token=x', 'https://a.example/#setup-0123456789012345678901', 'https://me:pw@a.example/']) assert.equal(forPhone({ url, phone: true }), false);
+});
+test('an agent builds a step from pieces, gets answers back as data, and cannot send anything else', async () => {
+  const png = path.join(box, 'shot.png'); fs.writeFileSync(png, 'x'); const sent = [], data = path.join(box, 'blocks'); let working = true;
+  const chief = { sendTo: async (c, t) => { if (working) throw new Error('That chat is working right now.'); sent.push(t); } }, G = makeGuides({ ...cfg, data }, {}, chief, {}), who = { p: 'a', chat: 'c', name: 'N' }, shelf = path.join(data, 'step-files');
+  const one = (blocks, more) => ({ title: 'T', steps: [{ title: 'Test it', blocks, ...more }] }), link = 'https://a.example/#setup=12345678';
+  for (const bad of [[{ type: 'html', text: '<script>' }], [{ type: 'picture', file: '/etc/passwd' }], [{ type: 'link', url: 'javascript:alert(1)' }], [{ type: 'qr', url: link }], [{ type: 'choice', question: 'Q', options: ['a'] }], []]) assert.throws(() => G.show('k', who, one(bad)));
+  const { list, steps: [{ step }] } = G.show('k', who, one([{ type: 'qr', url: link }, { type: 'picture', file: png }, { type: 'checklist', items: ['Lock', 'Reopen'] }, { type: 'choice', question: 'One prompt?', options: ['Yes', 'No'], recommended: 'Yes' }, { type: 'answer', question: 'Numbers' }], { private: true }));
+  assert.equal(fs.readdirSync(shelf).length, 1); fs.rmSync(png); assert.throws(() => G.change('other', step, { done: true })); assert.deepEqual(G.read('other'), []);
+  await assert.rejects(G.answer(list, step, { 4: '12 ms' }), /One prompt/); assert.throws(() => G.value(list, step, 3, 9)); G.value(list, step, 3, 0); G.value(list, step, 2, [true, false]);
+  assert.match(await G.answer(list, step, { 4: '12 ms' }), /when it stops/); working = false; await G.deliver(); await G.deliver(); assert.equal(sent.length, 1); assert.match(sent[0], /One prompt\?\n  Yes[^]*12 ms/);
+  assert.deepEqual(G.read('k')[0].steps[0].answers[2], { question: 'Numbers', answer: '12 ms' }); assert.ok(G.view()[0].sent);
+  assert.equal(fs.readdirSync(shelf).length, 0); assert.ok(!fs.readFileSync(path.join(data, 'guides.json'), 'utf8').includes(link)); // private pieces are gone
 });
