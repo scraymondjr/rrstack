@@ -121,16 +121,19 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces) {
 
   // ---------- talking
   const STEP = { briefing: 'Looking across every product', read_product: 'Reading a product', read_chat: 'Reading a chat', find: 'Searching past chats', change_step: 'Changing a step', add_step: 'Adding a step', remove_step: 'Removing a step', save_for_later: 'Saving it for later', bring_back: 'Bringing it back', change_decision: 'Changing a decision', add_decision: 'Recording a decision', propose_reply: 'Writing a reply for you to check', propose_work: 'Writing a task for you to check', propose_goal: 'Writing a goal for you to check' };
-  function ask(text, about, port, item = '') {
-    if (child) throw new Error('I am still on your last message.');
-    const m = { id: crypto.randomUUID(), at: Date.now(), ask: cut(text, 8000), about: cut(about || '', 300), item: cut(item, 300), text: '', step: 'Thinking', busy: true, actions: [] };
+  /** One main conversation, and threads about one item each. A thread has its own memory. Messages from before threads belong to their item's thread. */
+  const threadOf = m => m.t || (m.item && m.item !== 'chief:' ? 'i:' + m.item : '');
+  function ask(text, about, port, item = '', t = '') {
+    if (child) throw new Error('I am still answering another message. Try again when it is done.');
+    const before = S.messages.filter(m => t && threadOf(m) === t && !m.failed).slice(-6), of = t ? (S.threads ||= {})[t] : S.session;
+    const m = { id: crypto.randomUUID(), at: Date.now(), ask: cut(text, 8000), about: cut(about || '', 300), item: cut(item, 300), ...(t && { t }), text: '', step: 'Thinking', busy: true, actions: [] };
     S.messages.push(m); save();
     const conf = path.join(dir, 'tools.json');
     fs.writeFileSync(conf, JSON.stringify({ mcpServers: { ade: { type: 'http', url: `http://127.0.0.1:${port}/mcp`, headers: { Authorization: `Bearer ${key}` } } } }), { mode: 0o600 });
-    const fresh = !S.session, id = S.session || crypto.randomUUID();
+    const fresh = !of, id = of || crypto.randomUUID(), remember = x => { if (t) S.threads[t] = x; else S.session = x; };
     child = spawn(cfg.claude, ['-p', fresh ? '--session-id' : '--resume', id, '--model', cfg.chiefModel, '--tools', '', '--strict-mcp-config', '--mcp-config', conf, '--allowedTools', 'mcp__ade', '--permission-mode', 'dontAsk', '--setting-sources', '', '--disable-slash-commands', '--output-format', 'stream-json', '--verbose', '--system-prompt', SYSTEM],
       { cwd: dir, env: claudeEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
-    let buf = '', err = '', result = null; const me = child, said = `${about ? `[The person is looking at: ${about}${item ? `. Its ID: ${item.slice(item.indexOf(':') + 1)}` : ''}. Today is ${new Date().toDateString()}]\n\n` : ''}${text}`, seen = watch({ who: 'Chief of staff', rules: SYSTEM, given: said });
+    let buf = '', err = '', result = null; const me = child, said = `${about || item ? `[The person is looking at: ${about || 'something without a name'}${item ? `. Its ID: ${item.slice(item.indexOf(':') + 1)}` : ''}. Today is ${new Date().toDateString()}]\n\n` : ''}${fresh && before.length ? `[Earlier in this thread]\n${before.map(x => `Person: ${x.ask}\nYou: ${x.text}`).join('\n\n')}\n\n[Now]\n` : ''}${text}`, seen = watch({ who: 'Chief of staff', rules: SYSTEM, given: said });
     const timer = setTimeout(() => me.kill(), 300_000);
     const line = l => { let e; try { e = JSON.parse(l); } catch { return; } seen.event(e); if (e.type === 'result') result = e; else if (e.type === 'assistant') for (const b of e.message?.content || []) if (b.type === 'tool_use') m.step = STEP[b.name.replace('mcp__ade__', '')] || m.step; };
     me.stdout.setEncoding('utf8').on('data', d => { buf += d; const L = buf.split('\n'); buf = L.pop(); L.forEach(line); });
@@ -138,8 +141,8 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces) {
     me.stdin.on('error', () => {});
     const end = () => {
       if (!m.busy) return; clearTimeout(timer); if (buf) line(buf); child = null; m.busy = false; m.trace = traces.keep(m.id, seen);
-      if (result && !result.is_error) { m.text = result.result; S.session = result.session_id || id; }
-      else { m.failed = true; m.text = m.stopped ? 'Stopped.' : `I could not finish. ${cut(String(result?.result || err || 'Claude did not start.').trim(), 400)}`; if (!fresh && /no conversation found/i.test(m.text)) S.session = ''; }
+      if (result && !result.is_error) { m.text = result.result; remember(result.session_id || id); }
+      else { m.failed = true; m.text = m.stopped ? 'Stopped.' : `I could not finish. ${cut(String(result?.result || err || 'Claude did not start.').trim(), 400)}`; if (!fresh && /no conversation found/i.test(m.text)) remember(''); }
       save();
     };
     me.on('error', e => { err = e.message; end(); }); me.on('close', end);
@@ -159,6 +162,6 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces) {
   return {
     key, mcp, reads, ask, act, sendTo, terminalOf: async id => terminalOf((await sources.freshChats()).find(c => c.id === id) || {}),
     stop() { const m = S.messages.findLast(x => x.busy); if (m) m.stopped = true; child?.kill(); },
-    view: () => { const messages = S.messages.slice(-60), used = new Set(messages.flatMap(m => m.actions || [])); return { messages, actions: S.actions.filter(a => used.has(a.id)) }; },
+    view: () => { const main = S.messages.filter(m => !threadOf(m)).slice(-60), left = {}, messages = S.messages.toReversed().filter(m => { const t = threadOf(m); return t ? (left[t] = (left[t] || 0) + 1) <= 40 || (m.actions || []).some(id => S.actions.find(a => a.id === id)?.state === 'waiting') : main.includes(m); }).reverse(), used = new Set(messages.flatMap(m => m.actions || [])); return { messages, actions: S.actions.filter(a => used.has(a.id)) }; },
   };
 }

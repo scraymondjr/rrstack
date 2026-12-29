@@ -9,6 +9,8 @@ import { makeEdits } from './edits.mjs';
 import { makeOutside } from './outside.mjs';
 import { makeTerminals } from './terminals.mjs';
 import { forPhone, honest, looksLikeSteps, makeGuides } from './guides.mjs';
+import { spawnSync } from 'node:child_process';
+import { makeChief } from './chief.mjs';
 import { makeInbox, checked, waits } from './inbox.mjs';
 import { bars, doing, makeAgents } from './agents.mjs';
 import { watch, makeTraces } from './trace.mjs';
@@ -304,4 +306,23 @@ test('what each agent is doing is read from its own record, a piece at a time', 
   fs.writeFileSync(h1, ''); A.view(S, []); fs.writeFileSync(h1, row('assistant', [null, { type: 'tool_use' }], 0) + 'null\n' + ends); assert.equal(A.view(S, []).working, 2);
   const more = use('Bash', { description: 'Shipping it' }, 0); fs.appendFileSync(a, more.slice(0, 30)); assert.equal(A.view(S, []).chats[0].now, 'Changing two.md'); fs.appendFileSync(a, more.slice(30)); assert.equal(A.view(S, []).chats[0].now, 'Shipping it');
   assert.deepEqual(bars([1, 3, 9, 2]), [[1, 3], [9, 9]]); assert.equal(doing('mcp__x__read_product', {}), 'Using read product'); assert.equal(doing('WebFetch', { url: 'nonsense' }), 'Reading a web page');
+});
+
+test('each thread has its own memory, with the step helper and with the chief of staff', async () => {
+  const data = path.join(box, 'threads'), fake = path.join(box, 'fake-claude'), log = path.join(box, 'said.jsonl'); fs.mkdirSync(data, { recursive: true });
+  fs.writeFileSync(fake, `#!/usr/bin/env node\nlet s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=process.argv,i=a.indexOf('--resume'),n=a.indexOf('--session-id');require('fs').appendFileSync(${JSON.stringify(log)},JSON.stringify({resumed:i>0?a[i+1]:'',s})+'\\n');setTimeout(()=>console.log(JSON.stringify({type:'result',result:'Answer',session_id:i>0?a[i+1]:a[n+1]})),60)})\n`, { mode: 0o755 });
+  const said = () => fs.readFileSync(log, 'utf8').trim().split('\n').map(l => JSON.parse(l)), until = async f => { for (let i = 0; i < 200 && !f(); i++) await new Promise(r => setTimeout(r, 25)); assert.ok(f()); }, c = { ...cfg, data, claude: fake }, T = { keep: id => id };
+  fs.writeFileSync(path.join(data, 'guides.json'), JSON.stringify({ list: [{ id: 'g', title: 'G', why: '', source: 'x', chat: 'c', steps: [{ id: 's', title: 'S', actions: [], commands: [], links: [], works: '', done: false, asks: [{ q: 'From before', a: 'Old answer', at: 1 }] }] }], done: {} }));
+  const G = makeGuides(c, { talk: async () => [] }, {}, { tools: () => ({}) }, T), asks = () => G.view()[0].steps[0].asks;
+  await G.ask('g', 's', 'One', 1, 'a'); await G.ask('g', 's', 'Two', 1, 'b'); await assert.rejects(G.ask('g', 's', 'Too soon', 1, 'a'), /Still answering/); await until(() => asks().every(q => !q.busy)); // two threads run side by side
+  await G.ask('g', 's', 'Three', 1, 'a'); await G.ask('g', 's', 'Four', 1); await until(() => asks().every(q => !q.busy)); const at = w => said().find(x => x.s.endsWith('now: ' + w)).s;
+  assert.match(at('Three'), /Earlier question: One/); assert.doesNotMatch(at('Three'), /Two|From before/); assert.match(at('Four'), /From before/); assert.doesNotMatch(at('Four'), /One/);
+  fs.writeFileSync(path.join(data, 'chief.json'), JSON.stringify({ session: 'main', messages: [{ id: 'm0', at: 1, ask: 'Old one', text: 'Old answer', item: 'pr:a|1', actions: [] }], actions: [] }));
+  const C = makeChief(c, { state: async () => ({}) }, {}, {}, { tools: () => ({}) }, () => G, T), tell = async (...x) => { C.ask(...x); await until(() => !C.view().messages.some(m => m.busy)); return said().at(-1); };
+  assert.equal((await tell('Hi', '', 1)).resumed, 'main'); const first = await tell('About it', 'PR', 1, 'pr:a|1', 'i:pr:a|1'); assert.equal(first.resumed, ''); assert.match(first.s, /Old one[\s\S]*Old answer/); // an older talk about an item goes on in its thread
+  const again = await tell('More', 'PR', 1, 'pr:a|1', 'i:pr:a|1'); assert.ok(again.resumed && again.resumed !== 'main'); assert.doesNotMatch(again.s, /Old one/); assert.equal((await tell('New', 'PR', 1, 'pr:a|1', 'x1')).resumed, ''); assert.equal((await tell('Back', '', 1)).resumed, 'main');
+});
+
+test('the code of the page itself has no mistakes that stop it from loading', () => {
+  for (const f of ['app.js', 'diagram.js', 'terminal.js']) { const copy = path.join(box, f.replace('.js', '.mjs')); fs.copyFileSync(path.join(import.meta.dirname, f), copy); const r = spawnSync(process.execPath, ['--check', copy], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); }
 });

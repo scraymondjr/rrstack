@@ -45,7 +45,7 @@ export function makeServer(cfg = loadConfig()) {
     const s = await sources.state(), c = s.chats.find(x => L.terminal && drive.terminalOf(x.pid) === L.terminal); return JSON.stringify(guides.show(from, { p: L.p, chat: c?.id || '', name: c?.name || L.name, dir: s.products.find(p => p.id === L.p)?.dir }, spec));
   };
   const POST = {
-    '/api/ask': (b, port) => chief.ask(text(b), typeof b.about === 'string' ? b.about : '', port, typeof b.item === 'string' ? b.item : ''),
+    '/api/ask': (b, port) => chief.ask(text(b), typeof b.about === 'string' ? b.about : '', port, typeof b.item === 'string' ? b.item : '', typeof b.t === 'string' ? b.t.slice(0, 320) : ''),
     '/api/stop': () => chief.stop(),
     '/api/act': b => chief.act(b.id, b.send === true, b.text),
     '/api/set': b => drive.set(b.p, b),
@@ -74,7 +74,7 @@ export function makeServer(cfg = loadConfig()) {
     '/api/undo': b => edits.undo(b.id),
     '/api/step/value': b => guides.value(b.id, b.n, b.k, b.v),
     '/api/step/answer': b => guides.answer(b.id, b.n, b.values),
-    '/api/step/ask': (b, port) => guides.ask(b.id, b.n, text(b), port),
+    '/api/step/ask': (b, port) => guides.ask(b.id, b.n, text(b), port, typeof b.t === 'string' ? b.t.slice(0, 40) : ''),
     '/api/step/send': b => guides.send(b.id, b.n, b.k, text(b)),
     '/api/step/run': async b => { const r = await guides.run(b.id, b.n, b.i); return terms.add(r.t, r.p, r.name); },
     '/api/term/open': async b => { const s = await sources.state(), p = s.products.find(x => x.id === b.p); return terms.open(p?.id || '', p?.dir || (Object.hasOwn(cfg.companies, b.p) ? path.join(cfg.root, b.p) : cfg.root), p?.name || cfg.companies[b.p] || 'All products'); },
