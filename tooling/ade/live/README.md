@@ -59,3 +59,12 @@ The app is an MCP server for its own assistants (`/mcp`), with a new key for eac
 ## Opening something
 
 What you click becomes the page: its row grows into a sheet, and the page it came from folds into a labelled edge above it. Going deeper adds another edge. Press an edge, **Back**, Esc, or the browser's Back to return to the same row, at the same place. The arrows step through the list you opened it from. The chief of staff's chat is the one thing that opens beside the page. Browsers without view transitions, and people who ask for less motion, get the same without the animation.
+
+## Letting another session in
+
+An agent session outside the app, such as a Claude Code chat in a product's own folder, can use the same `/mcp` address with a key of its own (`outside.mjs`). Open a product, go to System, and press **Let a session in**. It gives one `claude mcp add` line to run in that session's folder. The key is shown once, and only its fingerprint is kept, in the data folder. It still works after a restart, until **Take back**.
+
+- **It can:** see goals, next steps, work, waiting points and pull requests; set a goal; start the next step; list work started elsewhere; and make a feature wait for the owner.
+- **It cannot:** merge, approve, publish, turn on Keep going, use a terminal, lift a waiting point, change its own access, or open a product its key was not made for.
+- **Limits:** the daily limit and the at-once limit apply, and a session can make 20 changes an hour. Changes and refusals are written down under the session's name. A goal it writes reaches agents marked as not written by you, and cannot replace the rules. Agents follow that as an instruction: it is not a lock.
+- **Waiting for the owner:** a feature marked this way, and what comes after it in its milestone, is not started by a session or by Keep going until you press **I checked it, allow**. A project's lead is told about it, but runs its own work, so for a lead this is an instruction and not a lock.
