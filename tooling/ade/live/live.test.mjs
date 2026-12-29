@@ -1,0 +1,172 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { execFileSync } from 'node:child_process';
+import { makeTerminals } from './terminals.mjs';
+import { honest, looksLikeSteps } from './guides.mjs';
+import { filesIn, lastWords, question, owner, productModel, makeSources } from './sources.mjs';
+import { makeServer } from './server.mjs';
+import { tidy } from './digest.mjs';
+import { brief, makeDrive, nextStep } from './drive.mjs';
+
+const line = (type, content, more = {}) => JSON.stringify({ type, timestamp: '2026-01-02T03:04:05Z', message: { content }, ...more });
+
+test('a question block at the end of an answer is found, with its options', () => {
+  assert.equal(question('Done.\n\n| a | b |\n\nMore text here.\n\n> Which one first?\n> 1. **This** `[y]`\n> 2. That'), 'Which one first?\n1. **This** `[y]`\n2. That');
+  assert.equal(question('All finished. Nothing to decide.'), '');
+  assert.equal(question('> Old quote?\n\n' + 'A long answer. '.repeat(20)), '');
+  assert.equal(question('I fixed it.\nShall I merge?'), 'Shall I merge?');
+});
+test('a plan waiting for comments counts as a question', () => {
+  assert.match(question('Work is done.\n\nThe plan is in `/tmp/x/plan-for-review.md`. Reply "y" to accept.'), /^The plan/);
+  assert.equal(question('I updated the plan.'), '');
+});
+test('only plans and pictures that an answer names, and that exist, can be shown', () => {
+  const md = path.join(dir, 'plan.md'), link = path.join(dir, 'link.md'); fs.writeFileSync(md, '# Plan'); fs.symlinkSync(path.join(dir, 'secret.txt'), link);
+  assert.deepEqual(filesIn(`See \`${md}\`, ${path.join(dir, 'secret.txt')}, ${link} and ${dir}/gone.md.`), [md]);
+});
+test('steps for the person are found under later chatter, and only commands the agent wrote are kept', () => {
+  const steps = 'I need two things from you.\n\n1. Sign up: type `! fly auth signup`.\n2. Buy the domain.', w = lastWords([line('user', 'go'), line('assistant', [{ type: 'text', text: steps }]), line('assistant', [{ type: 'text', text: 'Nothing new.' }])].join('\n'));
+  assert.equal(w.todo.text, steps); assert.match(w.said, /Sign up[\s\S]*Nothing new/);
+  assert.equal(looksLikeSteps('Which one?\n\n> 1. A\n> 2. B'), false);
+  const g = honest({ steps: [{ commands: ['! fly auth signup', 'rm -rf x'], links: [{ url: 'https://evil.example' }] }] }, steps);
+  assert.deepEqual(g.steps[0], { commands: ['fly auth signup'], links: [] });
+});
+test('a question the person already answered is not shown again', () => {
+  const asked = [line('user', 'fix it'), line('assistant', [{ type: 'text', text: 'Merge?' }])];
+  assert.equal(lastWords(asked.join('\n')).question, 'Merge?');
+  assert.equal(lastWords([...asked, line('user', 'yes')].join('\n')).question, '');
+});
+test('tool results, sub-agents and summaries are not mistaken for the person', () => {
+  const w = lastWords(['{"cut off', line('user', 'real words'), line('user', [{ type: 'tool_result', content: 'x' }]), line('user', 'sub', { isSidechain: true }), line('user', 'This session is being continued from before'), line('assistant', [{ type: 'text', text: 'ok' }])].join('\n'));
+  assert.equal(w.asked, 'real words'); assert.equal(w.said, 'ok');
+});
+test('a chat in a working copy belongs to its product, and a similar name does not', () => {
+  const P = [{ id: 'app', dir: '/c/app' }, { id: 'apple', dir: '/c/apple' }];
+  assert.equal(owner(P, '/c/app/.worktrees/x'), 'app'); assert.equal(owner(P, '-c-apple'), 'apple'); assert.equal(owner(P, '/c/other'), '');
+});
+
+const box = fs.mkdtempSync(path.join(os.tmpdir(), 'ade-live-'));
+test.after(() => fs.rmSync(box, { recursive: true, force: true }));
+const dir = path.join(box, 'demo');
+fs.mkdirSync(path.join(dir, 'product/functional/use-cases'), { recursive: true });
+fs.writeFileSync(path.join(dir, 'product/milestones.md'), '---\nmilestones:\n  - id: M1\n    name: First\n    use_cases:\n      - UC-01\n      - UC-02\n    exit_test: >\n      UC-09 is mentioned here only\n---\n');
+fs.writeFileSync(path.join(dir, 'product/functional/use-cases/UC-01-a.yaml'), 'id: UC-01\ntitle: "See it"\nstatus: done\n');
+fs.writeFileSync(path.join(dir, 'screen.png'), Buffer.alloc(20_000));
+fs.writeFileSync(path.join(dir, 'secret.txt'), 'private');
+execFileSync('git', ['init', '-q', dir]);
+execFileSync('git', ['-C', dir, 'add', '.']);
+execFileSync('git', ['-C', dir, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-qm', 'Start']);
+
+test('milestones keep their order, and a feature with no file still shows', () => {
+  const [m] = productModel(dir);
+  assert.deepEqual(m.cases.map(c => [c.id, c.title, c.status]), [['UC-01', 'See it', 'done'], ['UC-02', 'UC-02', '']]);
+});
+
+const get = (port, url, headers = {}, method = 'GET') => new Promise((ok, no) => http.request({ port, host: '127.0.0.1', path: url, headers, method }, r => { let b = ''; r.on('data', c => b += c); r.on('end', () => ok({ status: r.statusCode, body: b })); }).on('error', no).end());
+const cfg = { root: box, chats: box, topicsDb: '', activeDays: 45, hide: [], names: {}, companies: {}, chatFolders: {}, cloudOwners: [], stepsADay: 3, leadStepsADay: 2, atOnce: 3, worker: 'cloud', harnesses: [], data: path.join(box, 'data'), keepGoing: false, claude: '', chiefModel: 'sonnet' };
+test('the server answers only this computer, and shows only listed files', async t => {
+  const s = makeServer(cfg); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
+  const port = s.address().port, is = async (want, ...a) => assert.equal((await get(port, ...a)).status, want, JSON.stringify(a));
+  await is(200, '/'); await is(200, '/picture?p=demo&f=screen.png');
+  await is(404, '/picture?p=demo&f=secret.txt'); await is(404, '/picture?p=demo&f=../../etc/hosts');
+  await is(403, '/api/state', { host: 'evil.example' }); await is(403, '/api/state', { 'sec-fetch-site': 'cross-site' });
+  await is(405, '/api/state', {}, 'PUT'); await is(404, '/drawing?p=demo&f=secret.txt');
+  const v = JSON.parse((await get(port, '/api/state')).body).version; await is(304, '/api/state?v=' + v);
+});
+test('a source that cannot be read is reported, not hidden', async () => {
+  const s = await makeSources({ ...cfg, topicsDb: path.join(box, 'none.db') }).state();
+  assert.ok(s.problems.some(p => p.source === 'Past chats'));
+});
+
+const post = (port, url, data, headers = {}) => fetch(`http://127.0.0.1:${port}${url}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(data) });
+test('nothing acts without this page\'s token, and the page\'s token does not open the tools', async t => {
+  const s = makeServer({ ...cfg, data: path.join(box, 'data2') }); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
+  const port = s.address().port, origin = `http://127.0.0.1:${port}`, { token } = JSON.parse((await get(port, '/api/state')).body), ok = { origin, 'x-ade-token': token };
+  assert.equal((await post(port, '/api/set', { p: 'demo', goal: 'x' })).status, 403);
+  assert.equal((await post(port, '/api/set', { p: 'demo', goal: 'x' }, { ...ok, origin: 'http://evil.example' })).status, 403);
+  assert.equal((await post(port, '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, { authorization: `Bearer ${token}` })).status, 401);
+  assert.equal((await post(port, '/api/set', { p: 'demo', goal: 'Ship it' }, ok)).status, 200);
+  assert.equal(JSON.parse((await get(port, '/api/state')).body).drive.products.demo.goal, 'Ship it');
+});
+
+const kase = (id, status) => ({ id, title: id, statement: '', status });
+test('the next step is what is being built, then planned, then built but not checked, and never one already tried', () => {
+  const p = { id: 'a', milestones: [{ name: 'M', cases: [kase('1', 'done'), kase('2', 'specced'), kase('3', 'building'), kase('4', 'verified')] }] };
+  const took = []; for (let s; (s = nextStep(p, '', took));) took.push({ p: 'a', step: s.step, state: 'merged' });
+  assert.deepEqual(took.map(x => x.step), ['3:building', '2:specced', '1:done']);
+  assert.equal(nextStep({ id: 'b', milestones: [] }, ''), null); assert.ok(nextStep({ id: 'b', milestones: [] }, 'A goal'));
+});
+test('Keep going takes one step at a time, waits for the merge, stops at the daily limit, and turns off when a start fails', async () => {
+  const log = path.join(box, 'sent'), cloudTask = path.join(box, 'cloud-task');
+  fs.writeFileSync(cloudTask, `#!/bin/sh\n[ -f "${box}/broken" ] && { echo "no access" >&2; exit 4; }\necho x >> "${log}"\necho https://claude.ai/code/session_abc\n`, { mode: 0o755 });
+  const p = { id: 'a', name: 'A', dir: box, repo: 'me/a', sub: 'products/a', milestones: [], prs: [], runPrs: {} }, state = async () => ({ products: [p] });
+  const d = makeDrive({ ...cfg, data: path.join(box, 'data3'), cloudTask, cloudOwners: ['me'], stepsADay: 2 }, { state }), sent = () => fs.existsSync(log) ? fs.readFileSync(log, 'utf8').length / 2 : 0, last = () => d.view([p]).runs.at(-1);
+  await assert.rejects(d.set('a', { on: true }), /goal/);
+  await d.set('a', { goal: 'G' }); await d.tick(); assert.equal(sent(), 0);
+  await d.set('a', { on: true }); while (last()?.state !== 'working') await new Promise(r => setTimeout(r, 20));
+  await d.tick(); assert.equal(sent(), 1);
+  p.runPrs[last().id] = { n: 5, state: 'OPEN' }; await d.tick(); assert.equal(last().state, 'review'); assert.equal(sent(), 1);
+  p.runPrs[last().id].state = 'MERGED'; await d.tick(); assert.equal(sent(), 2);
+  p.runPrs[last().id] = { n: 6, state: 'MERGED' }; await d.tick(); assert.equal(sent(), 2);
+  fs.writeFileSync(path.join(box, 'broken'), ''); await assert.rejects(d.next('a'), /no access/);
+});
+test('an agent is told the limits, its folder, and the owner\'s own limits', () => {
+  const b = brief({ name: 'A', sub: 'products/a' }, { goal: 'G', limits: 'No new packages' }, { title: 'T', text: 'x' }, '0123456789', false);
+  for (const s of ['Never merges or deploys', 'products/a/', 'No new packages', 'ADE-run: 0123456789', 'Goal for A: G']) assert.ok(b.includes(s), s);
+});
+
+test('sorting never loses a topic, repeats one, or points at one that does not exist', () => {
+  const out = { subjects: [{ name: 'A', know: '', facts: [{ text: 'x', topic: '1' }, { text: 'made up', topic: '99' }], topics: ['1', '[2] Title', '99'] }, { name: 'B', know: '', facts: [], topics: ['2'] }] };
+  const { subjects } = tidy('know', out, ['1', '2', '3']);
+  assert.deepEqual(subjects.map(s => [s.name, s.topics, s.facts.length]), [['A', ['1', '2'], 1], ['Everything else', ['3'], 0]]);
+});
+
+test('any agent works in its own copy, the ADE saves its work, secrets are never saved, and a question comes to the person', async () => {
+  const sh = {}, sent = []; let n = 0;
+  const fake = { async start(argv, cwd) { const t = 't' + ++n; sh[t] = { argv, cwd, state: 'live', status: { state: 'working' } }; return t; }, async get(t) { return sh[t]; }, async send(t, x) { sent.push([t, x]); }, async stop(t) { sh[t].state = 'exited'; }, async list() { return []; }, async read() { return ''; } };
+  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], prs: [], runPrs: {} }, d = makeDrive({ ...cfg, data: path.join(box, 'data4'), worker: 'codex|gpt-x' }, { state: async () => ({ products: [p] }) }, fake);
+  const last = () => d.view([p]).runs.at(-1), stop = t => { sh[t].status.state = 'done'; }, before = fs.readdirSync(dir).join();
+  await d.work('demo', 'Add a page', 'Do it'); const r = last();
+  assert.equal(r.state, 'working'); assert.deepEqual(sh.t1.argv.slice(0, 3), ['codex', '-m', 'gpt-x']); assert.notEqual(sh.t1.cwd, dir);
+  fs.writeFileSync(path.join(r.copy, 'page.txt'), 'hi'); fs.writeFileSync(path.join(r.copy, '.env'), 'KEY=1'); fs.writeFileSync(path.join(r.copy, 'ADE-DONE.md'), 'Added a page');
+  await d.watch(); assert.equal(last().state, 'working'); // still going, so nothing is taken yet
+  stop('t1'); await d.watch(); assert.equal(last().state, 'asks'); assert.match(last().note, /secrets: \.env/);
+  fs.rmSync(path.join(r.copy, '.env')); fs.writeFileSync(path.join(r.copy, 'ADE-DONE.md'), 'Added a page'); await d.watch();
+  assert.equal(last().state, 'ready'); assert.equal(last().summary, 'Added a page'); assert.match(last().files, /page\.txt/); assert.doesNotMatch(last().files, /ADE-DONE/);
+  assert.ok(fs.readdirSync(dir).join().replace(',.worktrees', '') === before.replace(',.worktrees', '')); // the person's own copy is untouched
+});
+test('a lead only reaches its own product, and only starts work itself while Keep going is on', async () => {
+  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], prs: [], runPrs: {} }, data = path.join(box, 'data5'); let started = 0;
+  const fake = { async start() { started++; return 't' + started; }, async get() { return { state: 'live', status: { state: 'working' } }; }, async send() {}, async list() { return [{ address: 't9', agent: 'codex' }]; }, async stop() {}, async read() { return ''; } };
+  const d = makeDrive({ ...cfg, data, worker: 'claude|haiku' }, { state: async () => ({ products: [p] }) }, fake);
+  const sid = await d.addProject('demo', { name: 'Go live' }); await d.lead(sid, { terminal: 't9' }); const key = fs.readFileSync(path.join(data, 'leads', fs.readdirSync(path.join(data, 'leads'))[0]), 'utf8').match(/ADE_KEY=(\w+)/)[1];
+  assert.equal(await d.command('x'.repeat(key.length), { cmd: 'status' }), null);
+  await d.command(key, { cmd: 'work', a: 'One', b: 'Do one' }); assert.equal(started, 0); assert.equal(d.view([p]).runs.at(-1).state, 'proposed'); assert.equal(JSON.stringify(d.view([p])).includes(key), false);
+  await d.set(sid, { goal: 'G', on: true }); await d.command(key, { cmd: 'work', a: 'Two', b: 'Do two' }); assert.equal(started, 1);
+  await assert.rejects(d.command(key, { cmd: 'work', a: 'Three', b: 'x' }), /daily limit/);
+});
+
+test('a product keeps its strategy apart from its projects, and strategy work cannot change the app', async () => {
+  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], prs: [], runPrs: {} };
+  const fake = { async start() { return 't1'; }, async get() { return { state: 'live', status: { state: 'done' } }; }, async send() {}, async list() { return [{ address: 't1', agent: 'x' }]; }, async stop() {}, async read() { return ''; } };
+  const d = makeDrive({ ...cfg, data: path.join(box, 'data6'), worker: 'claude' }, { state: async () => ({ products: [p] }) }, fake);
+  await d.addProject('demo', { name: 'Go live', goal: 'Online' }); await d.set('demo#strategy', { goal: 'Roadmap' });
+  assert.deepEqual(d.view([p]).sessions.map(s => [s.name, s.goal, s.strategy]), [['Strategy', 'Roadmap', true], ['Go live', 'Online', false]]);
+  await d.lead('demo#strategy', { terminal: 't1' }); const key = fs.readFileSync(path.join(box, 'data6/leads', fs.readdirSync(path.join(box, 'data6/leads'))[0]), 'utf8').match(/ADE_KEY=(\w+)/)[1];
+  await d.set('demo#strategy', { on: true }); await d.command(key, { cmd: 'work', a: 'Plan', b: 'x' }); const r = d.view([p]).runs.at(-1); assert.equal(r.sid, 'demo#strategy');
+  fs.writeFileSync(path.join(r.copy, 'app.js'), 'x'); fs.writeFileSync(path.join(r.copy, 'ADE-DONE.md'), 'x'); await d.watch(); assert.match(d.view([p]).runs.at(-1).note, /only change plans.*app\.js/);
+  fs.renameSync(path.join(r.copy, 'app.js'), path.join(r.copy, 'PLAN.md')); fs.writeFileSync(path.join(r.copy, 'ADE-DONE.md'), 'x'); await d.watch(); assert.equal(d.view([p]).runs.at(-1).state, 'ready');
+});
+test('a terminal needs this page\'s token, shows what a program prints, and takes typing', async t => {
+  const s = makeServer(cfg); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
+  assert.equal((await get(s.address().port, '/term?t=t1&rows=10&cols=40')).status, 403);
+  const T = makeTerminals(cfg, { attach: () => ['/bin/cat'], start: async () => 't9', stop: async () => {}, list: async () => [] });
+  const h = http.createServer((q, r) => T.show(r, {}, 't9', '10', '40')); await new Promise(r => h.listen(0, '127.0.0.1', r)); t.after(() => { h.closeAllConnections(); h.close(); });
+  const r = await fetch(`http://127.0.0.1:${h.address().port}`), id = r.headers.get('x-view'), from = r.body.getReader(); let seen = '';
+  T.type(id, Buffer.from('hello there\n').toString('base64')); while (!seen.includes('hello there')) seen += new TextDecoder().decode((await from.read()).value);
+  assert.throws(() => T.type(id, '"}\n{"x')); assert.throws(() => T.type('nope', 'aa')); await assert.rejects(T.close('t1')); await from.cancel();
+});
