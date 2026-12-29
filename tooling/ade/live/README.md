@@ -56,6 +56,10 @@ The app is an MCP server for its own assistants (`/mcp`), with a new key for eac
 - **Needs your Send:** anything that reaches an agent.
 - **Kept apart:** a step's helper can change only its own checklist. A command it suggests can be copied but has no Run button. A corrected decision stays corrected here, and the chat it came from is left as it was.
 
+## Opening something
+
+What you click becomes the page: its row grows into a sheet, and the page it came from folds into a labelled edge above it. Going deeper adds another edge. Press an edge, **Back**, Esc, or the browser's Back to return to the same row, at the same place. The arrows step through the list you opened it from. The chief of staff's chat is the one thing that opens beside the page. Browsers without view transitions, and people who ask for less motion, get the same without the animation.
+
 ## Letting another session in
 
 An agent session outside the app, such as a Claude Code chat in a product's own folder, can use the same `/mcp` address with a key of its own (`outside.mjs`). Open a product, go to System, and press **Let a session in**. It gives one `claude mcp add` line to run in that session's folder. The key is shown once, and only its fingerprint is kept, in the data folder. It still works after a restart, until **Take back**.
