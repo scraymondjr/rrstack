@@ -72,6 +72,16 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 
 ## Opening something
 
+**Needs you**, on the chief of staff, holds everything that waits for you, one decision at a time, in one order (`inbox.mjs`). Claude sorts it, puts each question in words that make sense without the chat, and says what waits on it. It sorts again when something new waits, at most every 3 minutes, and only while the app is open.
+
+- **Answering:** press an answer, a number key, or Enter for the recommended one. The words on the button are the words sent to the chat. You have 6 seconds to undo.
+- **Order:** move an item with its arrows, and say why if you want it remembered. What it learned is under Knowledge, where you can remove it.
+- **Not for you now:** items it thinks are settled, repeated, or waiting for an agent stay in sight with the reason. You can put them back. It never answers, merges or removes anything itself.
+
+**What happened**, under an answer from the chief of staff or a step's helper, shows what it was given, what it looked up or changed, its model, and how long it took. The newest 300 are kept, on this computer only.
+
+A link in a step opens in a window beside the ADE, in your own browser with your own sign-in. The ADE cannot see into it. Click a value in a step to copy it.
+
 **⌘K** opens on what is waiting for you, across every product. Start typing to find anything else. With nothing waiting, it opens on everything.
 
 What you click becomes the page: its row grows into a sheet, and the page it came from folds into a labelled edge above it. Going deeper adds another edge. Press an edge, **Back**, Esc, or the browser's Back to return to the same row, at the same place. The arrows, on screen or on the keyboard, step through the list you opened it from. For a picture, they go through all of the product's pictures. **Maximize** shows a picture or diagram over the whole window. **Open source** opens the editable file it was made from in its Mac app, or the picture itself if there is none.

@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { herdr } from './harness.mjs';
+import { watch } from './trace.mjs';
 
 const KEEP_ENV = ['HOME', 'PATH', 'USER', 'LOGNAME', 'LANG', 'TMPDIR', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_OAUTH_TOKEN']; // no API key, so it uses the person's plan
 const SYSTEM = `You are the chief of staff in a private app where one person runs many software products with AI agents. You help them see where things stand and keep work moving.
@@ -43,7 +44,7 @@ export async function speak(TOOLS, msg) {
   return { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Not supported' } };
 }
 
-export function makeChief(cfg, sources, drive, digest, edits, guides) {
+export function makeChief(cfg, sources, drive, digest, edits, guides, traces) {
   const dir = cfg.data; fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, 'chief.json');
   let S = { session: '', messages: [], actions: [] };
@@ -129,20 +130,20 @@ export function makeChief(cfg, sources, drive, digest, edits, guides) {
     const fresh = !S.session, id = S.session || crypto.randomUUID();
     child = spawn(cfg.claude, ['-p', fresh ? '--session-id' : '--resume', id, '--model', cfg.chiefModel, '--tools', '', '--strict-mcp-config', '--mcp-config', conf, '--allowedTools', 'mcp__ade', '--permission-mode', 'dontAsk', '--setting-sources', '', '--disable-slash-commands', '--output-format', 'stream-json', '--verbose', '--system-prompt', SYSTEM],
       { cwd: dir, env: claudeEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
-    let buf = '', err = '', result = null; const me = child;
+    let buf = '', err = '', result = null; const me = child, said = `${about ? `[The person is looking at: ${about}${item ? `. Its ID: ${item.slice(item.indexOf(':') + 1)}` : ''}. Today is ${new Date().toDateString()}]\n\n` : ''}${text}`, seen = watch({ who: 'Chief of staff', rules: SYSTEM, given: said });
     const timer = setTimeout(() => me.kill(), 300_000);
-    const line = l => { let e; try { e = JSON.parse(l); } catch { return; } if (e.type === 'result') result = e; else if (e.type === 'assistant') for (const b of e.message?.content || []) if (b.type === 'tool_use') m.step = STEP[b.name.replace('mcp__ade__', '')] || m.step; };
+    const line = l => { let e; try { e = JSON.parse(l); } catch { return; } seen.event(e); if (e.type === 'result') result = e; else if (e.type === 'assistant') for (const b of e.message?.content || []) if (b.type === 'tool_use') m.step = STEP[b.name.replace('mcp__ade__', '')] || m.step; };
     me.stdout.setEncoding('utf8').on('data', d => { buf += d; const L = buf.split('\n'); buf = L.pop(); L.forEach(line); });
     me.stderr.on('data', d => { err = (err + d).slice(-2000); });
     me.stdin.on('error', () => {});
     const end = () => {
-      if (!m.busy) return; clearTimeout(timer); if (buf) line(buf); child = null; m.busy = false;
+      if (!m.busy) return; clearTimeout(timer); if (buf) line(buf); child = null; m.busy = false; m.trace = traces.keep(m.id, seen);
       if (result && !result.is_error) { m.text = result.result; S.session = result.session_id || id; }
       else { m.failed = true; m.text = m.stopped ? 'Stopped.' : `I could not finish. ${cut(String(result?.result || err || 'Claude did not start.').trim(), 400)}`; if (!fresh && /no conversation found/i.test(m.text)) S.session = ''; }
       save();
     };
     me.on('error', e => { err = e.message; end(); }); me.on('close', end);
-    me.stdin.end(`${about ? `[The person is looking at: ${about}${item ? `. Its ID: ${item.slice(item.indexOf(':') + 1)}` : ''}. Today is ${new Date().toDateString()}]\n\n` : ''}${text}`);
+    me.stdin.end(said);
     return m.id;
   }
   async function act(id, send, text) {

@@ -31,8 +31,8 @@ export function makeDigest(cfg) {
   const file = path.join(cfg.data, 'digest.json'); fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 });
   const kept = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}, running = new Set();
   const save = () => { fs.writeFileSync(file + '.new', JSON.stringify(kept), { mode: 0o600 }); fs.renameSync(file + '.new', file); };
-  const ask = (schema, text) => new Promise((ok, no) => {
-    const c = execFile(cfg.claude, ['-p', '--model', cfg.digestModel, '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence', '--output-format', 'json', '--json-schema', JSON.stringify(schema), '--system-prompt', RULES], { cwd: cfg.data, env: claudeEnv(), timeout: 280_000, maxBuffer: 32e6 }, (e, out) => {
+  const ask = (schema, text, rules = RULES, model = cfg.digestModel) => new Promise((ok, no) => {
+    const c = execFile(cfg.claude, ['-p', '--model', model, '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence', '--output-format', 'json', '--json-schema', JSON.stringify(schema), '--system-prompt', rules], { cwd: cfg.data, env: claudeEnv(), timeout: 280_000, maxBuffer: 32e6 }, (e, out) => {
       try { const r = JSON.parse(out); if (r.is_error || !r.structured_output) throw new Error(String(r.result).slice(0, 300)); ok(r.structured_output); } catch (x) { no(e && !out ? e : x); }
     });
     c.stdin.on('error', () => {}); c.stdin.end(text);
@@ -70,5 +70,5 @@ For each: a name of 1 to 4 words; "know", one sentence with the main thing learn
     }));
     return todo.length;
   }
-  return { tick, view: () => Object.fromEntries(Object.entries(kept).filter(([, v]) => v.subjects || v.areas).map(([k, { sign, next, tries, ...v }]) => [k, v])) };
+  return { tick, ask, view: () => Object.fromEntries(Object.entries(kept).filter(([, v]) => v.subjects || v.areas).map(([k, { sign, next, tries, ...v }]) => [k, v])) };
 }
