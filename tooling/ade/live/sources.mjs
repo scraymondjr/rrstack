@@ -267,6 +267,13 @@ export function makeSources(cfg, edits = null) {
       const c = (await this.state()).chats.find(x => x.id === chat);
       return c?.files.includes(file) && filesIn(file).length ? file.replace(/^~/, HOME) : null;
     },
+    /** The editable file a listed picture or diagram was made from, or the picture itself. */
+    async source(id, file) {
+      const s = await this.state(), p = s.products.find(x => x.id === id), dir = p?.dir || (Object.hasOwn(cfg.companies, id) && path.join(cfg.root, id));
+      if (!dir || ![...(p?.pictures || []), ...(p?.drawings || s.companyDrawings[id] || [])].some(x => x.file === file)) return null;
+      const f = path.join(dir, file), bare = f.replace(/(\.excalidraw)?\.\w+$/, '');
+      return ['.excalidraw', '.html', '.d2', '.mmd', '.svg'].map(x => bare + x).find(x => fs.existsSync(x)) || (fs.existsSync(f) ? f : null);
+    },
     // Only pictures already listed on a product can be read
     async picture(id, file) {
       const p = (await this.state()).products.find(x => x.id === id);
