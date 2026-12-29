@@ -224,7 +224,7 @@ export function owner(products, where, folders = {}) {
   const s = slugOf(where), P = [...products.map(p => [p.dir, p.id]), ...products.filter(p => p.company).map(p => [p.repoDir, p.company]), ...Object.entries(folders).map(([d, id]) => [d.replace(/^~/, HOME), id])];
   return P.filter(([d]) => s === slugOf(d) || s.startsWith(slugOf(d) + '-')).sort((a, b) => b[0].length - a[0].length)[0]?.[1] || '';
 }
-export function makeSources(cfg) {
+export function makeSources(cfg, edits = null) {
   // Start from what was read last time, so the first page is quick, and read again behind it
   const file = path.join(cfg.data, 'read.json'), kept = {};
   try { for (const [k, value] of Object.entries(JSON.parse(fs.readFileSync(file, 'utf8')))) kept[k] = { at: 0, value, job: null }; } catch { /* first run */ }
@@ -240,7 +240,7 @@ export function makeSources(cfg) {
         every('repos', 120_000, async () => (asked => findRepos(cfg).then(L => Promise.all(L.map(p => readRepo(p, asked)))))({})),
         every('chats', 8_000, () => openChats(cfg)), every('past', 60_000, () => pastChats(cfg)), every('companies', 120_000, async () => Object.fromEntries(await Promise.all(Object.keys(cfg.companies).map(async id => { const dir = path.join(cfg.root, id); return [id, await drawings(dir, (await out('git', ['-C', dir, 'ls-files'])).split('\n').filter(f => f && !f.startsWith('products/')))]; }))))]);
       const own = (L, at) => L.map(({ slug, ...x }) => ({ ...x, p: owner(products, at === 'slug' ? slug : x.dir, cfg.chatFolders) }));
-      return { now: Date.now(), products, companies: cfg.companies, companyDrawings, chats: own(chats, 'dir'), topics: own(past.topics, 'slug'), decisions: own(past.decisions, 'slug'), outcomes: own(past.outcomes, 'slug'), hasPast: !!cfg.topicsDb, problems: [...problems].map(([source, text]) => ({ source, text })) };
+      return { now: Date.now(), products, companies: cfg.companies, companyDrawings, chats: own(chats, 'dir'), topics: own(past.topics, 'slug'), decisions: (edits ? edits.decisions : L => L)(own(past.decisions, 'slug')), outcomes: own(past.outcomes, 'slug'), hasPast: !!cfg.topicsDb, problems: [...problems].map(([source, text]) => ({ source, text })) };
     },
     forget() { if (kept.repos) kept.repos.at = 0; }, // look at the repos again on the next read
     freshChats: () => openChats(cfg), // read right now, for checks before sending

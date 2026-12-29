@@ -47,3 +47,11 @@ Not connected yet: product bets, and live hosting status. The page says so where
 - **Steps for you:** when an agent asks you to do something by hand, Claude turns that message into a checklist that stays put (`guides.mjs`). Commands and links are kept only if the agent wrote them. A question asked inside a step goes to a helper that can only search the web, so the agent's chat is left alone.
 - **Terminal:** the panel at the bottom runs real terminals through Herdr (`terminals.mjs`, `term_view.py`, `terminal.js`), so they outlive the page. It can also show an agent's own terminal. It needs `python3` and Herdr Core's `hc`. The display is xterm.js, copied into `vendor/`.
 - **Safety:** a terminal can do anything you can, so opening, reading and typing all need the page's token, and the app answers only this computer.
+
+## Changing things by telling an assistant
+
+The app is an MCP server for its own assistants (`/mcp`), with a new key for each run. The chief of staff and the helper inside a step use the same tools as the buttons (`edits.mjs`): change, add or remove a step, save something for later, bring it back, and correct or record a decision.
+
+- **At once, with Undo:** these change only what the ADE keeps, so they happen right away and are written down.
+- **Needs your Send:** anything that reaches an agent.
+- **Kept apart:** a step's helper can change only its own checklist. A command it suggests can be copied but has no Run button. A corrected decision stays corrected here, and the chat it came from is left as it was.
