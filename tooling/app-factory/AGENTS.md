@@ -11,13 +11,14 @@ Rules for Claude Code, Codex and any coding agent working on App Factory. `CLAUD
 - **Shopping is optional.** Product, offer, cart and checkout live in the optional commerce module (D6). Do not make any core code depend on them.
 - **Money never moves through the Factory.** No tool may submit payment or store payment credentials (policies `never-hold-payment-credentials`, `no-autonomous-order-v1`).
 - **Stack gate.** Do not pick a backend or host in code before the gate in `product/technical/infrastructure.md` section 5 is recorded. The chore chart's proposed stack is decision 2 in `docs/EXECUTION-PLAN.md`; until Stephen confirms it, use only the local stack. Use the `stack-picker` skill for the gate.
+- **Logical and deployment stay apart.** `product/technical/components.md` and its diagram name no host or vendor. Where a part runs goes in `infrastructure.md` or `docs/DEPLOYMENT-PATHS.md`. A part keeps the same name and color in every diagram.
 - **Previews come from the app's own host (D25).** Every pull request that changes a deployed app needs a working preview link from the host that runs it in production. Do not add a separate preview host, and do not pick a host that cannot serve previews. Rules: `product/technical/infrastructure.md` section 3.
 - **Specs** may be written as Given/When/Then or as a plain rule plus examples (D13). Both must convert to tests. Keep IDs (`AC-01`, `EV-01`, `EV-AR05`) stable; conformance evals use `EV-ARnn` matching the item in the checklist.
 - **The chore chart comes first (D26).** It is built in its own repo, then the kit, then listkit on the kit. Do not start the shared runtime or the AppModel schema before gate G3. Building is on hold until Stephen says to start.
 
 ## Before you write code
 
-1. Read `product/`: `milestones.md`, the current milestone's use cases, their specs, and the technical files they point at (`data.md`, `interface.md`, `workflow.md`, `policy.md`, `infrastructure.md`).
+1. Read `product/`: `milestones.md`, the current milestone's use cases, their specs, and the technical files they point at (`data.md`, `interface.md`, `workflow.md`, `policy.md`, `components.md`, `infrastructure.md`).
 2. Run `python scripts/status.py --next` and start from the next unverified use case in the current milestone. Do not start a later-milestone use case unless Stephen redirects you. For P1, follow the phase order in this folder's `docs/EXECUTION-PLAN.md`; the work itself happens in the chore chart's repo. Phase 0 and 1a come before the use cases listed here, which are marked from the 1b evidence.
 3. Stay at the "what exists" level in every `product/` file.
 

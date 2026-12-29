@@ -84,7 +84,7 @@ The pattern owns semantic primitives and its tighter budget; the type owns layou
 
 | If you're showing… | Use | Reference |
 |---|---|---|
-| Components + connections in one snapshot; nested admin vs traffic scopes | **Architecture** | [type-architecture.md](references/type-architecture.md) |
+| Components + connections in one snapshot, including logical architecture (parts by job, independent of host); nested admin vs traffic scopes | **Architecture** | [type-architecture.md](references/type-architecture.md) |
 | Structural change between synchronized Before / After topologies, with a Changes ledger | **Architecture delta** | [type-architecture-delta.md](references/type-architecture-delta.md) |
 | Legacy IT landscape by phase or department; shows the *before* state | **IT current-state** | [type-it-state.md](references/type-it-state.md) |
 | Decision logic with branches | **Flowchart** | [type-flowchart.md](references/type-flowchart.md) |
@@ -127,7 +127,7 @@ The pattern owns semantic primitives and its tighter budget; the type owns layou
 | Work-in-progress by state, with WIP limits and blocked items | **Kanban** | [type-kanban.md](references/type-kanban.md) |
 | What a person does across stages of an experience, and how it feels | **User journey** | [type-journey.md](references/type-journey.md) |
 | What the customer does vs what the service hides, across stages, with a line of visibility | **Service blueprint** | [type-service-blueprint.md](references/type-service-blueprint.md) |
-| Where software runs — zones, hosts, artifacts, replicas, ports | **Deployment** | [type-deployment.md](references/type-deployment.md) |
+| Where software runs, also called infrastructure or physical architecture — zones, hosts, artifacts, replicas, ports | **Deployment** | [type-deployment.md](references/type-deployment.md) |
 | What depends on what, with fan-in and cycles a tree cannot express; arc diagram (nodes on a line, height is skip-span) variant | **Dependency graph** | [type-dependency.md](references/type-dependency.md) |
 | Classes with operations, inheritance, composition (other UML routes elsewhere) | **UML class** | [type-uml-class.md](references/type-uml-class.md) |
 | Narrative backbone sliced into releases, with the cut line | **Story map** | [type-story-map.md](references/type-story-map.md) |
@@ -414,6 +414,7 @@ Copied with these modifications:
 - Added `THIRD_PARTY_LICENSES.md`, the upstream third-party notice, unchanged. Paths in that file are written from the upstream repository root; the skill files they name are in this folder.
 - Added the license texts that notice points at for icon sets bundled here: `licenses/tabler-icons.MIT.txt` (Copyright (c) 2020-2026 Paweł Kuna), `licenses/log-z-logos.MIT.txt` (Copyright (c) 2021 log-Z), `licenses/devicon.MIT.txt` (Copyright (c) 2015 konpa), and `licenses/simple-icons.CC0.md` (CC0 1.0 Universal).
 - Added a layered architecture variant of Layer stack: `references/type-layered-architecture.md` and `assets/example-layered-architecture.html`, with its routing row, node limit, and description entry in this file, a pointer in `references/type-layers.md`, and its limits in `references/layout-budget.md`.
+- Separated logical architecture from deployment: a "Logical or mixed" section in `references/type-architecture.md`, a pointer in `references/type-deployment.md`, and the two routing rows in this file.
 - Added `privacy-allow` comments in some `assets/`, `references/primitive-icons.md`, and `scripts/` files, where SVG coordinates and parser variables trip this repo's privacy check.
 
 Instructions, `references/`, `assets/`, and `scripts/` are otherwise unchanged from that commit.

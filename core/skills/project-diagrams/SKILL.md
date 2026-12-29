@@ -2,9 +2,10 @@
 name: project-diagrams
 description: >
   Use when creating, updating, or checking a project's living diagrams:
-  technical architecture, infrastructure topology, and a product map that
-  show what exists today and where it is going. Also use when planning or
-  closing a milestone in a repo that keeps these diagrams, or when deciding
+  logical architecture (the parts, whoever hosts them), deployment or
+  infrastructure (where each part runs), and a product map that show what
+  exists today and where it is going. Also use when planning or closing a
+  milestone in a repo that keeps these diagrams, or when deciding
   which other diagrams are worth keeping. For a one-off drawing, use
   diagram-design instead.
 ---
@@ -21,9 +22,20 @@ Every project has all three.
 
 | Diagram | Answers | Shows | diagram-design type |
 | --- | --- | --- | --- |
-| `architecture` | What are the main parts, and who uses them? | People, main parts, external services. Plain names a non-specialist can read | Architecture |
-| `infrastructure` | Where does it run, and how does a change get there? | Environments, networks and trust boundaries, data stores, where secrets live, external services, deploy path | Deployment |
+| `architecture`, titled **Logical architecture** | What are the main parts, and who uses them? | People, main parts, outside services. Plain names a non-specialist can read. No hosts | Architecture, logical kind |
+| `infrastructure`, titled **Deployment** | Where does it run, and how does a change get there? | Environments, networks and trust boundaries, data stores, where secrets live, external services, deploy path | Deployment |
 | `product-map` | What can users do now, next, and later? | User-visible capabilities, one map per main kind of user | Story map, with bands `Now`, `Next`, `Later` and the cut line under `Now`. Partly built items sit in `Next` |
+
+### Keep logical and deployment apart
+
+The logical architecture must survive a change of host. If moving to another provider would force you to redraw it, something on it belongs on the deployment diagram.
+
+- **Name parts by their job.** "Data", not "Supabase Postgres". "Front door", not "Cloudflare Worker".
+- **Leave out** hosts, vendors that host your parts, regions, networks, plan limits, and prices. They go on the deployment diagram.
+- **Outside services stay** when the product depends on them wherever it runs, such as a payment provider or a calendar. Draw them outside the product's boundary.
+- **Same name and color for each part on both diagrams**, so a reader can follow it from design to host. The name carries the meaning, because color alone fails in grayscale.
+- **Every logical part appears on the deployment diagram**, inside the service that runs it. One service can hold several parts.
+- **Host not chosen yet?** The logical diagram does not wait. Draw each candidate as its own deployment, labelled "option" in place of a status tag, and remove the losers once one is picked.
 
 **When one barely applies**, keep it tiny or skip it on the record. A library or CLI still has infrastructure: source repo, CI, package registry, the user's machine. Three or four boxes is enough. If even that adds nothing, list it in the index under Skipped with the reason and what would bring it back. Never leave it out silently.
 
@@ -114,7 +126,8 @@ Run this when an index trigger fires, or when the code, config, or a decision co
 ### The check
 
 - [ ] Every `NOW` and `PART` has evidence you opened. Every `NEXT`, `LATER`, and `GOING` has a decision you can point to.
-- [ ] The diagrams agree with each other. A part on `architecture` runs somewhere on `infrastructure`.
+- [ ] `architecture` names no host, region, or plan limit. You could change provider without redrawing it.
+- [ ] Every part on `architecture` appears on `infrastructure` with the same name and color.
 - [ ] A reader can tell today from planned in grayscale.
 - [ ] Each unknown on a diagram is in the index, and each core diagram is either present or under Skipped.
 - [ ] Every milestone states its change for each core diagram.
