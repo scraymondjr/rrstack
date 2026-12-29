@@ -9,6 +9,7 @@ import { makeChief } from './chief.mjs';
 import { makeDrive } from './drive.mjs';
 import { makeDigest } from './digest.mjs';
 import { makeGuides } from './guides.mjs';
+import { makeEdits } from './edits.mjs';
 import { makeTerminals } from './terminals.mjs';
 
 const DIR = import.meta.dirname;
@@ -22,12 +23,12 @@ const HEADERS = {
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
 export function makeServer(cfg = loadConfig()) {
-  const sources = makeSources(cfg), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), chief = makeChief(cfg, sources, drive, digest), terms = makeTerminals(cfg), guides = makeGuides(cfg, sources, chief), pageId = crypto.randomBytes(24).toString('hex');
+  const edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), chief = makeChief(cfg, sources, drive, digest, edits, () => guides), terms = makeTerminals(cfg), guides = makeGuides(cfg, sources, chief, edits), pageId = crypto.randomBytes(24).toString('hex');
   const same = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
   const body = req => new Promise((ok, no) => { let s = ''; req.setEncoding('utf8'); req.on('data', c => { s += c; if (s.length > 100_000) { no(new Error('That is too long.')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s)); } catch { no(new Error('Unexpected request.')); } }); req.on('error', no); });
   const text = b => { if (typeof b.text !== 'string' || !b.text.trim()) throw new Error('Write something first.'); return b.text.trim(); };
   const POST = {
-    '/api/ask': (b, port) => chief.ask(text(b), typeof b.about === 'string' ? b.about : '', port),
+    '/api/ask': (b, port) => chief.ask(text(b), typeof b.about === 'string' ? b.about : '', port, typeof b.item === 'string' ? b.item : ''),
     '/api/stop': () => chief.stop(),
     '/api/act': b => chief.act(b.id, b.send === true, b.text),
     '/api/set': b => drive.set(b.p, b),
@@ -44,8 +45,10 @@ export function makeServer(cfg = loadConfig()) {
     '/api/fix': b => drive.fix(b.p, b.n),
     '/api/drop': b => drive.drop(b.id),
     '/api/merge': b => drive.merge(b.p, b.n),
-    '/api/step': b => guides.tick1(b.id, b.n, b.done),
-    '/api/step/ask': b => guides.ask(b.id, b.n, text(b)),
+    '/api/edit': b => edits.call(b.tool, b.args),
+    '/api/undo': b => edits.undo(b.id),
+    '/api/step/ask': (b, port) => guides.ask(b.id, b.n, text(b), port),
+    '/api/step/send': b => guides.send(b.id, b.n, b.k, text(b)),
     '/api/step/run': async b => { const r = await guides.run(b.id, b.n, b.i); return terms.add(r.t, r.p, r.name); },
     '/api/term/open': async b => { const s = await sources.state(), p = s.products.find(x => x.id === b.p); return terms.open(p?.id || '', p?.dir || (Object.hasOwn(cfg.companies, b.p) ? path.join(cfg.root, b.p) : cfg.root), p?.name || cfg.companies[b.p] || 'All products'); },
     '/api/term/close': b => terms.close(b.t),
@@ -74,8 +77,9 @@ export function makeServer(cfg = loadConfig()) {
         try { const r = await drive.command(String(req.headers.authorization || '').replace(/^Bearer /, ''), await body(req)); return r === null ? send(401, 'text/plain', 'That key does not open anything.') : send(200, 'text/plain; charset=utf-8', r); } catch (e) { return send(400, 'text/plain; charset=utf-8', e.message); }
       }
       if (at === '/mcp') {
-        if (origin || !same(req.headers.authorization, `Bearer ${chief.key}`)) return send(401, 'text/plain', 'Not allowed.');
-        try { const r = await chief.mcp(await body(req)); if (r) return json(r); res.writeHead(202, HEADERS); return res.end(); } catch (e) { return send(400, 'text/plain', e.message); }
+        const key = String(req.headers.authorization || '').replace(/^Bearer /, ''), helper = guides.knows(key);
+        if (origin || !helper && !same(req.headers.authorization, `Bearer ${chief.key}`)) return send(401, 'text/plain', 'Not allowed.');
+        try { const m = await body(req), r = await (helper ? guides.mcp(key, m) : chief.mcp(m)); if (r) return json(r); res.writeHead(202, HEADERS); return res.end(); } catch (e) { return send(400, 'text/plain', e.message); }
       }
       if (origin !== `http://${req.headers.host}` || !same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
       if (!Object.hasOwn(POST, at)) return send(404, 'text/plain', 'No such action.');
@@ -88,7 +92,7 @@ export function makeServer(cfg = loadConfig()) {
       if (Object.hasOwn(STATIC, url.pathname)) { const [f, type] = STATIC[url.pathname]; return send(200, type, fs.readFileSync(path.join(DIR, f))); }
       if (url.pathname === '/favicon.ico') { res.writeHead(204, HEADERS); return res.end(); }
       if (url.pathname === '/api/state') {
-        const { now, topics, decisions, outcomes, ...found } = await sources.state(), rest = { ...found, chats: found.chats.map(({ pid, todo, ...c }) => ({ ...c, terminal: drive.terminalOf(pid) })), topics: topics.map(({ threads, ...t }) => t), decisions: decisions.map(({ wanted, result, open, ...d }) => d), outcomes, digest: digest.view(), token: pageId, chief: chief.view(), guides: guides.view(), terms: terms.view(), styleKey: STYLE_KEY, drive: drive.view(found.products) }, version = crypto.createHash('sha1').update(JSON.stringify(rest)).digest('hex');
+        const { now, topics, decisions, outcomes, ...found } = await sources.state(), rest = { ...found, chats: found.chats.map(({ pid, todo, ...c }) => ({ ...c, terminal: drive.terminalOf(pid) })), topics: topics.map(({ threads, ...t }) => t), decisions: decisions.map(({ wanted, result, open, ...d }) => d), outcomes, digest: digest.view(), token: pageId, chief: chief.view(), guides: guides.view(), edits: edits.view(), terms: terms.view(), styleKey: STYLE_KEY, drive: drive.view(found.products) }, version = crypto.createHash('sha1').update(JSON.stringify(rest)).digest('hex');
         if (url.searchParams.get('v') === version) { res.writeHead(304, HEADERS); return res.end(); }
         return send(200, 'application/json; charset=utf-8', JSON.stringify({ now, version, ...rest }));
       }
