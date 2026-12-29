@@ -62,5 +62,5 @@ An agent session outside the app, such as a Claude Code chat in a product's own 
 
 - **It can:** see goals, next steps, work, waiting points and pull requests; set a goal; start the next step; list work started elsewhere; and make a feature wait for the owner.
 - **It cannot:** merge, approve, publish, turn on Keep going, use a terminal, lift a waiting point, change its own access, or open a product its key was not made for.
-- **Limits:** the daily limit and the at-once limit apply. Each change, and each refusal, is written down under the session's name.
-- **Waiting for the owner:** a feature marked this way is not started by a session or by Keep going until you press **I checked it, allow**. A project's lead is told about it, but runs its own work, so for a lead this is an instruction and not a lock.
+- **Limits:** the daily limit and the at-once limit apply. Changes and refusals are written down under the session's name. A goal it writes reaches agents marked as not written by you, and cannot replace the rules. Agents follow that as an instruction: it is not a lock.
+- **Waiting for the owner:** a feature marked this way, and what comes after it in its milestone, is not started by a session or by Keep going until you press **I checked it, allow**. A project's lead is told about it, but runs its own work, so for a lead this is an instruction and not a lock.

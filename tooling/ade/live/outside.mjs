@@ -28,21 +28,20 @@ export function makeOutside(cfg, { sources, drive }) {
           out.push(`# ${p.name} (product ${p.id})\n${v.sessions.filter(d => d.p === p.id && !d.strategy).map(d => `## Project ${d.id}: ${d.name}\nGoal: ${d.goal || 'not set'}\nNext step: ${d.next || 'none: set a goal first'}${d.held ? ' (waits for the owner)' : ''}\nKeep going: ${d.on ? 'on' : 'off'}${d.lead ? '. It has a lead that hands out its work' : ''}${d.cannot ? `\nAgents cannot work on it: ${d.cannot}` : ''}`).join('\n')}\n\nWork:\n${R.map(r => `- ${r.id} "${r.title}": ${r.state}${r.pr ? `, pull request ${r.pr}` : ''}, started by ${r.by}. ${cut(r.note, 200)}`).join('\n') || '- none'}\n\nWaits for the owner before starting:\n${W.map(h => `- ${h.feature}: ${h.why}`).join('\n') || '- nothing'}\n\nOpen pull requests:\n${p.prs.map(x => `- ${x.n} ${x.title}: ${x.checks}${x.draft ? ', draft' : ''}`).join('\n') || '- none'}`);
         } return out.join('\n\n');
       }],
-      set_goal: ['Set what a project should reach. Replaces its goal.', obj({ product: PRODUCT, project: PROJECT, goal: S('The outcome wanted, and how to tell it is reached') }, ['product', 'goal']), async a => { const [p, v] = await product(a.product), d = project(p, v, a.project); await drive.set(d.id, { goal: a.goal }); return `Set the goal of ${p.name}, ${d.name}. It was: ${d.goal || 'not set'}`; }],
+      set_goal: ['Set what a project should reach. Replaces its goal.', obj({ product: PRODUCT, project: PROJECT, goal: S('The outcome wanted, and how to tell it is reached') }, ['product', 'goal']), async a => { const [p, v] = await product(a.product), d = project(p, v, a.project); await drive.set(d.id, { goal: a.goal }, by); return `Set the goal of ${p.name}, ${d.name}. It was: ${d.goal || 'not set'}`; }],
       start_next: ['Start an agent on a project\'s next step. It ends at a pull request. The daily limit applies.', obj({ product: PRODUCT, project: PROJECT }, ['product']), async a => {
         const [p, v] = await product(a.product), d = project(p, v, a.project); if (!d.next) throw new Error('It has no next step. Set a goal first.');
-        const r = await drive.next(d.id, false, by); return `Started "${r.title}" in ${p.name} (${r.id}). ${r.url}`;
+        const r = await drive.next(d.id, false, by, k.id); return `Started "${r.title}" in ${p.name} (${r.id}). ${r.url}`;
       }],
       add_run: ['List work that was already started somewhere else, such as a Claude cloud session, so it shows here and is not started twice.', obj({ product: PRODUCT, project: PROJECT, title: S('What it does, in a few words'), url: S('Its https://claude.ai/code/ address'), feature: S('Feature ID it builds, such as UC-01'), pull_request: S('Its pull request number, if open') }, ['product', 'title', 'url']), async a => {
-        const [p, v] = await product(a.product), d = project(p, v, a.project), c = a.feature && feature(p, a.feature); const r = drive.adopt(p, d.id, { title: a.title, url: a.url, step: c ? `${c.id}:${c.status}` : '', pr: +a.pull_request || 0, by }); return `Listed "${r.title}" in ${p.name} (${r.id}).`;
+        const [p, v] = await product(a.product), d = project(p, v, a.project), c = a.feature && feature(p, a.feature); const r = drive.adopt(p, d.id, { title: a.title, url: a.url, step: c ? `${c.id}:${c.status}` : '', pr: +a.pull_request || 0, by, from: k.id }); return `Listed "${r.title}" in ${p.name} (${r.id}).`;
       }],
-      link_pull_request: ['Say which pull request belongs to work you listed.', obj({ product: PRODUCT, run: S('ID from status'), pull_request: S('Its number') }, ['product', 'run', 'pull_request']), async a => { const [p] = await product(a.product); drive.link(p, a.run, +a.pull_request, by); return `Linked pull request ${+a.pull_request} in ${p.name}.`; }],
+      link_pull_request: ['Say which pull request belongs to work you listed.', obj({ product: PRODUCT, run: S('ID from status'), pull_request: S('Its number') }, ['product', 'run', 'pull_request']), async a => { const [p] = await product(a.product); drive.link(p, a.run, +a.pull_request, k.id); return `Linked pull request ${+a.pull_request} in ${p.name}.`; }],
       wait_for_owner: ['Stop a feature from being started until the owner has checked something. Only the owner can lift it.', obj({ product: PRODUCT, feature: S('Feature ID that must wait, such as UC-02'), why: S('What the owner has to check first, in one sentence') }, ['product', 'feature', 'why']), async a => { const [p] = await product(a.product), c = feature(p, a.feature); await drive.hold(p.id, c.id, a.why, by); return `"${c.title}" in ${p.name} now waits for the owner.`; }],
     };
     return Object.fromEntries(Object.entries(T).map(([n, [d, shape, run]]) => [n, [d, shape, async a => {
-      for (const [x, v] of Object.entries(a)) if (typeof v !== 'string') throw new Error(`"${x}" must be text.`);
-      const note = text => { k.at = Date.now(); if (n !== 'status') { A.log.push({ at: k.at, name: k.name, p: a.product || '', text: cut(text, 400) }); A.log = A.log.slice(-200); } save(); };
-      try { const r = await run(a); note(r); return r; } catch (e) { note(`Refused: ${n}. ${e.message}`); throw e; }
+      const note = (text, no = false) => { k.at = Date.now(); if (n !== 'status') { A.log.push({ at: k.at, name: k.name, p: k.products.includes(a.product) ? a.product : k.products[0], text: cut(text, 400), ...(no && { no }) }); A.log = [...A.log.filter(e => !e.no).slice(-200), ...A.log.filter(e => e.no).slice(-50)].sort((x, y) => x.at - y.at); } save(); };
+      try { for (const [x, v] of Object.entries(a)) if (typeof v !== 'string') throw new Error(`"${x}" must be text.`); const r = await run(a); note(r); return r; } catch (e) { note(`Refused: ${n}. ${e.message}`, true); throw e; }
     }]]));
   }
   return {
@@ -54,6 +53,6 @@ export function makeOutside(cfg, { sources, drive }) {
       const key = 'ade_' + crypto.randomBytes(32).toString('hex'); A.keys.push({ id: crypto.randomBytes(5).toString('hex'), name, products: [...new Set(products)], print: print(key), made: Date.now(), at: 0 }); save(); return key;
     },
     revoke(id) { A.keys = A.keys.filter(k => k.id !== id); save(); },
-    view: () => ({ keys: A.keys.map(({ print, ...k }) => k), log: A.log.slice(-40) }),
+    view: () => ({ keys: A.keys.map(({ print, ...k }) => k), log: A.log }),
   };
 }
