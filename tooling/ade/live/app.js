@@ -3,15 +3,17 @@ import { makePanel } from './terminal.js';
 const $ = q => document.querySelector(q);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SECTIONS = [['today', 'Chat', 'Overview'], ['direction', 'Direction'], ['work', 'Work'], ['product', 'Product'], ['system', 'System'], ['knowledge', 'Knowledge'], ['history', 'History']];
+const HOME = ['today', 'work', 'knowledge'], tabsFor = p => p ? SECTIONS : SECTIONS.filter(s => HOME.includes(s[0])); // the chief of staff looks across products, so it has only the pages that make sense across all of them
 let D = null, V = { sec: 'today', p: '', item: '', f: '', big: false }, more = 1, openMs = {}, version = '';
 
 // ---------- the address holds the whole view: #section/product/kind:id?filter
+const secIn = (sec, p) => !SECTIONS.some(s => s[0] === sec) ? 'today' : p || HOME.includes(sec) ? sec : 'work';
 const readUrl = () => {
-  const [a, f = ''] = location.hash.slice(1).split('?'), [sec, p, ...i] = a.split('/').map(decodeURIComponent);
-  const big = /(^|&)big$/.test(f);
-  V = { sec: SECTIONS.some(s => s[0] === sec) ? sec : 'today', p: p && p !== 'all' ? p : '', item: i.join('/'), f: f.replace(/&?big$/, ''), big: !!i.length && (big || i.join('/') !== 'chief:') };
+  const [a, f = ''] = location.hash.slice(1).split('?'), [sec, of, ...i] = a.split('/').map(decodeURIComponent);
+  const big = /(^|&)big$/.test(f), p = of && of !== 'all' ? of : '';
+  V = { sec: secIn(sec, p), p, item: i.join('/'), f: f.replace(/&?big$/, ''), big: !!i.length && (big || i.join('/') !== 'chief:') };
 };
-const urlOf = v => '#' + [v.sec, v.p || 'all', ...(v.item ? [v.item] : [])].map(encodeURIComponent).join('/').replace(/%3A/g, ':') + (v.f || (v.big && v.item === 'chief:') ? '?' + v.f + (v.big && v.item === 'chief:' ? '&big' : '') : '');
+const urlOf = v => '#' + [secIn(v.sec, v.p), v.p || 'all', ...(v.item ? [v.item] : [])].map(encodeURIComponent).join('/').replace(/%3A/g, ':') + (v.f || (v.big && v.item === 'chief:') ? '?' + v.f + (v.big && v.item === 'chief:' ? '&big' : '') : '');
 const go = (change, state = null, swap = false) => { const u = urlOf({ ...V, ...change }); if (u === location.hash) return draw(); history[swap ? 'replaceState' : 'pushState'](state, '', u); move(); };
 
 // ---------- what you click becomes the page. It grows out of its row, and each place you came from folds into an edge above it.
@@ -231,9 +233,12 @@ ${T.length ? panel('Recently talked about', T.slice(0, 3).map(t => line1(open('t
     return `<p class="lead m">Decisions found in your chats. Product bets are not recorded anywhere yet, so none are shown.</p><br>${chips([['you', `By you ${all.filter(d => d.by === 'You').length}`], ['agents', `By agents ${all.filter(d => d.by !== 'You').length}`], ['all', 'Everything']], f)}${L.length ? paged(L, decRow) : none('No decisions found.')}`;
   },
   work() {
-    const P = scope(), prs = P.flatMap(p => p.prs.map(x => [p, x])), ms = P.filter(p => p.milestones.length);
-    const C = mine(D.chats).filter(c => c.state !== 'Asks you');
-    return `${needs()}${panel('Projects', sessions().filter(d => !d.strategy && (one() || d.lead || d.on || d.goal)).map(sessRow).join('') + (one() ? newProject(one()) : '') || none('No project yet. Open a product to start one.'))}${runs().length ? panel('Agent work', runs().slice(0, 12).map(runRow).join('')) : ''}${panel('Other open chats', chatsNow(C))}${panel('Pull requests', prs.map(([p, x]) => prRow(p, x)).join('') || none('None are open.'))}${ms.map(p => panel(one() ? 'Milestones' : esc(p.name), milestones(p), { note: one() ? '' : 'Milestones' })).join('') || (one() ? panel('Milestones', none('This repo has no milestones file.')) : '')}`;
+    const P = scope(), prs = P.flatMap(p => p.prs.map(x => [p, x])), C = mine(D.chats).filter(c => c.state !== 'Asks you'), all = !V.p;
+    const going = P.filter(current).sort((a, b) => b.last - a.last), E = D.edits.log.slice(-5).reverse(), changed = P.flatMap(p => p.commits.map(c => ({ ...c, p }))).sort((a, b) => b.at - a.at).filter((c, i, L) => L.findIndex(x => x.text === c.text && x.p === c.p) === i).slice(0, 8);
+    const at = p => { const m = current(p); return `<button class="line" data-go="work" data-p="${esc(p.id)}" data-to="Milestones"><span class="goal"><b>${esc(p.name)}: ${esc(m.name)}</b>${bar(m)}</span><i>${m.cases.filter(built).length} of ${m.cases.length} built, ${m.cases.filter(done).length} checked</i></button>`; };
+    return `${needs()}${panel(one() ? 'Projects' : 'Projects and strategy', sessions().filter(d => one() ? !d.strategy : d.lead || d.on || d.goal).map(sessRow).join('') + (one() ? newProject(one()) : '') || none('No project yet. Open a product to start one.'))}${runs().length ? panel('Agent work', runs().slice(0, 12).map(runRow).join('')) : ''}${panel('Other open chats', chatsNow(C))}${panel('Pull requests', prs.map(([p, x]) => prRow(p, x)).join('') || none('None are open.'))}`
+      + (one() ? panel('Milestones', one().milestones.length ? milestones(one()) : none('This repo has no milestones file.')) : going.length ? panel('Milestones', going.map(at).join('')) : '')
+      + (all ? panel('What changed lately', changed.map(c => `<button class="line" data-go="history" data-p="${esc(c.p.id)}"><span>${esc(c.text)}<small>${esc(c.p.name)}</small></span><i>${when(c.at)}</i></button>`).join('') || none('Nothing in 30 days.')) + (E.length ? panel('Changes to steps and decisions', E.map(changeRow).join('')) : '') + (D.access.log.length ? agents() : '') : '');
   },
   product() {
     if (!one()) return `<div class="maps">${scope().map(p => { const A = areas(p); return `<button class="panel" data-go="product" data-p="${esc(p.id)}"><h2>${esc(p.name)}${A?.draft ? '<small>Draft map</small>' : ''}</h2><p class="m">${esc(p.about.length > 120 ? p.about.slice(0, 120).replace(/\s\S*$/, '...') : p.about)}</p>${A ? A.L.map(a => { const n = a.F.filter(f => f.on === 0).length; return `<span class="ar"><span>${esc(a.name)}</span><i>${n ? `${n} of ${a.F.length} work` : 'Not working yet'}</i></span>`; }).join('') : '<p class="m">No map yet</p>'}</button>`; }).join('')}</div>`;
@@ -251,9 +256,11 @@ ${T.length ? panel('Recently talked about', T.slice(0, 3).map(t => line1(open('t
   },
   knowledge() {
     const sorted = id => D.digest['know:' + id]?.subjects;
+    if (!V.p && V.f) return `<p><button class="a" data-f="">Back to Knowledge</button></p><section class="panel"><h2>Decisions</h2>${PAGE.decisions()}</section>`;
     if (!one()) {
+      const dec = V.p ? [] : D.decisions.filter(d => d.by === 'You' && !d.state);
       const L = [...scope().map(p => [p.id, p.name]), ...Object.entries(D.companies).filter(([id]) => !V.p || V.p === id).map(([id, n]) => [id, n + ' as a company']), ...(V.p ? [] : [['', 'Not about one product']])].filter(([id]) => sorted(id) || D.topics.some(t => t.p === id));
-      return L.map(([id, n]) => panel(esc(n), sorted(id)?.map(s => `<button class="line" ${id && pn(id) && D.products.some(p => p.id === id) ? `data-go="knowledge" data-p="${esc(id)}" data-to="${esc(s.name)}"` : open('subject', id + '|' + s.name)}><span><b>${esc(s.name)}</b><small>${esc(s.know)}</small></span><i>${s.topics.length}</i></button>`).join('') || none('Being sorted into subjects.'))).join('') || none('No past chats found.');
+      return (dec.length ? panel('What you decided', dec.slice(0, 6).map(d => line1(open('decision', d.id), `${esc(d.text)}<small>${esc(pn(d.p) || 'No product')}</small>`, day(d.at))).join('') + `<p><button class="a" data-f="you">All ${dec.length} decisions</button></p>`) : '') + (L.map(([id, n]) => panel(esc(n), sorted(id)?.map(s => `<button class="line" ${id && pn(id) && D.products.some(p => p.id === id) ? `data-go="knowledge" data-p="${esc(id)}" data-to="${esc(s.name)}"` : open('subject', id + '|' + s.name)}><span><b>${esc(s.name)}</b><small>${esc(s.know)}</small></span><i>${s.topics.length}</i></button>`).join('') || none('Being sorted into subjects.'))).join('') || none('No past chats found.'));
     }
     const S = sorted(V.p), T = mine(D.topics), old = new Set(S?.flatMap(s => s.topics)), fresh = S ? T.filter(t => !old.has(t.id)) : [];
     if (!T.length) return none('Nothing learned here yet. This fills in as you work on it in chats.');
@@ -438,10 +445,10 @@ function menu() {
 let place = '', beside = '';
 function draw() {
   if (!D) return;
-  if (V.p && !pn(V.p)) V.p = '';
+  if (V.p && !pn(V.p)) { V.p = ''; V.sec = secIn(V.sec, ''); }
   const pg = $('#page'), sd = $('#side'), at = V.sec + V.p + V.f, y = at === place ? pg.scrollTop : 0, sy = beside === V.item ? sd.scrollTop : spot[V.item] || 0;
   const title = s => s[0] === 'today' && V.p ? s[2] : s[1], s = SECTIONS.find(x => x[0] === V.sec);
-  $('#tabs').innerHTML = SECTIONS.map(x => `<button data-go="${x[0]}" ${x === s ? 'aria-current="page"' : ''}>${title(x)}</button>`).join('');
+  $('#tabs').innerHTML = tabsFor(V.p).map(x => `<button data-go="${x[0]}" ${x === s ? 'aria-current="page"' : ''}>${title(x)}</button>`).join('');
   $('#menu').innerHTML = `<button data-p="" ${V.p ? '' : 'aria-current="true"'}>Chief of staff</button><hr>` + menu();
   $('#where').innerHTML = `<span>${V.p ? esc(pn(V.p)) : 'Chief of staff'}</span><span>/</span><b>${title(s)}</b>`;
   document.body.classList.toggle('calm', ['today', 'direction', 'work', 'system', 'product', 'knowledge'].includes(V.sec));
