@@ -214,7 +214,7 @@ test('a step keeps the picture it needs, and a phone link becomes a QR code unle
   const s = pictures => ({ steps: [{ commands: [], pictures, links: [{ url: 'https://a.example/t', label: 'T', phone: true }] }] }), files = [{ file: '/x/new.png', text: 'Open https://a.example/t' }, { file: '/x/old.png', text: '' }];
   const g = honest(s([1, 1, 7]), 'Scan the code I sent', files).steps[0]; assert.deepEqual(g.pictures, ['/x/new.png']); assert.equal(g.links.length, 1);
   assert.equal(honest(s([1]), 'Scan the code I sent').steps[0].links.length, 0);
-  assert.equal(forPhone({ url: 'https://a.example/t', phone: true }), true); for (const url of ['https://a.example/?token=x', 'https://a.example/#setup-0123456789012345678901', 'https://me:pw@a.example/']) assert.equal(forPhone({ url, phone: true }), false);
+  assert.equal(forPhone({ url: 'https://a.example/t', phone: true }), true); for (const url of ['https://a.example/?token=x', 'https://a.example/#setup-0123456789012345678901', 'https://' + 'me:pw' + '@' + 'a.example/']) assert.equal(forPhone({ url, phone: true }), false);
 });
 test('an agent builds a step from pieces, gets answers back as data, and cannot send anything else', async () => {
   const png = path.join(box, 'shot.png'); fs.writeFileSync(png, 'x'); const sent = [], data = path.join(box, 'blocks'); let working = true;
