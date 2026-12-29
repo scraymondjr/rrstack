@@ -132,7 +132,7 @@ export async function readRepo(p, asked = {}) {
     ...p, repo, about: about(p.dir), branch: branch.trim(), unsaved: dirty.split('\n').filter(Boolean).length,
     commits: log.split('\n').filter(Boolean).map(l => { const [h, t, who, ...s] = l.split('\t'); return { h, at: t * 1000, who, text: s.join(' ') }; }),
     copies: trees.split('\n\n').slice(1).map(b => ({ dir: (b.match(/^worktree (.*)$/m) || [])[1], branch: (b.match(/^branch refs\/heads\/(.*)$/m) || [])[1] || '' })).filter(t => t.dir),
-    prs, runPrs, milestones: productModel(p.dir), pictures: await pictures(p, files), drawings: await drawings(p.dir, files),
+    prs, runPrs, prStates: Object.fromEntries(all.map(x => [x.n, x.state])), milestones: productModel(p.dir), pictures: await pictures(p, files), drawings: await drawings(p.dir, files),
     hosts: HOSTS.flatMap(([name, re]) => files.filter(f => re.test(f) && !NOTPROD.test(f)).map(f => ({ name, file: f }))),
   };
 }
