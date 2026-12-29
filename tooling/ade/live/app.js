@@ -205,7 +205,7 @@ function decision() {
 
 // ---------- "Agents": what each one is doing now, as a timeline or as a graph
 let crew = null, crewKey = '', crewBusy = false;
-async function readCrew() { if (crewBusy) return; crewBusy = true; try { const r = await fetch('/api/agents'); if (!r.ok) return; const t = await r.text(); if (t === crewKey) return; crewKey = t; crew = JSON.parse(t); if (V.sec === 'agents' && getSelection().isCollapsed) draw(); } catch { /* the next look tries again */ } finally { crewBusy = false; } }
+async function readCrew() { if (crewBusy) return; crewBusy = true; try { const r = await fetch('/api/agents'); if (!r.ok) return; const t = await r.text(); if (t === crewKey) return; const f = document.activeElement; if (crew && (!getSelection().isCollapsed || f?.dataset.draft || f?.closest('#term'))) return; crewKey = t; crew = JSON.parse(t); if (V.sec !== 'agents') return; const on = f?.closest('#body') && (f.dataset.item || f.dataset.card), x = $('.gwrap')?.scrollLeft; draw(); redraft(); if (x) $('.gwrap').scrollLeft = x; if (on) $(`#body [data-item="${CSS.escape(on)}"], #body [data-card="${CSS.escape(on)}"]`)?.focus({ preventScroll: true }); } catch { /* the next look tries again */ } finally { crewBusy = false; } }
 const CREW = { Working: 'Working', 'Asks you': 'Waiting for you', Idle: 'Finished' };
 const nowOf = c => c.state === 'Working' ? c.now || (c.helpers.some(h => h.on) ? 'Waiting for its helpers' : 'Thinking') : c.state === 'Asks you' ? cardOf('chat:' + c.id)?.title || (x => x?.question ? ask1(x) : 'It asked you something')(D.chats.find(x => x.id === c.id)) : c.bars.length ? `Last active ${low(when((c.bars.at(-1)[1] + 1) * 6e4))}` : '';
 const openCrew = c => c.state === 'Asks you' && cardOf('chat:' + c.id) ? `data-card="chat:${esc(c.id)}"` : open('chat', c.id);
@@ -213,7 +213,8 @@ function crewPage() {
   if (!crew) { readCrew(); return '<p class="m">Looking...</p>'; }
   const graph = V.f === 'graph', L = crew.chats, on = L.filter(c => c.state === 'Working'), H = L.flatMap(c => c.helpers), done = H.filter(h => !h.on).length, asks = L.filter(c => c.state === 'Asks you').length;
   const what = [on.length && many(on.length, 'chat'), H.length - done && many(H.length - done, 'helper'), crew.runs.length && many(crew.runs.length, 'agent') + ' in the cloud'].filter(Boolean).join(', ');
-  return `<div class="crewtop"><div><h1>${crew.working ? `${many(crew.working, 'agent')} working now` : 'No agents are working'}</h1><p class="m">${what}${what && asks ? '. ' : ''}${asks ? `${asks} waiting for you` : ''}${what || asks ? '.' : ''}</p></div>${chips([['', 'Timeline'], ['graph', 'Graph']], graph ? 'graph' : '')}</div>${graph ? crewGraph(L) : crewLines(L, done)}`;
+  if (crew.failed) return '<p class="warn">What the agents are doing could not be read just now.</p>'; const long = D.chats.filter(c => c.state === 'Asks you' && !L.some(x => x.id === c.id)).length;
+  return `<div class="crewtop"><div><h1>${crew.working ? `${many(crew.working, 'agent')} working now` : 'No agents are working'}</h1><p class="m">${what}${what && asks ? '. ' : ''}${asks ? `${asks} waiting for you` : ''}${what || asks ? '.' : ''}</p></div>${chips([['', 'Timeline'], ['graph', 'Graph']], graph ? 'graph' : '')}</div>${graph ? crewGraph(L) : crewLines(L, done)}${long ? `<p class="m">${many(long, 'more chat')} asked you something over 3 hours ago. <button class="a" data-go="needs">See what needs you</button></p>` : ''}`;
 }
 function crewLines(L, done) {
   const from = crew.minute - crew.window, pc = m => Math.max(0, (m - from) / crew.window * 100), track = B => `<span class="tr">${B.map(([a, b]) => `<u style="left:${Math.min(pc(a), 99.3).toFixed(1)}%;width:${Math.max(.7, Math.min(pc(b + 1), 100) - pc(a)).toFixed(1)}%"></u>`).join('')}</span>`, all = V.f === 'helpers';
@@ -704,7 +705,7 @@ document.addEventListener('keydown', e => {
 });
 
 // ---------- keep it fresh: redraw only when something changed, and never while text is selected or a draft is being typed
-const drafts = {};
+const drafts = {}, redraft = () => document.querySelectorAll('[data-draft]').forEach(t => { if (drafts[t.dataset.draft] !== undefined) t.value = drafts[t.dataset.draft]; });
 document.addEventListener('change', e => { const t = e.target; if (t.dataset.value) { const [n, k] = t.dataset.value.split(':'); post('/api/step/value', { id: t.dataset.id, n, k: +k, v: t.value }).catch(() => {}); } });
 document.addEventListener('input', e => { if (e.target.dataset.draft) drafts[e.target.dataset.draft] = e.target.value; });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && e.target.matches('#ask textarea, .askstep textarea') && !e.isComposing) { e.preventDefault(); e.target.closest('.askstep') ? e.target.nextElementSibling.click() : submit(); } });
@@ -721,7 +722,7 @@ async function refresh() {
         if (D && D.topics[0]?.id + D.topics.length + D.decisions.length !== next.topics[0]?.id + next.topics.length + next.decisions.length) past = null;
         const lost = D && Object.entries(next.inbox.going).find(([id, g]) => g.error && !D.inbox.going[id]?.error);
         D = next; version = D.version; if (lost) toast(`Your answer to ${D.chats.find(c => 'chat:' + c.id === lost[0])?.name || 'a chat'} was not sent. ${lost[1].error}`); if (first && !location.hash) { V.item = 'chief:'; history.replaceState(null, '', urlOf(V)); }
-        draw(); document.querySelectorAll('[data-draft]').forEach(t => { if (drafts[t.dataset.draft] !== undefined) t.value = drafts[t.dataset.draft]; });
+        draw(); redraft();
         const m = D.chief.messages.at(-1), k = m && m.id + m.busy; if (V.item === 'chief:' && m && k !== lastAsk) $('#m-' + m.id)?.scrollIntoView({ block: 'start' }); lastAsk = k;
       }
     } else if (r.status !== 304) throw new Error(await r.text());

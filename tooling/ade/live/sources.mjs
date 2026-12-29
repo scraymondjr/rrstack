@@ -201,7 +201,7 @@ export async function openChats(cfg) {
     const f = path.join(cfg.chats, slugOf(s.cwd), s.sessionId + '.jsonl');
     try { w = lastWords(tail(f)); } catch { /* the chat has no file yet */ }
     const busy = s.status === 'busy';
-    return { id: s.sessionId, pid: s.pid, name: s.name || 'Unnamed chat', dir: s.cwd, state: busy ? 'Working' : w.question ? 'Asks you' : 'Idle', at: w.at || s.startedAt, asked: w.asked.slice(0, 600), said: w.said.slice(0, 6000), files: filesIn(w.said), todo: w.todo || null, question: busy ? '' : w.question.slice(0, 1500) };
+    return { id: s.sessionId, pid: s.pid, name: s.name || 'Unnamed chat', dir: s.cwd, state: busy ? 'Working' : w.question ? 'Asks you' : 'Idle', at: w.at || s.startedAt, since: s.startedAt || 0, asked: w.asked.slice(0, 600), said: w.said.slice(0, 6000), files: filesIn(w.said), todo: w.todo || null, question: busy ? '' : w.question.slice(0, 1500) };
   });
 }
 
