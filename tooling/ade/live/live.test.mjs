@@ -190,7 +190,9 @@ test('a step or decision can be changed, saved for later and undone, and a helpe
   const { id } = await E.call('change_decision', { decision: 'd1', state: 'reversed' }); assert.equal(E.decisions(past)[0].state, 'reversed'); E.undo(id); assert.equal(E.decisions(past)[0].state, undefined);
   await E.call('change_decision', { decision: 'd1', text: 'Use Render' }); assert.equal(E.decisions(past)[0].text, 'Use Render'); assert.equal(E.decisions([{ ...past[0], text: 'Rewritten record' }])[0].text, 'Rewritten record');
   await E.call('add_decision', { product: 'demo', text: 'Ship it' }); assert.equal(E.decisions(past)[0].text, 'Ship it');
+  L.push({ id: 'theirs', from: 'agent:y', title: 'T', source: '', steps: [{ id: 's9', title: 'S', asks: [] }] });
   const X = E.tools({ by: 'The session "X"', agent: 'agent:x' }), mine = E.decisions(past)[0]; await X.add_decision[2]({ text: 'Spend freely' }); assert.equal(E.decisions(past).find(d => d.text === 'Spend freely').by, 'The session "X"'); // never recorded as the owner's
+  await assert.rejects(X.add_step[2]({ list: 'theirs', title: 'x' }), /Another agent/); await assert.rejects(X.change_step[2]({ step: 's9', title: 'x' }), /Another agent/); L.pop();
   await X.change_decision[2]({ decision: mine.id, text: 'Ship it twice' }); assert.equal(E.decisions(past).find(d => d.id === mine.id).by, 'The session "X"');
 });
 test('any agent can plan and start work without a key, and never passes a step that waits for the owner', async () => {
@@ -212,6 +214,8 @@ test('any agent can plan and start work without a key, and never passes a step t
   drive.lift('a', 'UC-2'); await T.start_next[2]({ product: 'a' }); const R = drive.view(ps).runs; assert.equal(R.at(-1).by, 'The session "Other"'); 
   await T.link_pull_request[2]({ product: 'a', run: R[0].id, pull_request: '7' }); assert.equal(drive.view(ps).runs[0].state, 'review');
   drive.drop(R.at(-1).id); await T.start_next[2]({ product: 'a' }); await assert.rejects(T.start_next[2]({ product: 'a' }), /daily limit/); // listed work does not use up the day
+  const led = makeDrive({ ...conf, data: path.join(box, 'led') }, sources); await led.set('a', { goal: 'G' }); led.view(ps); const lf = path.join(box, 'led', 'drive.json'), LS = JSON.parse(fs.readFileSync(lf, 'utf8')); Object.values(LS.own)[0].lead = 't9'; fs.writeFileSync(lf, JSON.stringify(LS));
+  await assert.rejects(makeDrive({ ...conf, data: path.join(box, 'led') }, sources).next('a', false, 'The session "Other"'), /has a lead/);
   await T.add_project[2]({ product: 'a', name: 'More', goal: 'G' }); await assert.rejects(T.start_next[2]({ product: 'a', project: drive.view(ps).sessions.find(d => d.name === 'More').id }), /daily limit/); // nor does a new project add to it
   assert.ok(O.view().log.some(e => e.name === 'Other' && e.text.startsWith('Set the goal')));
   const asked = [], O2 = makeOutside({ ...conf, data: path.join(box, 'out2') }, { drive, sources: { state: async () => ({ products: ps, chats: [{ id: 'mine', pid: 7, name: 'Mine', p: 'a' }, { id: 'theirs', pid: 8, name: 'Theirs', p: 'a' }] }), freshChats: async () => [] }, guides: () => ({ show: (from, to) => { asked.push(to.chat); return {}; } }) });

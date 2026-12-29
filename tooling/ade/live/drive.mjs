@@ -207,7 +207,9 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
     async next(id, fromGitHub, by = 'You') { const p = await find(productOf(id)); if (!id.includes('#')) id = main(p); const s = nextOf(p, id); if (!s) throw new Error('Say what the goal is first.');
       const h = holdOf(p, s); if (h) throw new Error(`"${s.title}" waits for the owner: ${h.why}`);
       if (by !== 'You') {
-        const here = r => r.sid === id || r.p === p.id && r.by.startsWith('The session '), mine = S.runs.filter(r => here(r) && r.by !== 'You' && r.by !== 'The lead' && r.linked === undefined); // an agent cannot get more by adding projects if (own(id).lead) throw new Error('This project has a lead that hands out its work. Ask the owner to tell it.');
+        // Counted across the product, so an agent cannot get more by adding projects
+        const here = r => r.sid === id || r.p === p.id && r.by.startsWith('The session '), mine = S.runs.filter(r => here(r) && r.by !== 'You' && r.by !== 'The lead' && r.linked === undefined);
+        if (own(id).lead) throw new Error('This project has a lead that hands out its work. Ask the owner to tell it.');
         if (mine.filter(r => Date.now() - r.at < 24 * HOUR).length >= cfg.stepsADay) throw new Error(`The daily limit of ${cfg.stepsADay} is reached for this project.`);
         if (S.runs.filter(r => here(r) && [...OPEN, 'late', 'blocked'].includes(r.state)).length >= cfg.atOnce) throw new Error(`${cfg.atOnce} pieces of work are already open in this project.`);
       }

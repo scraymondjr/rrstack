@@ -12,12 +12,13 @@ const PRODUCT = S('Product ID from briefing'), PROJECT = S('Project ID from stat
 
 /** The program at the other end of a connection to `to` on this computer, or null. */
 export const programAt = (port, to) => new Promise(ok => execFile('/usr/sbin/lsof', ['-nP', '-a', `-iTCP@127.0.0.1:${+port}`, '-sTCP:ESTABLISHED', '-Fpcn'], { timeout: 5000 }, (e, out) => {
-  let pid = 0, name = ''; const hits = new Map(); for (const l of String(out || '').split('\n')) { if (l[0] === 'p') pid = +l.slice(1); else if (l[0] === 'c') name = l.slice(1); else if (l === `n127.0.0.1:${+port}->127.0.0.1:${+to}`) hits.set(pid, { pid, name }); } ok(hits.size === 1 ? [...hits.values()][0] : null); // shared by two programs: cannot tell
+  let pid = 0, name = ''; const hits = new Map(); for (const l of String(out || '').split('\n')) { if (l[0] === 'p') pid = +l.slice(1); else if (l[0] === 'c') name = l.slice(1); else if (l === `n127.0.0.1:${+port}->127.0.0.1:${+to}`) hits.set(pid, { pid, name }); } if (hits.size !== 1) return ok(null); const [hit] = hits.values(); execFile('/bin/ps', ['-o', 'lstart=', '-p', String(hit.pid)], (e, at) => ok({ ...hit, since: Date.parse(at) || 0 })); // shared by two programs: cannot tell
 }));
 
 export function makeOutside(cfg, { sources, drive, guides = null, edits = null, reads = {} }) {
   const file = path.join(cfg.data, 'access.json'); fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 });
   const A = { log: fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).log || [] : [] };
+  const notChat = new Map(); // programs looked up in the last minute that are not open chats
   const save = () => { fs.writeFileSync(file + '.new', JSON.stringify(A), { mode: 0o600 }); fs.renameSync(file + '.new', file); };
 
   /** `who` is { id, name, chat }. */
@@ -64,8 +65,9 @@ export function makeOutside(cfg, { sources, drive, guides = null, edits = null, 
     tools,
     /** Who is calling: an open chat if the connection comes from one, otherwise the program's name. */
     async caller(program) {
-      const at = L => program && L.find(x => x.pid === program.pid), c = at((await sources.state()).chats) || (program && at(await sources.freshChats())), name = c?.name || cut(program?.name, 40) || 'An agent';
-      return { id: c ? 'agent:' + c.id : program ? `agent:${name}:${program.pid}` : '', name, chat: c || null };
+      const at = L => program && L.find(x => x.pid === program.pid), known = at((await sources.state()).chats), c = known || (program && Date.now() - (notChat.get(program.pid) || 0) > 60_000 ? at(await sources.freshChats()) : null), name = c?.name || cut(program?.name, 40) || 'An agent';
+      if (program && !c && !(Date.now() - notChat.get(program.pid) < 60_000)) notChat.set(program.pid, Date.now());
+      return { id: c ? 'agent:' + c.id : program ? `agent:${name}:${program.pid}:${program.since || ''}` : '', name, chat: c || null };
     },
     view: () => ({ log: A.log }),
   };
