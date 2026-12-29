@@ -6,6 +6,7 @@ import path from 'node:path';
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { makeEdits } from './edits.mjs';
+import { makeOutside } from './outside.mjs';
 import { makeTerminals } from './terminals.mjs';
 import { honest, looksLikeSteps } from './guides.mjs';
 import { filesIn, lastWords, question, owner, productModel, makeSources } from './sources.mjs';
@@ -184,4 +185,20 @@ test('a step or decision can be changed, saved for later and undone, and a helpe
   const { id } = await E.call('change_decision', { decision: 'd1', state: 'reversed' }); assert.equal(E.decisions(past)[0].state, 'reversed'); E.undo(id); assert.equal(E.decisions(past)[0].state, undefined);
   await E.call('change_decision', { decision: 'd1', text: 'Use Render' }); assert.equal(E.decisions(past)[0].text, 'Use Render'); assert.equal(E.decisions([{ ...past[0], text: 'Rewritten record' }])[0].text, 'Rewritten record');
   await E.call('add_decision', { product: 'demo', text: 'Ship it' }); assert.equal(E.decisions(past)[0].text, 'Ship it');
+});
+test('another session can only do what its key allows, and never passes a step that waits for the owner', async () => {
+  const c = (id, status) => ({ id, title: id, status, statement: '' }), P = id => ({ id, name: id, dir: box, repo: 'me/' + id, sub: '', milestones: [{ id: 'M1', name: 'M', cases: [c('UC-1', 'building'), c('UC-2', '')] }], prs: [], runPrs: {}, prStates: { 7: 'OPEN' } });
+  const cloud = path.join(box, 'cloud2'); fs.writeFileSync(cloud, '#!/bin/sh\necho https://claude.ai/code/session_x\n', { mode: 0o755 });
+  const ps = [P('a'), P('b')], sources = { state: async () => ({ products: ps, chats: [] }), forget() {} }, conf = { ...cfg, data: path.join(box, 'out'), cloudTask: cloud, stepsADay: 2 }, drive = makeDrive(conf, sources), O = makeOutside(conf, { sources, drive });
+  const key = await O.issue('Other', ['a']); assert.equal(O.knows('ade_wrong'), false); assert.ok(!fs.readFileSync(path.join(conf.data, 'access.json'), 'utf8').includes(key));
+  const T = makeOutside(conf, { sources, drive }).tools(key); // still opens after a restart
+  assert.deepEqual(Object.keys(T).sort(), ['add_run', 'link_pull_request', 'set_goal', 'start_next', 'status', 'wait_for_owner']);
+  await assert.rejects(T.status[2]({ product: 'b' })); await assert.rejects(T.set_goal[2]({ product: 'b', goal: 'x' })); assert.ok(!(await T.status[2]({})).includes('product b'));
+  await T.set_goal[2]({ product: 'a', goal: 'Go live' }); assert.equal(drive.view(ps).products.a.goal, 'Go live');
+  await T.add_run[2]({ product: 'a', title: 'One', url: 'https://claude.ai/code/session_1', feature: 'UC-1' }); assert.equal(drive.view(ps).products.a.next, 'UC-2');
+  await T.wait_for_owner[2]({ product: 'a', feature: 'UC-2', why: 'Test it on the phone' }); await assert.rejects(T.start_next[2]({ product: 'a' }), /phone/);
+  await drive.set('a', { on: true }); await drive.tick(); assert.equal(drive.view(ps).runs.length, 1);
+  drive.lift('a', 'UC-2'); await T.start_next[2]({ product: 'a' }); const R = drive.view(ps).runs; assert.equal(R.at(-1).by, 'The session "Other"'); await assert.rejects(T.start_next[2]({ product: 'a' }), /daily limit/);
+  await T.link_pull_request[2]({ product: 'a', run: R[0].id, pull_request: '7' }); assert.equal(drive.view(ps).runs[0].state, 'review');
+  O.revoke(O.view().keys[0].id); assert.equal(O.knows(key), false);
 });

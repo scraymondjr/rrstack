@@ -55,3 +55,12 @@ The app is an MCP server for its own assistants (`/mcp`), with a new key for eac
 - **At once, with Undo:** these change only what the ADE keeps, so they happen right away and are written down.
 - **Needs your Send:** anything that reaches an agent.
 - **Kept apart:** a step's helper can change only its own checklist. A command it suggests can be copied but has no Run button. A corrected decision stays corrected here, and the chat it came from is left as it was.
+
+## Letting another session in
+
+An agent session outside the app, such as a Claude Code chat in a product's own folder, can use the same `/mcp` address with a key of its own (`outside.mjs`). Open a product, go to System, and press **Let a session in**. It gives one `claude mcp add` line to run in that session's folder. The key is shown once, and only its fingerprint is kept, in the data folder. It still works after a restart, until **Take back**.
+
+- **It can:** see goals, next steps, work, waiting points and pull requests; set a goal; start the next step; list work started elsewhere; and make a feature wait for the owner.
+- **It cannot:** merge, approve, publish, turn on Keep going, use a terminal, lift a waiting point, change its own access, or open a product its key was not made for.
+- **Limits:** the daily limit and the at-once limit apply. Each change, and each refusal, is written down under the session's name.
+- **Waiting for the owner:** a feature marked this way is not started by a session or by Keep going until you press **I checked it, allow**. A project's lead is told about it, but runs its own work, so for a lead this is an instruction and not a lock.

@@ -151,7 +151,7 @@ function session(d) {
   return `<h1>${esc(d.name)}</h1><h2>Lead</h2>${d.lead ? `${c ? `<p class="${c.state === 'Asks you' ? 'w' : c.state === 'Working' ? 'on' : 'm'}">${c.state}</p>${c.said ? md(c.said) + papers(c) : ''}` : `<pre class="screen" data-screen="${esc(d.lead)}">Reading...</pre>${keys(d.lead)}`}<p><button class="btn" data-brief>Tell it how to hand out work</button><button class="a" data-unlead>Remove as lead</button></p>`
     : `<p class="m">${d.strategy ? 'One agent you talk to about where this product goes: who it is for, future uses, and the order to build them. It does not touch current projects.' : 'One agent you talk to about this project. It plans the next steps and hands work to other agents.'}</p><div class="fact two"><span>${picker('lead:' + d.id, 'claude|opus', false)}</span><button class="btn main" data-newlead>Start a lead</button></div>${C.map(x => `<div class="fact two"><span>${esc(x.name)}<br><small class="m">Open chat</small></span><button class="btn" data-makelead="${esc(x.id)}">Use this one</button></div>`).join('')}`}
 <h2>Direction</h2>${edit('goal', 'Goal', d.strategy ? 'What are you trying to work out?' : 'What should be true when this is done?')}
-${d.strategy ? '' : `<div class="fact"><span class="m">Next step</span><span>${esc(d.next) || `<span class="m">${d.lead ? 'The lead picks it' : 'Set a goal, and an agent will pick the first step'}</span>`}</span>${d.next && !d.lead ? `<button class="btn main" data-next ${busy ? 'disabled' : ''}>${busy ? 'One at a time' : 'Start it'}</button>` : '<span></span>'}</div>`}
+${d.strategy ? '' : `<div class="fact"><span class="m">Next step</span><span>${d.held ? `<b class="w">Waits for you:</b> ${esc(d.held)}<br>` : ''}${esc(d.next) || `<span class="m">${d.lead ? 'The lead picks it' : 'Set a goal, and an agent will pick the first step'}</span>`}</span>${d.held ? `<button class="btn main" data-lift="${esc(d.step)}" data-of="${esc(d.p)}">I checked it, allow</button>` : d.next && !d.lead ? `<button class="btn main" data-next ${busy ? 'disabled' : ''}>${busy ? 'One at a time' : 'Start it'}</button>` : '<span></span>'}</div>`}
 <div class="fact"><span class="m">Keep going</span><span>${d.on ? d.lead ? 'On. The lead hands out work by itself, within your guardrails.' : `On. After each merge, an agent starts the next step, up to ${D.drive.stepsADay} a day.` : d.lead ? 'Off. Work the lead asks for waits for your OK.' : 'Off. Turn it on and agents take one step after another.'}</span><button class="switch" role="switch" aria-checked="${d.on}" aria-label="Keep going" data-on="${d.on ? '' : 1}"><i></i></button></div>
 <div class="fact"><span class="m">Done by</span><span>${picker('agent:' + d.id, d.agent)}</span><span></span></div>${d.cannot ? `<p class="warn">${esc(d.cannot)}</p>` : ''}
 ${edit('limits', 'Guardrails', 'Add your own limits')}<ul class="always">${[...(d.strategy ? ['Changes only plans and documents, never the app'] : []), ...D.drive.limits].map(l => `<li>${esc(l)}</li>`).join('')}</ul>
@@ -165,6 +165,13 @@ function card(p) {
   const o = D.outcomes.find(x => x.p === p.id && x.text), c = p.commits[0], x = cover(p), at = `data-go="today" data-p="${esc(p.id)}"`;
   return `<button class="card" ${at}><span class="pic">${x ? `<img loading="lazy" alt="" src="${src(p.id, x.file)}">` : `<em>${esc(p.name[0].toUpperCase())}</em>`}</span><span class="in"><span class="nm"><b>${esc(p.name)}</b><i class="${n ? 'w' : busy.length ? 'on' : ''}">${n ? 'Needs you' : busy.length || D.drive.runs.some(r => r.p === p.id && ['starting', 'working'].includes(r.state)) ? 'Working' : day(p.last)}</i></span><span class="clip m">${esc(o && (!c || o.at >= c.at - 36e5) ? o.text : c?.text || 'Nothing in 30 days')}</span></span></button>`;
 }
+// Other sessions the person lets in. A new key is shown once, then only its fingerprint is kept.
+let letIn = null;
+const access = () => {
+  const p = one(), K = D.access.keys.filter(k => !V.p || k.products.some(inside)), E = D.access.log.filter(e => !V.p || inside(e.p)).slice(-8).reverse();
+  const add = !p ? '' : letIn?.key ? `<p>Run this once in that session's folder, then restart that session. <b>The key is shown only now.</b></p><div class="cmd"><code>${esc(letIn.line)}</code><button class="btn main" data-copy="${esc(letIn.line)}">Copy</button></div><p><button class="btn" data-letin="">Done</button></p>` : letIn ? `<div class="edit"><label>Name of the session<input id="letname" data-draft="letname" placeholder="Going live chat"></label><p class="m">It can see ${esc(p.name)}'s goals, work and pull requests, set a goal, and start the next step, up to ${D.drive.stepsADay} a day. It cannot merge, approve, turn on Keep going, or use a terminal.</p><button class="btn main" data-issue>Make its key</button><button class="btn" data-letin="">Cancel</button></div>` : '<p><button class="btn" data-letin="1">Let a session in</button></p>';
+  return p || K.length ? panel('Other sessions with access', K.map(k => `<div class="line"><span><b>${esc(k.name)}</b><small>${esc(k.products.map(pn).join(', '))}. ${k.at ? 'Last used ' + low(when(k.at)) : 'Not used yet'}</small></span><button class="a" data-revoke="${k.id}">Take back</button></div>`).join('') + add + (E.length ? `<h3>What they did</h3>${E.map(e => `<div class="line"><span>${esc(e.text)}<small>${esc(e.name)}</small></span><i>${when(e.at)}</i></div>`).join('')}` : '')) : '';
+};
 const PAGE = {
   today() {
     if (!one()) {
@@ -204,7 +211,7 @@ ${T.length ? panel('Recently talked about', T.slice(0, 3).map(t => line1(open('t
     return diagrams('system') + scope().filter(p => one() || p.hosts.length).map(p => {
       const H = {}; p.hosts.forEach(h => (H[h.name] ||= []).push(h.file));
       return panel(one() ? 'Set up to run on' : esc(p.name), Object.entries(H).map(([n, f]) => `<div class="row"><span><b>${n}</b><p>${f.map(esc).join(', ')}</p></span><i>Live status not connected</i></div>`).join('') || none('No hosting setup found in the code.')) + (one() ? panel('Working copies', `<div class="row"><span><b>${esc(p.branch) || 'No branch'}</b><p>${esc(p.dir)}</p></span><i>${p.unsaved ? many(p.unsaved, 'file') + ' not committed' : 'All committed'}</i></div>${p.copies.map(t => `<div class="row"><span><b>${esc(t.branch) || 'No branch'}</b><p>${esc(t.dir)}</p></span><i></i></div>`).join('')}`) : '');
-    }).join('');
+    }).join('') + access();
   },
   knowledge() {
     const sorted = id => D.digest['know:' + id]?.subjects;
@@ -235,7 +242,7 @@ const ITEM = {
   run(id) {
     const r = D.drive.runs.find(x => x.id === id); if (!r) return;
     const b = (k, t, main) => `<button class="btn ${main ? 'main' : ''}" data-run="${k}" data-id="${r.id}">${t}</button>`;
-    return [`Agent work in ${pn(r.p)}`, `<h1>${esc(r.title)}</h1><p class="${NEEDS.includes(r.state) ? 'w' : 'on'}">${RUN[r.state]}</p><p class="m">${esc(r.who)}, ${r.state === 'proposed' ? 'asked for' : 'started'} ${when(r.at)} by ${r.by === 'You' ? 'you' : r.by === 'The lead' ? 'the lead' : 'Keep going'}</p>${r.note ? `<p class="warn said">${esc(short(r.note))}</p>` : ''}
+    return [`Agent work in ${pn(r.p)}`, `<h1>${esc(r.title)}</h1><p class="${NEEDS.includes(r.state) ? 'w' : 'on'}">${RUN[r.state]}</p><p class="m">${esc(r.who)}, ${r.state === 'proposed' ? 'asked for' : 'started'} ${when(r.at)} by ${r.by === 'You' ? 'you' : r.by === 'The lead' ? 'the lead' : r.by === 'Keep going' ? 'Keep going' : esc(r.by[0].toLowerCase() + r.by.slice(1))}</p>${r.note ? `<p class="warn said">${esc(short(r.note))}</p>` : ''}
 <p>${r.state === 'proposed' ? b('approve', 'Start it', 1) : ''}${r.state === 'ready' && r.repo ? b('publish', 'Open a pull request', 1) : ''}${r.state === 'failed' ? b('again', r.unsynced ? 'Start from the GitHub copy anyway' : 'Try again', 1) : ''}${r.url ? `<a class="btn" href="${esc(/^https:/.test(r.url) ? r.url : '#')}" target="_blank" rel="noreferrer">${r.pr ? 'See it on GitHub' : 'Watch or talk to the agent'}</a>` : ''}${['merged', 'closed', 'review'].includes(r.state) ? '' : b('drop', r.state === 'working' ? 'Stop it' : 'Drop it')}</p>
 ${r.summary ? `<h2>What it did</h2>${md(r.summary)}` : ''}${r.files ? `<h2>Files changed</h2><pre>${esc(r.files)}</pre>` : ''}${r.terminal && !['merged', 'closed'].includes(r.state) ? `<h2>Its screen</h2><pre class="screen" data-screen="${r.id}">Reading...</pre>${keys(r.id)}` : ''}<h2>What it was asked</h2><p class="said">${esc(short(r.task))}</p>${r.copy ? `<p class="m"><small>Its copy: ${esc(lastName(r.copy))}</small></p>` : ''}`];
   },
@@ -274,7 +281,7 @@ ${g.next.length ? `<h2>What the agent does next</h2><ol class="after">${g.next.m
   },
   case(id) {
     const [pid, cid] = id.split('|'), p = D.products.find(x => x.id === pid), m = p?.milestones.find(x => x.cases.some(c => c.id === cid)), c = m?.cases.find(x => x.id === cid); if (!c) return;
-    return [`Feature in ${p.name}`, `<h1>${esc(c.title)}</h1><p class="m">${STATUS[c.status] || 'Not written yet'}. Part of ${esc(m.name)}.</p><h2>Who it is for</h2><p>${esc(c.statement) || 'Not written yet.'}</p>${c.notes ? `<h2>Notes from the builder</h2>${md(c.notes)}` : ''}`];
+    return [`Feature in ${p.name}`, `<h1>${esc(c.title)}</h1><p class="m">${STATUS[c.status] || 'Not written yet'}. Part of ${esc(m.name)}.</p>${(h => h ? `<p class="warn"><b>Waits for you:</b> ${esc(h.why)}</p><p><button class="btn main" data-lift="${esc(cid)}" data-of="${esc(pid)}">I checked it, allow</button></p>` : c.status === 'verified' ? '' : `<p><button class="btn" data-hold="${esc(cid)}" data-of="${esc(pid)}">Wait for me before starting this</button></p>`)(D.drive.holds.find(h => h.p === pid && h.feature === cid))}<h2>Who it is for</h2><p>${esc(c.statement) || 'Not written yet.'}</p>${c.notes ? `<h2>Notes from the builder</h2>${md(c.notes)}` : ''}`];
   },
   box(id) {
     const [p, file, b] = id.split('|'), url = drawUrl(p, file), T = Diagram.words(url, b);
@@ -405,7 +412,7 @@ function draw() {
   const T = sd.querySelectorAll('.turn'), lk = V.big && T.length ? V.item + (tk ? talks[tk.id].L.length : T.length) : ''; if (lk && lk !== landed) T[T.length - 1].scrollIntoView({ block: 'start' }); landed = lk; grow();
   if (jump) { marks.find(([h]) => h.firstChild.textContent === jump)?.[1].click(); jump = ''; }
 }
-addEventListener('hashchange', () => { const o = V; readUrl(); if (o.item !== V.item) { aside = false; note = ''; } if (o.sec !== V.sec || o.p !== V.p || o.f !== V.f) more = 1; draw(); });
+addEventListener('hashchange', () => { const o = V; readUrl(); if (o.sec !== V.sec || o.p !== V.p) letIn = null; if (o.item !== V.item) { aside = false; note = ''; } if (o.sec !== V.sec || o.p !== V.p || o.f !== V.f) more = 1; draw(); });
 const term = makePanel({ post, token: () => D.token, nonce: () => D.styleKey, onChange: () => { $('#terms').setAttribute('aria-pressed', term.open); } });
 function toast(text) { const e = D.edits.log.at(-1); $('#toast')?.remove(); if (!text && !e) return; const box = document.createElement('div'); box.id = 'toast'; box.setAttribute('role', 'status'); box.innerHTML = text ? esc(text) : changeRow(e); document.body.append(box); setTimeout(() => box.remove(), 8000); }
 async function openTerm(url, data, b, name) { b.disabled = true; try { const t = await post(url, data); version = ''; await refresh(); term.show(t, name); } catch (e) { note = e.message; drawAsk(); $('#note').textContent = note; } b.disabled = false; }
@@ -421,6 +428,11 @@ document.addEventListener('click', async e => {
   else if ('say' in d) { $('#ask textarea').value = d.say; aside = true; submit(); }
   else if ('act' in d || 'drop' in d) { const id = d.act || d.drop; b.disabled = true; try { await post('/api/act', { id, send: !!d.act, text: $(`[data-draft="${id}"]`)?.value }); } catch (x) { note = x.message; } delete drafts[id]; await refresh(); }
   else if ('edittool' in d) { await act('/api/edit', { tool: d.edittool, args: JSON.parse(d.args) }, b); if (note) return; if ('close' in d) go({ item: '' }); else if ('next' in d) document.querySelector('.gs:not(.done)')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); toast(); }
+  else if ('lift' in d) await act('/api/hold', { p: d.of, feature: d.lift, on: false }, b);
+  else if ('hold' in d) await act('/api/hold', { p: d.of, feature: d.hold, on: true, why: 'You asked to be checked with first' }, b);
+  else if ('letin' in d) { letIn = d.letin ? {} : null; delete drafts.letname; draw(); $('#letname')?.focus(); }
+  else if ('issue' in d) { const name = $('#letname').value; b.disabled = true; try { const key = await post('/api/access/issue', { name, products: [V.p] }); letIn = { key, line: `claude mcp add --transport http ade ${location.origin.replace('localhost', '127.0.0.1')}/mcp --header "Authorization: Bearer ${key}"` }; delete drafts.letname; document.activeElement?.blur(); version = ''; await refresh(); draw(); } catch (x) { b.disabled = false; toast(x.message); } }
+  else if ('revoke' in d) { if (d.sure) await act('/api/access/revoke', { id: d.revoke }, b); else { d.sure = 1; b.textContent = 'Press again to take it back'; } }
   else if ('undo' in d) { await act('/api/undo', { id: d.undo }, b); $('#toast')?.remove(); if (note) toast(note); }
   else if ('savedecision' in d) { const text = $('#side .edit textarea').value; editing = ''; delete drafts['d' + d.savedecision]; document.activeElement?.blur(); await act('/api/edit', { tool: 'change_decision', args: { decision: d.savedecision, text } }, b); toast(); }
   else if ('sendstep' in d) { const k = `${d.n}:m${d.sendstep}`, text = document.querySelector(`[data-draft="${k}"]`).value; document.activeElement?.blur(); delete drafts[k]; await act('/api/step/send', { id: d.id, n: d.n, k: +d.sendstep, text }, b); if (note) toast(note); }
@@ -440,7 +452,7 @@ document.addEventListener('click', async e => {
   else if ('edit' in d) { editing = d.edit; draw(); $('#side .edit textarea')?.focus(); }
   else if ('save' in d) { const t = $('#side .edit textarea').value; await act('/api/set', { p: SID(), [d.save]: t }, b); editing = ''; for (const k in drafts) delete drafts[k]; draw(); }
   else if ('on' in d) await act('/api/set', { p: SID(), on: !!d.on }, b);
-  else if ('next' in d) await act('/api/next', { p: SID() }, b, 'Starting an agent. This takes up to a minute...');
+  else if ('next' in d && !d.edittool) await act('/api/next', { p: SID() }, b, 'Starting an agent. This takes up to a minute...');
   else if ('run' in d) await act('/api/' + d.run, { id: d.id }, b, d.run === 'drop' ? '' : 'Working on it. This takes up to a minute...');
   else if ('key' in d) { try { await post('/api/key', { id: d.id, key: d.key }); } catch (x) { note = x.message; drawAsk(); } setTimeout(screens, 400); }
   else if ('add' in d) { adding = !!d.add; for (const k in drafts) if (k.startsWith('new:')) delete drafts[k]; draw(); $('#newproject input')?.focus(); }
