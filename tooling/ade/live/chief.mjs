@@ -115,6 +115,7 @@ export function makeChief(cfg, sources, drive, digest, edits, guides) {
     (m.actions ||= []).push(S.actions.at(-1).id); save();
     return 'Ready. The person can now read it and press Send.';
   }
+  const reads = Object.fromEntries(['briefing', 'read_product', 'read_chat', 'find'].map(k => [k, TOOLS[k]]));
   const mcp = msg => speak({ ...TOOLS, ...edits.tools({ by: 'Chief of staff', note: x => { const m = S.messages.findLast(y => y.busy); if (m) (m.changes ||= []).push(x); } }) }, msg);
 
   // ---------- talking
@@ -155,7 +156,7 @@ export function makeChief(cfg, sources, drive, digest, edits, guides) {
     save();
   }
   return {
-    key, mcp, ask, act, sendTo, terminalOf: async id => terminalOf((await sources.freshChats()).find(c => c.id === id) || {}),
+    key, mcp, reads, ask, act, sendTo, terminalOf: async id => terminalOf((await sources.freshChats()).find(c => c.id === id) || {}),
     stop() { const m = S.messages.findLast(x => x.busy); if (m) m.stopped = true; child?.kill(); },
     view: () => { const messages = S.messages.slice(-60), used = new Set(messages.flatMap(m => m.actions || [])); return { messages, actions: S.actions.filter(a => used.has(a.id)) }; },
   };

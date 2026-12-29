@@ -58,12 +58,12 @@ The app is an MCP server for its own assistants (`/mcp`), with a new key for eac
 
 ## Steps an agent builds
 
-An agent that needs you to do something can build the step itself, from pieces the app draws (`blocks.mjs`): text, picture, before and after, QR code, link, command to copy, checklist, choice with a recommended option, answer box and status. A session you let in uses `ask_owner`, `change_step`, `remove_steps` and `read_steps`. A project's lead runs `ade.mjs blocks` to see the pieces, then `ade.mjs ask <file.json>`.
+An agent that needs you to do something can build the step itself, from pieces the app draws (`blocks.mjs`): text, picture, before and after, QR code, link, command to copy, checklist, choice with a recommended option, answer box and status. Any agent can use `ask_owner`, `change_asked`, `remove_asked` and `read_answers`. A project's lead runs `ade.mjs blocks` to see the pieces, then `ade.mjs ask <file.json>`.
 
-- **Answers go back as data:** pressing **Send my answers** sends them to the chat that asked, as soon as it stops working. You pick that chat when you make a session's key, so a session can never send text to another one. A session without a chat here reads the answers itself.
+- **Answers go back as data:** pressing **Send my answers** sends them to the chat that asked, as soon as it stops working. They never go to another chat. An agent that is not an open Claude Code chat reads the answers itself.
 - **Pieces, not pages:** an agent never sends HTML or script. Links must be `https`, files must be pictures, and commands can only be copied.
 - **One-time codes:** a step marked private loses its pictures, links and codes when it is done. A link that seems to hold a code is refused without that mark.
-- **Limits:** a session or lead can only see and change its own steps, and can have five lists open.
+- **Limits:** an agent or lead can have five lists open. These tools reach only the lists it built.
 
 ## Pictures in steps
 
@@ -73,11 +73,18 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 
 What you click becomes the page: its row grows into a sheet, and the page it came from folds into a labelled edge above it. Going deeper adds another edge. Press an edge, **Back**, Esc, or the browser's Back to return to the same row, at the same place. The arrows step through the list you opened it from. The chief of staff's chat is the one thing that opens beside the page. Browsers without view transitions, and people who ask for less motion, get the same without the animation.
 
-## Letting another session in
+## Use it from your other agents
 
-An agent session outside the app, such as a Claude Code chat in a product's own folder, can use the same `/mcp` address with a key of its own (`outside.mjs`). Open a product, go to System, and press **Let a session in**. It gives one `claude mcp add` line to run in that session's folder. The key is shown once, and only its fingerprint is kept, in the data folder. It still works after a restart, until **Take back**.
+Any agent on this Mac can use the ADE's tools at `http://127.0.0.1:4750/mcp`. There is no key and nothing to approve (`outside.mjs`). Add it once for each program, then start a new session:
 
-- **It can:** see goals, next steps, work, waiting points and pull requests; set a goal; start the next step; list work started elsewhere; and make a feature wait for the owner.
-- **It cannot:** merge, approve, publish, turn on Keep going, use a terminal, lift a waiting point, change its own access, or open a product its key was not made for.
-- **Limits:** the daily limit and the at-once limit apply, and a session can make 20 changes an hour. Changes and refusals are written down under the session's name. A goal it writes reaches agents marked as not written by you, and cannot replace the rules. Agents follow that as an instruction: it is not a lock.
+```sh
+claude mcp add --scope user --transport http ade http://127.0.0.1:4750/mcp
+codex mcp add ade --url http://127.0.0.1:4750/mcp
+```
+
+- **They can:** look across every product, open chats and past decisions; add projects and set goals; start the next step; list work started elsewhere; build steps for you; and change steps and decisions, with Undo.
+- **Still buttons in the app:** merging, approving, publishing, Keep going, terminals, and letting a waiting feature start.
+- **Who did what:** the app sees which open chat a call comes from, so changes carry its name and your answers go back to it. This is shown under System. For other programs it knows only the program's name.
+- **Limits:** the daily limit and the at-once limit apply to work they start. A goal an agent writes reaches other agents marked as not written by you.
 - **Waiting for the owner:** a feature marked this way, and what comes after it in its milestone, is not started by a session or by Keep going until you press **I checked it, allow**. A project's lead is told about it, but runs its own work, so for a lead this is an instruction and not a lock.
+- **Web pages cannot use it:** a request that comes from a website is refused. Any program running on this Mac can use it, so do not make the port public.

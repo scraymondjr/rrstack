@@ -42,7 +42,7 @@ const light = (e, n) => { if (e) { nameLevel(e, n); e.dataset.lit = 1; } };
 let onScreen = null; // what is on screen now, to tell opening from going back
 function move() {
   const o = V, was = onScreen || { trail: [], from: '' }; if (isFocus()) spot[V.item] = $('#side').scrollTop; readUrl(); const w = way();
-  if (o.sec !== V.sec || o.p !== V.p) letIn = null; if (o.item !== V.item) { aside = false; note = ''; } if (o.sec !== V.sec || o.p !== V.p || o.f !== V.f) more = 1;
+  if (o.item !== V.item) { aside = false; note = ''; } if (o.sec !== V.sec || o.p !== V.p || o.f !== V.f) more = 1;
   const same = o.sec === V.sec && o.p === V.p, a = o.item && o.item !== 'chief:' ? was.trail.length + 1 : 0, z = isFocus() ? w.trail.length + 1 : 0;
   if (!D || !same || o.item === V.item || !a && !z || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { draw(); if (same && z < a) glow(rowOf(o.item, was.from)); return; }
   const next = V; V = o; const n = levels(); if (z > a) light(rowOf(next.item, w.from), n + 1); V = next;
@@ -202,12 +202,10 @@ function card(p) {
   const o = D.outcomes.find(x => x.p === p.id && x.text), c = p.commits[0], x = cover(p), at = `data-go="today" data-p="${esc(p.id)}"`;
   return `<button class="card" ${at}><span class="pic">${x ? `<img loading="lazy" alt="" src="${src(p.id, x.file)}">` : `<em>${esc(p.name[0].toUpperCase())}</em>`}</span><span class="in"><span class="nm"><b>${esc(p.name)}</b><i class="${n ? 'w' : busy.length ? 'on' : ''}">${n ? 'Needs you' : busy.length || D.drive.runs.some(r => r.p === p.id && ['starting', 'working'].includes(r.state)) ? 'Working' : day(p.last)}</i></span><span class="clip m">${esc(o && (!c || o.at >= c.at - 36e5) ? o.text : c?.text || 'Nothing in 30 days')}</span></span></button>`;
 }
-// Other sessions the person lets in. A new key is shown once, then only its fingerprint is kept.
-let letIn = null;
-const access = () => {
-  const p = one(), K = D.access.keys.filter(k => !V.p || k.products.some(inside)), A = D.access.log.filter(e => !V.p || inside(e.p)).reverse(), E = A.filter(e => !e.no).slice(0, 20), R = A.filter(e => e.no).slice(0, 5), did = L => L.map(e => `<div class="line"><span>${esc(e.text)}<small>${esc(e.name)}</small></span><i>${when(e.at)}</i></div>`).join('');
-  const add = !p ? '' : letIn?.key ? `<p>Run this once in that session's folder, then restart that session. <b>The key is shown only now.</b></p><div class="cmd"><code>${esc(letIn.line)}</code><button class="btn main" data-copy="${esc(letIn.line)}">Copy</button></div><p><button class="btn" data-letin="">Done</button></p>` : letIn ? `<div class="edit"><label>Which chat is it?<select id="letchat" data-draft="letchat"><option value="">One that is not listed here</option>${D.chats.filter(c => c.p === V.p).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label><label>Name for it here<input id="letname" data-draft="letname" placeholder="Leave empty to use the chat's name"></label><p class="m">It can see ${esc(p.name)}'s goals, work and pull requests, set a goal, start the next step, up to ${D.drive.stepsADay} a day, and build steps for you. Your answers go only to the chat you pick. It cannot merge, approve, turn on Keep going, or use a terminal.</p><button class="btn main" data-issue>Make its key</button><button class="btn" data-letin="">Cancel</button></div>` : '<p><button class="btn" data-letin="1">Let a session in</button></p>';
-  return p || K.length ? panel('Other sessions with access', K.map(k => `<div class="line"><span><b>${esc(k.name)}</b><small>${esc(k.products.map(pn).join(', '))}. ${k.at ? 'Last used ' + low(when(k.at)) : 'Not used yet'}</small></span><button class="a" data-revoke="${k.id}">Take back</button></div>`).join('') + add + (E.length ? `<h3>What they did</h3>${did(E)}` : '') + (R.length ? `<h3>Refused</h3>${did(R)}` : '')) : '';
+// Any agent on this Mac can use the ADE's tools. This shows what they did.
+const agents = () => {
+  const A = D.access.log.filter(e => !V.p || inside(e.p)).reverse(), did = L => L.map(e => `<div class="line"><span>${esc(e.text)}<small>${esc(e.name)}</small></span><i>${when(e.at)}</i></div>`).join(''), E = A.filter(e => !e.no).slice(0, 20), R = A.filter(e => e.no).slice(0, 5);
+  return panel('What your agents did here', (did(E) || none('Nothing yet. Any of your agents on this Mac can use the ADE.')) + (R.length ? `<h3>Did not work</h3>${did(R)}` : ''));
 };
 const PAGE = {
   today() {
@@ -248,7 +246,7 @@ ${T.length ? panel('Recently talked about', T.slice(0, 3).map(t => line1(open('t
     return diagrams('system') + scope().filter(p => one() || p.hosts.length).map(p => {
       const H = {}; p.hosts.forEach(h => (H[h.name] ||= []).push(h.file));
       return panel(one() ? 'Set up to run on' : esc(p.name), Object.entries(H).map(([n, f]) => `<div class="row"><span><b>${n}</b><p>${f.map(esc).join(', ')}</p></span><i>Live status not connected</i></div>`).join('') || none('No hosting setup found in the code.')) + (one() ? panel('Working copies', `<div class="row"><span><b>${esc(p.branch) || 'No branch'}</b><p>${esc(p.dir)}</p></span><i>${p.unsaved ? many(p.unsaved, 'file') + ' not committed' : 'All committed'}</i></div>${p.copies.map(t => `<div class="row"><span><b>${esc(t.branch) || 'No branch'}</b><p>${esc(t.dir)}</p></span><i></i></div>`).join('')}`) : '');
-    }).join('') + access();
+    }).join('') + agents();
   },
   knowledge() {
     const sorted = id => D.digest['know:' + id]?.subjects;
@@ -482,9 +480,6 @@ document.addEventListener('click', async e => {
   else if ('edittool' in d) { await act('/api/edit', { tool: d.edittool, args: JSON.parse(d.args) }, b); if (note) return; if ('close' in d) leave(); else if ('next' in d) document.querySelector('.gs:not(.done)')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); toast(); }
   else if ('lift' in d) await act('/api/hold', { p: d.of, feature: d.lift, on: false }, b);
   else if ('hold' in d) await act('/api/hold', { p: d.of, feature: d.hold, on: true, why: 'You asked to be checked with first' }, b);
-  else if ('letin' in d) { letIn = d.letin ? {} : null; delete drafts.letname; delete drafts.letchat; draw(); $('#letchat')?.focus(); }
-  else if ('issue' in d) { const chat = $('#letchat').value, name = $('#letname').value.trim() || D.chats.find(c => c.id === chat)?.name || ''; b.disabled = true; try { const key = await post('/api/access/issue', { name, products: [V.p], chat }); letIn = { key, line: `claude mcp add --transport http ade ${location.origin.replace('localhost', '127.0.0.1')}/mcp --header "Authorization: Bearer ${key}"` }; delete drafts.letname; delete drafts.letchat; document.activeElement?.blur(); version = ''; await refresh(); draw(); } catch (x) { b.disabled = false; toast(x.message); } }
-  else if ('revoke' in d) { if (d.sure) await act('/api/access/revoke', { id: d.revoke }, b); else { d.sure = 1; b.textContent = 'Press again to take it back'; } }
   else if ('undo' in d) { await act('/api/undo', { id: d.undo }, b); $('#toast')?.remove(); if (note) toast(note); }
   else if ('savedecision' in d) { const text = $('#side .edit textarea').value; editing = ''; delete drafts['d' + d.savedecision]; document.activeElement?.blur(); await act('/api/edit', { tool: 'change_decision', args: { decision: d.savedecision, text } }, b); toast(); }
   else if ('sendstep' in d) { const k = `${d.n}:m${d.sendstep}`, text = document.querySelector(`[data-draft="${k}"]`).value; document.activeElement?.blur(); delete drafts[k]; await act('/api/step/send', { id: d.id, n: d.n, k: +d.sendstep, text }, b); if (note) toast(note); }
