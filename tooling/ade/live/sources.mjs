@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
+import { publicUrl, resultOf } from './live.mjs';
 import { looksLikeSteps } from './guides.mjs';
 import os from 'node:os';
 
@@ -96,9 +97,10 @@ export function written(dir) {
   const text = f => wrapped(read(at(f)).slice(0, 60_000)), title = t => plain((t.match(/^#+ +(.*)$/m) || [])[1] || '');
   const parts = t => t.split(/^(?=## )/m).map(s => ({ title: /^## /.test(s) ? title(s) : '', text: s.replace(/^\s*#{1,2} .*\n?/, '').trim() })).filter(s => s.text);
   const file = find('direction', ['product/direction.md', 'product/discovery/brief.md']), d = find('decisions', ['product/decisions', 'product/discovery/decisions.md']);
+  const urls = k => top(y, k).split(/[\s,]+/).map(publicUrl).filter(Boolean).slice(0, 5);
   const L = !d ? [] : fs.statSync(at(d)).isDirectory() ? fs.readdirSync(at(d)).filter(f => /^[^_].*\.md$/.test(f) && f !== 'README.md').sort().reverse().map(f => path.join(d, f)).filter(at).map(f => { const t = text(f); return { file: f, title: title(t) || NAME(f), text: t.replace(/^\s*# .*\n?/, '').trim() }; })
     : parts(text(d)).filter(s => s.title).map(s => ({ file: d, ...s }));
-  return { about: top(y, 'about'), direction: file ? { file, parts: parts(text(file)) } : null, choices: L.slice(0, 60), missing };
+  return { about: top(y, 'about'), direction: file ? { file, parts: parts(text(file)) } : null, choices: L.slice(0, 60), missing, live: { on: urls('live'), off: urls('stays_off'), builds: top(y, 'builds').slice(0, 100) } };
 }
 
 const HOSTS = [['Cloudflare Workers', /(^|\/)wrangler\.(jsonc?|toml)$/], ['Vercel', /(^|\/)vercel\.json$/], ['Fly.io', /(^|\/)fly\.toml$/],
@@ -130,7 +132,7 @@ async function pulls(repo) {
   return L.map(x => {
     const c = x.statusCheckRollup || [], bad = c.filter(k => ['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED'].includes(k.conclusion || k.state));
     const busy = c.some(k => k.status && k.status !== 'COMPLETED' || k.state === 'PENDING');
-    return { n: x.number, title: x.title, body: (x.body || '').slice(0, 12_000), state: x.state, draft: x.isDraft, at: Date.parse(x.createdAt), url: x.url, branch: x.headRefName, head: x.headRefOid, files: (x.files || []).map(f => f.path), run: (x.body?.match(/ADE-run:\s*([0-9a-f]{10})\b/) || [])[1] || '', checks: !c.length ? 'No checks' : bad.length ? 'Checks failed' : busy ? 'Checks running' : 'Checks passed' };
+    return { n: x.number, title: x.title, body: (x.body || '').slice(0, 12_000), state: x.state, draft: x.isDraft, at: Date.parse(x.createdAt), url: x.url, branch: x.headRefName, head: x.headRefOid, files: (x.files || []).map(f => f.path), run: (x.body?.match(/ADE-run:\s*([0-9a-f]{10})\b/) || [])[1] || '', built: c.filter(k => k.name && k.status).map(k => ({ name: k.name, state: resultOf(k), at: Date.parse(k.completedAt || k.startedAt) || 0 })), checks: !c.length ? 'No checks' : bad.length ? 'Checks failed' : busy ? 'Checks running' : 'Checks passed' };
   });
 }
 export async function readRepo(p, asked = {}) {
@@ -142,10 +144,9 @@ export async function readRepo(p, asked = {}) {
   const repo = (remote.match(/github\.com[:/](.+?)(?:\.git)?\s*$/) || [])[1] || '';
   const all = !repo ? [] : await (asked[repo] ||= attempt(`Pull requests for ${repo}`, () => pulls(repo), []));
   const mine = p.sub ? all.filter(x => x.files.some(f => f.startsWith(p.sub + '/'))) : all;
-  const prs = mine.filter(x => x.state === 'OPEN'), runPrs = Object.fromEntries(all.filter(x => x.run).map(x => [x.run, { n: x.n, state: x.state }]));
-  const own = written(p.dir);
+  const own = written(p.dir), prs = mine.filter(x => x.state === 'OPEN').map(({ built, ...x }) => { const b = own.live.builds && built.find(k => k.name === own.live.builds); return b ? { ...x, build: { state: b.state, at: b.at } } : x; }), runPrs = Object.fromEntries(all.filter(x => x.run).map(x => [x.run, { n: x.n, state: x.state }]));
   return {
-    ...p, repo, about: own.about || about(p.dir), direction: own.direction, choices: own.choices, missing: own.missing, branch: branch.trim(), unsaved: dirty.split('\n').filter(Boolean).length,
+    ...p, repo, about: own.about || about(p.dir), direction: own.direction, choices: own.choices, missing: own.missing, live: own.live, branch: branch.trim(), unsaved: dirty.split('\n').filter(Boolean).length,
     commits: log.split('\n').filter(Boolean).map(l => { const [h, t, who, ...s] = l.split('\t'); return { h, at: t * 1000, who, text: s.join(' ') }; }),
     copies: trees.split('\n\n').slice(1).map(b => ({ dir: (b.match(/^worktree (.*)$/m) || [])[1], branch: (b.match(/^branch refs\/heads\/(.*)$/m) || [])[1] || '' })).filter(t => t.dir),
     prs, runPrs, prStates: Object.fromEntries(all.map(x => [x.n, x.state])), milestones: productModel(p.dir), pictures: await pictures(p, files), drawings: await drawings(p.dir, files),

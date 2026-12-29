@@ -4,3 +4,7 @@ about:
 # If the repo already has these, point at them:
 # direction: docs/VISION.md
 # decisions: docs/decisions/
+# To show what is really running:
+# live: https://app.example.com/api/health
+# stays_off: https://old.example.com
+# builds: "Workers Builds: app"

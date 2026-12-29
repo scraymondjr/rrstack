@@ -12,7 +12,12 @@ name: Short name
 about: One sentence that says what it is and who it is for.
 direction: docs/VISION.md      # optional; default product/direction.md
 decisions: docs/decisions/     # optional; default product/decisions/ or product/discovery/decisions.md
+live: https://app.example.com/api/health   # optional; addresses that should answer
+stays_off: https://old.example.com         # optional; addresses that should not
+builds: "Workers Builds: app"              # optional; the build check's name on GitHub
 ```
+
+`live`, `stays_off` and `builds` let a tool show what is really running next to what the documents say. List several addresses with commas. Use public `https` addresses only, and never put a key or a private address here.
 
 Keep each value on one line. `direction` is one Markdown file. `decisions` is a folder with one Markdown file per decision, or one file with a `##` heading per decision. Paths start at the folder that holds `product/`, and must stay inside it. If the repo already has these documents, point at them. Do not move or copy them.
 

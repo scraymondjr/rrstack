@@ -13,6 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { makeChief } from './chief.mjs';
 import { makeInbox, checked, waits } from './inbox.mjs';
 import { bars, doing, makeAgents } from './agents.mjs';
+import { answers, makeLive, newest, publicUrl } from './live.mjs';
 import { watch, makeTraces } from './trace.mjs';
 import { written, filesIn, lastWords, question, owner, productModel, makeSources } from './sources.mjs';
 import { makeServer } from './server.mjs';
@@ -70,7 +71,7 @@ execFileSync('git', ['-C', dir, '-c', 'user.name=T', '-c', 'user.email=t@example
 
 test('a repo says its own direction and decisions, and can point at files it already has', () => {
   const d = path.join(box, 'says'), put = (f, s) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), s); };
-  put('README.md', '# x\n'); assert.deepEqual(written(d), { about: '', direction: null, choices: [], missing: [] });
+  put('README.md', '# x\n'); assert.deepEqual(written(d), { about: '', direction: null, choices: [], missing: [], live: { on: [], off: [], builds: '' } });
   put('product/direction.md', '# Direction\n\n## The problem\n\nLong line\nthat wraps.\n\n- a\n- b\n\n## Who it is for\n\n<!-- fill in -->\n');
   assert.deepEqual(written(d).direction, { file: 'product/direction.md', parts: [{ title: 'The problem', text: 'Long line that wraps.\n\n- a\n- b' }] });
   put('docs/VISION.md', '# Vision\n\nOne line.\n\n## Now\n\nThis.\n'); put('docs/decisions/0001-a.md', '# First\n\nWhy.\n'); put('docs/decisions/0002-b.md', '# Second\n\nWhy.\n');
@@ -321,6 +322,20 @@ test('each thread has its own memory, with the step helper and with the chief of
   const C = makeChief(c, { state: async () => ({}) }, {}, {}, { tools: () => ({}) }, () => G, T), tell = async (...x) => { C.ask(...x); await until(() => !C.view().messages.some(m => m.busy)); return said().at(-1); };
   assert.equal((await tell('Hi', '', 1)).resumed, 'main'); const first = await tell('About it', 'PR', 1, 'pr:a|1', 'i:pr:a|1'); assert.equal(first.resumed, ''); assert.match(first.s, /Old one[\s\S]*Old answer/); // an older talk about an item goes on in its thread
   const again = await tell('More', 'PR', 1, 'pr:a|1', 'i:pr:a|1'); assert.ok(again.resumed && again.resumed !== 'main'); assert.doesNotMatch(again.s, /Old one/); assert.equal((await tell('New', 'PR', 1, 'pr:a|1', 'x1')).resumed, ''); assert.equal((await tell('Back', '', 1)).resumed, 'main');
+});
+
+test('what is running is looked up, and a failed check is unknown, never off', async () => {
+  // The last two are put together here so that they do not look like real private addresses
+  for (const u of ['http://a.com', 'https://localhost', 'https://127.0.0.1/x', 'https://[::1]/', 'https://a.com:8443', 'nonsense', 'https://a.' + 'local', Object.assign(new URL('https://a.com'), { username: 'x' }).href]) assert.equal(publicUrl(u), '', u); assert.equal(publicUrl('https://a.com/x'), 'https://a.com/x');
+  const get = (status, body = '', head = {}) => async () => new Response(body, { status, headers: head }), lost = code => async () => { throw Object.assign(new TypeError('x'), { cause: { code } }); }, u = 'https://a.com/', see = async (...x) => { const r = await answers(u, ...x); return [r.state, !!r.bad]; };
+  assert.deepEqual(await see(false, get(200)), ['Answers', false]); assert.deepEqual(await see(true, get(200)), ['Answers', true]); assert.deepEqual(await see(true, get(404)), ['Nothing there', false]); assert.deepEqual(await see(false, get(404)), ['Nothing there', true]); assert.deepEqual(await see(false, get(503)), ['Broken', true]); assert.deepEqual(await see(true, lost('ENOTFOUND')), ['Unknown', false]); assert.deepEqual(await see(false, lost('ECONNRESET')), ['Unknown', false]);
+  assert.equal((await answers(u, false, get(200, '{"commit":"abcdef1234567"}', { 'content-type': 'application/json' }))).commit, 'abcdef1'); assert.equal((await answers(u, false, get(302, '', { location: 'https://login.b.com/x?secret=1' }))).why, 'Sends you to login.b.com');
+  const node = (oid, parent, ...runs) => ({ oid, messageHeadline: oid, parents: { nodes: [{ oid: parent }] }, checkSuites: { nodes: [{ checkRuns: { nodes: runs } }] } }), ref = (oid, ...nodes) => ({ name: 'main', target: { oid, history: { nodes } } }), run = c => ({ status: 'COMPLETED', conclusion: c, startedAt: '2026-01-01T00:00:00Z' });
+  const b = newest(ref('m3', node('m3', 'm2'), node('side', 'm1', run('FAILURE')), node('m2', 'm1', run('SUCCESS')))); assert.deepEqual([b.state, b.commit, b.after], ['Passed', 'm2', 1]); assert.equal(newest(ref('m1', node('m1', ''))).state, 'Unknown'); // a merged branch's own build is not the main version's
+  assert.equal(newest(ref('m1', node('m1', '', run('SUCCESS'), { status: 'QUEUED' }))).state, 'Building'); const j = { 'content-type': 'application/json' }; assert.deepEqual((r => [r.state, r.commit, r.good])(await answers(u, false, get(200, '{"version":1234567}', j))), ['Answers', '1234567', true]); assert.equal((await answers(u, false, get(302, '', { location: '/in' }))).good, false); assert.equal(publicUrl('https://a.com/?token=x'), '');
+  let n = 0; const V = makeLive({ build: async () => { n++; throw new Error('GitHub did not answer'); }, get: get(200) }), p = { id: 'a', repo: 'o/r', prs: [{ n: 1, title: 'T', build: { state: 'Building', at: 1 } }], live: { on: [u], off: [], builds: 'B' } };
+  const x = await V.look(p); await V.look(p); assert.equal(n, 1); assert.deepEqual([x.build.state, x.sites[0].state, x.branches[0].state], ['Unknown', 'Answers', 'Building']); assert.equal(await V.look({ ...p, live: { on: [], off: [], builds: '' } }), null);
+  const d = path.join(box, 'lively'); fs.mkdirSync(path.join(d, 'product'), { recursive: true }); fs.writeFileSync(path.join(d, 'product/product.yaml'), 'name: A\nlive: https://a.com/h, http://no.com\nstays_off: https://old.a.com\nbuilds: "Workers Builds: a"\n'); assert.deepEqual(written(d).live, { on: ['https://a.com/h'], off: ['https://old.a.com/'], builds: 'Workers Builds: a' });
 });
 
 test('the code of the page itself has no mistakes that stop it from loading', () => {

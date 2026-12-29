@@ -52,7 +52,7 @@ export function checked(out, items, products) {
 
 export function makeInbox(cfg, { ask, sendTo }) {
   const file = path.join(cfg.data, 'inbox.json'); fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 });
-  const I = { cards: {}, order: [], hand: [], back: [], notes: [], world: '', next: 0, tries: 0, ...(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}) }, going = {}; // going: answers on their way, by item
+  const I = { cards: {}, order: [], hand: [], back: [], notes: [], about: {}, world: '', next: 0, tries: 0, ...(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}) }, going = {}; // going: answers on their way, by item
   const save = () => { fs.writeFileSync(file + '.new', JSON.stringify(I), { mode: 0o600 }); fs.renameSync(file + '.new', file); };
   let busy = false, looked = 0;
   const known = id => { if (typeof id !== 'string' || !I.order.includes(id) && !I.cards[id]) throw new Error('That is not in the list any more.'); return id; };
@@ -70,6 +70,7 @@ export function makeInbox(cfg, { ask, sendTo }) {
       for (const c of L) if (I.back.includes(c.id)) Object.assign(c, { put: 'decide', reason: '' });
       const now = L.map(c => { const was = I.cards[c.id]; return was && !was.bare && was.sign === c.sign ? { ...was, put: c.put, reason: c.reason } : c; }); // words and buttons stay as the person last saw them until the chat itself says something new
       for (const i of items) if (!L.some(c => c.id === i.id)) now.push({ id: i.id, sign: i.sign, put: 'decide', bare: true }); // left out of the answer: shown in its own words, and not asked about again
+      for (const c of L) if (c.id.startsWith('chat:') && c.p) I.about[c.id.slice(5)] = { p: c.p, at: Date.now() }; for (const id of Object.keys(I.about)) if (!(I.about[id].at > Date.now() - 1440 * MINUTE)) delete I.about[id];
       const order = L.map(c => c.id); // what the person placed by hand stays where they put it
       for (const id of old.filter(x => I.hand.includes(x) && order.includes(x))) { order.splice(order.indexOf(id), 1); order.splice(old.indexOf(id), 0, id); }
       const here = id => items.some(i => i.id === id); Object.assign(I, { cards: Object.fromEntries(now.map(c => [c.id, c])), order, hand: I.hand.filter(here), back: I.back.filter(here), world, next: Date.now() + 3 * MINUTE, tries: 0 });
@@ -80,7 +81,7 @@ export function makeInbox(cfg, { ask, sendTo }) {
   return {
     tick, looked() { looked = Date.now(); },
     /** A card is only shown for exactly what it was written about: a chat that has asked something newer gets a new one. */
-    view(state, guides, runs) { for (const [id, g] of Object.entries(going)) if (g.state === 'sent' && Date.now() - g.at > 3 * MINUTE) delete going[id]; /* if the chat still asks, the answer never landed */ const now = new Map(waits(state, guides, runs).map(i => [i.id, i.sign])); return { order: I.order, cards: Object.fromEntries(Object.entries(I.cards).filter(([id, c]) => !c.bare && now.get(id) === c.sign).map(([id, { sign, ...c }]) => [id, c])), notes: I.notes, going: Object.fromEntries(Object.entries(going).map(([id, { timer, ...g }]) => [id, g])), busy }; },
+    view(state, guides, runs) { for (const [id, g] of Object.entries(going)) if (g.state === 'sent' && Date.now() - g.at > 3 * MINUTE) delete going[id]; /* if the chat still asks, the answer never landed */ const now = new Map(waits(state, guides, runs).map(i => [i.id, i.sign])); return { order: I.order, cards: Object.fromEntries(Object.entries(I.cards).filter(([id, c]) => !c.bare && now.get(id) === c.sign).map(([id, { sign, ...c }]) => [id, c])), notes: I.notes, about: Object.fromEntries(Object.entries(I.about).filter(([, x]) => x.at > Date.now() - 1440 * MINUTE).map(([id, x]) => [id, x.p])), /* a guess from its last question, good for a day */ going: Object.fromEntries(Object.entries(going).map(([id, { timer, ...g }]) => [id, g])), busy }; },
     /** The person's order. What they say about why is kept, and used the next time. */
     move({ id, order }) { if (!Array.isArray(order) || order.length > 300 || order.some(x => typeof x !== 'string' || x.length > 300) || !order.includes(id)) throw new Error('Unexpected request.'); I.order = [...new Set(order)]; if (!I.hand.includes(id)) I.hand.push(id); save(); },
     learn({ text }) { const t = cut(text, 300); if (!t) throw new Error('Say what to remember.'); I.notes = [...I.notes.filter(n => n.text !== t), { id: crypto.randomBytes(4).toString('hex'), at: Date.now(), text: t }].slice(-40); save(); return 'I will remember that.'; },

@@ -84,6 +84,8 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 - **Graph:** you in the middle, chats around you, helpers and cloud agents further out. A purple line joins two chats that wrote to each other through Herdr.
 - **Cloud agents** show when they started. The ADE cannot see their steps.
 
+**Running now**, on a product's System page, shows its latest build and whether its addresses answer (`live.mjs`). It checks when you open the page and needs no hosting key. A product lists what to check as `live`, `stays_off` and `builds` in `product/product.yaml`. A check that fails says "Unknown", never "off". Agents get the same from `read_product`.
+
 **Threads** keep questions off the page of the thing they are about. A step, a pull request, a decision or anything else you open shows its threads as small buttons, and each opens on its own page with the related ones beside it.
 
 - **Each has its own memory,** so two threads about one step do not mix. Step helpers can answer several at once. The chief of staff answers one message at a time.
