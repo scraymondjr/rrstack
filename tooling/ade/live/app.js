@@ -42,7 +42,7 @@ const light = (e, n) => { if (e) { nameLevel(e, n); e.dataset.lit = 1; } };
 let onScreen = null; // what is on screen now, to tell opening from going back
 function move() {
   const o = V, was = onScreen || { trail: [], from: '' }; if (isFocus()) spot[V.item] = $('#side').scrollTop; readUrl(); const w = way();
-  if (o.sec !== V.sec || o.p !== V.p) letIn = null; if (o.item !== V.item) { aside = false; note = ''; } if (o.sec !== V.sec || o.p !== V.p || o.f !== V.f) more = 1;
+  if (o.item !== V.item) { aside = false; note = ''; } if (o.sec !== V.sec || o.p !== V.p || o.f !== V.f) more = 1;
   const same = o.sec === V.sec && o.p === V.p, a = o.item && o.item !== 'chief:' ? was.trail.length + 1 : 0, z = isFocus() ? w.trail.length + 1 : 0;
   if (!D || !same || o.item === V.item || !a && !z || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) { draw(); if (same && z < a) glow(rowOf(o.item, was.from)); return; }
   const next = V; V = o; const n = levels(); if (z > a) light(rowOf(next.item, w.from), n + 1); V = next;
@@ -126,7 +126,7 @@ function areas(p) {
 let past = null, asking = false;
 function needPast() { if (past || asking) return past; asking = true; fetch('/api/past').then(r => r.json()).then(x => { past = { topics: new Map(x.topics.map(t => [t.id, t])), decisions: new Map(x.decisions.map(d => [d.id, d])) }; draw(); if (!$('#finder').hidden) $('#finder input').dispatchEvent(new Event('input')); }).finally(() => { asking = false; }); return null; }
 const topicRow = t => row(open('topic', t.id), esc(t.name), esc(t.outcome), `${one() ? '' : esc(pn(t.p)) + ' &nbsp; '}${when(t.at)}`);
-const decRow = d => row(open('decision', d.id), (d.state ? '<s>' + esc(d.text) + '</s> <em class="pill">No longer true</em>' : esc(d.text)), '', `${one() ? '' : esc(pn(d.p)) + ' &nbsp; '}${d.by}`);
+const decRow = d => row(open('decision', d.id), (d.state ? '<s>' + esc(d.text) + '</s> <em class="pill">No longer true</em>' : esc(d.text)), '', `${one() ? '' : esc(pn(d.p)) + ' &nbsp; '}${esc(d.by)}`);
 const prRow = (p, x) => row(open('pr', p.id + '|' + x.n), esc(x.title), `${one() ? '' : esc(p.name) + ', '}pull request ${x.n}${x.draft ? ', draft' : ''}, opened ${low(day(x.at))}`, x.checks, x.checks === 'Checks failed' ? 'w' : '');
 const byDay = (L, f) => { let d = ''; return L.map(x => { const n = day(x.at), h = n !== d ? `<p class="day">${n}</p>` : ''; d = n; return h + f(x); }).join(''); };
 const paged = (L, f) => byDay(L.slice(0, 60 * more), f) + (L.length > 60 * more ? `<p><button class="btn" data-more>Show more, ${L.length - 60 * more} left</button></p>` : '');
@@ -162,11 +162,12 @@ const laterPanel = () => {
   return L.length ? panel('Saved for later', L.join('')) : '';
 };
 // Only what is stopped until the person does something
-const needs = () => {
-  const row = (at, text, sub, right, p) => `<button class="line" ${at}>${one() ? '' : tile(p)}<span><b>${text}</b><small>${sub}</small></span><i>${right}</i></button>`, who = p => one() ? '' : esc(pn(p) || 'No product') + ', ';
-  const L = [...mine(D.guides).filter(g => !g.sent && !laterOf(g)).toReversed().map(g => { const n = g.steps.filter(s => s.done).length; return row(open('guide', g.id), esc(g.title), `${who(g.p)}${n === g.steps.length ? 'all steps done, tell the agent' : `${n} of ${many(g.steps.length, 'step')} done`}`, '<em class="pill w">Steps for you</em>', g.p); }), ...runs().filter(r => NEEDS.includes(r.state)).map(r => row(r.state === 'review' ? open('pr', r.p + '|' + r.pr) : open('run', r.id), r.state === 'review' ? `Merge "${esc(r.title)}"?` : esc(r.title), who(r.p) + (r.state === 'review' ? 'an agent finished this' : esc(short(r.note || RUN[r.state]))), when(r.at), r.p)), ...asks(mine(D.chats)).filter(c => !chatLater(c)).map(c => row(open('chat', c.id), esc(ask1(c)), who(c.p) + esc(c.name), when(c.at), c.p))];
-  return (L.length ? panel('Needs you', L.join(''), { cls: 'need' }) : '') + laterPanel();
-};
+const waiting = () => [
+  ...D.guides.filter(g => !g.sent && !laterOf(g)).toReversed().map(g => { const n = g.steps.filter(s => s.done).length; return { item: 'guide:' + g.id, p: g.p, title: g.title, sub: n === g.steps.length ? 'All steps done, tell the agent' : `${n} of ${many(g.steps.length, 'step')} done`, pill: 'Steps for you' }; }),
+  ...D.drive.runs.filter(r => NEEDS.includes(r.state)).toReversed().map(r => r.state === 'review' ? { item: `pr:${r.p}|${r.pr}`, p: r.p, title: `Merge "${r.title}"?`, sub: 'An agent finished this', at: r.at } : { item: 'run:' + r.id, p: r.p, title: r.title, sub: short(r.note || RUN[r.state]), at: r.at }),
+  ...asks(D.chats).filter(c => !chatLater(c)).map(c => ({ item: 'chat:' + c.id, p: c.p, title: ask1(c), sub: c.name, at: c.at }))];
+const waitRow = (x, at, named) => `<button ${at}>${named ? tile(x.p) : ''}<span><b>${esc(x.title)}</b><small>${named ? esc(pn(x.p) || 'No product') + ', ' : ''}${esc(x.sub)}</small></span><i>${x.pill ? `<em class="pill w">${x.pill}</em>` : when(x.at)}</i></button>`;
+const needs = () => { const L = waiting().filter(x => inside(x.p)); return (L.length ? panel('Needs you', L.map(x => waitRow(x, `class="line" data-item="${esc(x.item)}"`, !one())).join(''), { cls: 'need' }) : '') + laterPanel(); };
 const moving = () => { const L = sessions().filter(d => d.lead || d.on || D.drive.runs.some(r => r.sid === d.id && !['merged', 'closed'].includes(r.state))); return panel('Sessions', L.map(sessRow).join('') || none('None yet. Open a product to start one.')); };
 const SID = () => V.item.startsWith('session:') ? V.item.slice(8) : '';
 let editing = '', jump = '', picking = {};
@@ -202,12 +203,10 @@ function card(p) {
   const o = D.outcomes.find(x => x.p === p.id && x.text), c = p.commits[0], x = cover(p), at = `data-go="today" data-p="${esc(p.id)}"`;
   return `<button class="card" ${at}><span class="pic">${x ? `<img loading="lazy" alt="" src="${src(p.id, x.file)}">` : `<em>${esc(p.name[0].toUpperCase())}</em>`}</span><span class="in"><span class="nm"><b>${esc(p.name)}</b><i class="${n ? 'w' : busy.length ? 'on' : ''}">${n ? 'Needs you' : busy.length || D.drive.runs.some(r => r.p === p.id && ['starting', 'working'].includes(r.state)) ? 'Working' : day(p.last)}</i></span><span class="clip m">${esc(o && (!c || o.at >= c.at - 36e5) ? o.text : c?.text || 'Nothing in 30 days')}</span></span></button>`;
 }
-// Other sessions the person lets in. A new key is shown once, then only its fingerprint is kept.
-let letIn = null;
-const access = () => {
-  const p = one(), K = D.access.keys.filter(k => !V.p || k.products.some(inside)), A = D.access.log.filter(e => !V.p || inside(e.p)).reverse(), E = A.filter(e => !e.no).slice(0, 20), R = A.filter(e => e.no).slice(0, 5), did = L => L.map(e => `<div class="line"><span>${esc(e.text)}<small>${esc(e.name)}</small></span><i>${when(e.at)}</i></div>`).join('');
-  const add = !p ? '' : letIn?.key ? `<p>Run this once in that session's folder, then restart that session. <b>The key is shown only now.</b></p><div class="cmd"><code>${esc(letIn.line)}</code><button class="btn main" data-copy="${esc(letIn.line)}">Copy</button></div><p><button class="btn" data-letin="">Done</button></p>` : letIn ? `<div class="edit"><label>Which chat is it?<select id="letchat" data-draft="letchat"><option value="">One that is not listed here</option>${D.chats.filter(c => c.p === V.p).map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label><label>Name for it here<input id="letname" data-draft="letname" placeholder="Leave empty to use the chat's name"></label><p class="m">It can see ${esc(p.name)}'s goals, work and pull requests, set a goal, start the next step, up to ${D.drive.stepsADay} a day, and build steps for you. Your answers go only to the chat you pick. It cannot merge, approve, turn on Keep going, or use a terminal.</p><button class="btn main" data-issue>Make its key</button><button class="btn" data-letin="">Cancel</button></div>` : '<p><button class="btn" data-letin="1">Let a session in</button></p>';
-  return p || K.length ? panel('Other sessions with access', K.map(k => `<div class="line"><span><b>${esc(k.name)}</b><small>${esc(k.products.map(pn).join(', '))}. ${k.at ? 'Last used ' + low(when(k.at)) : 'Not used yet'}</small></span><button class="a" data-revoke="${k.id}">Take back</button></div>`).join('') + add + (E.length ? `<h3>What they did</h3>${did(E)}` : '') + (R.length ? `<h3>Refused</h3>${did(R)}` : '')) : '';
+// Any agent on this Mac can use the ADE's tools. This shows what they did.
+const agents = () => {
+  const A = D.access.log.filter(e => !V.p || inside(e.p)).reverse(), did = L => L.map(e => `<div class="line"><span>${esc(e.text.replace(/ \([\w#-]+\)(?=\.)/, ''))}<small>${esc(e.name)}</small></span><i>${when(e.at)}</i></div>`).join(''), E = A.filter(e => !e.no).slice(0, 20), R = A.filter(e => e.no).slice(0, 5);
+  return panel('What your agents did here', (did(E) || none('Nothing yet. Any of your agents on this Mac can use the ADE.')) + (R.length ? `<h3>Did not work</h3>${did(R)}` : ''));
 };
 const PAGE = {
   today() {
@@ -248,7 +247,7 @@ ${T.length ? panel('Recently talked about', T.slice(0, 3).map(t => line1(open('t
     return diagrams('system') + scope().filter(p => one() || p.hosts.length).map(p => {
       const H = {}; p.hosts.forEach(h => (H[h.name] ||= []).push(h.file));
       return panel(one() ? 'Set up to run on' : esc(p.name), Object.entries(H).map(([n, f]) => `<div class="row"><span><b>${n}</b><p>${f.map(esc).join(', ')}</p></span><i>Live status not connected</i></div>`).join('') || none('No hosting setup found in the code.')) + (one() ? panel('Working copies', `<div class="row"><span><b>${esc(p.branch) || 'No branch'}</b><p>${esc(p.dir)}</p></span><i>${p.unsaved ? many(p.unsaved, 'file') + ' not committed' : 'All committed'}</i></div>${p.copies.map(t => `<div class="row"><span><b>${esc(t.branch) || 'No branch'}</b><p>${esc(t.dir)}</p></span><i></i></div>`).join('')}`) : '');
-    }).join('') + access();
+    }).join('') + agents();
   },
   knowledge() {
     const sorted = id => D.digest['know:' + id]?.subjects;
@@ -325,7 +324,7 @@ ${g.next.length ? `<h2>What the agent does next</h2><ol class="after">${g.next.m
   },
   decision(id) {
     let d = D.decisions.find(x => x.id === id); if (!d) return; d = needPast()?.decisions.get(id) || { wanted: [], result: [], open: [] }; d = { ...d, ...D.decisions.find(x => x.id === id) }; const l = (t, L) => L.length ? `<h2>${t}</h2><div class="md"><ul>${L.map(x => `<li>${inline(x)}</li>`).join('')}</ul></div>` : '';
-    return [`Decision${d.p ? ' in ' + pn(d.p) : ''}`, `<h1>${esc(d.text)}</h1><p class="m">${d.by}, ${day(d.at)}${d.edited ? ', corrected by you' : ''}</p>${d.state ? '<p class="warn">No longer true</p>' : ''}${editing === 'd' + id ? `<div class="edit"><textarea data-draft="d${esc(id)}" rows="3" aria-label="The decision">${esc(d.text)}</textarea><button class="btn main" data-savedecision="${esc(id)}">Save</button><button class="btn" data-edit="">Cancel</button></div>` : `<p><button class="btn" data-edit="d${esc(id)}">Change the wording</button><button class="btn" ${edit('change_decision', { decision: id, state: d.state ? 'holds' : 'reversed' })}>${d.state ? 'It still holds' : 'No longer true'}</button><button class="btn" ${edit('change_decision', { decision: id, state: 'removed' })} data-close>Remove</button></p>`}${l('What you wanted', d.wanted)}${l('What came of it', d.result)}${l('Worth knowing', d.open)}${d.chat ? `<h2>Where it was said</h2>${resume(d.chat, d.chatName)}` : '<p class="m">You recorded this here.</p>'}`];
+    return [`Decision${d.p ? ' in ' + pn(d.p) : ''}`, `<h1>${esc(d.text)}</h1><p class="m">${esc(d.by)}, ${day(d.at)}${d.edited ? `, corrected by ${esc(d.editedBy || 'you')}` : ''}</p>${d.state ? `<p class="warn">No longer true${d.editedBy ? ', says ' + esc(d.editedBy) : ''}</p>` : ''}${editing === 'd' + id ? `<div class="edit"><textarea data-draft="d${esc(id)}" rows="3" aria-label="The decision">${esc(d.text)}</textarea><button class="btn main" data-savedecision="${esc(id)}">Save</button><button class="btn" data-edit="">Cancel</button></div>` : `<p><button class="btn" data-edit="d${esc(id)}">Change the wording</button><button class="btn" ${edit('change_decision', { decision: id, state: d.state ? 'holds' : 'reversed' })}>${d.state ? 'It still holds' : 'No longer true'}</button><button class="btn" ${edit('change_decision', { decision: id, state: 'removed' })} data-close>Remove</button></p>`}${l('What you wanted', d.wanted)}${l('What came of it', d.result)}${l('Worth knowing', d.open)}${d.chat ? `<h2>Where it was said</h2>${resume(d.chat, d.chatName)}` : '<p class="m">You recorded this here.</p>'}`];
   },
   case(id) {
     const [pid, cid] = id.split('|'), p = D.products.find(x => x.id === pid), m = p?.milestones.find(x => x.cases.some(c => c.id === cid)), c = m?.cases.find(x => x.id === cid); if (!c) return;
@@ -351,13 +350,14 @@ ${g.next.length ? `<h2>What the agent does next</h2><ol class="after">${g.next.m
 
 // ---------- diagrams: one at a time, drawn in the page. A box opens what we know about that part.
 const drawUrl = (p, f) => `/drawing?p=${encodeURIComponent(p)}&f=${encodeURIComponent(f)}`;
-const allDrawings = of => [...Object.entries(D.companyDrawings).filter(([id]) => V.p === id || !V.p).flatMap(([id, L]) => L.map(x => ({ ...x, p: id }))), ...scope().flatMap(p => [...p.drawings.map(x => ({ ...x, p: p.id })), ...p.pictures.filter(x => x.kind === 1).map(x => ({ ...x, p: p.id, flat: true }))])].filter(x => x.of === of);
+const bareName = f => f.replace(/(\.excalidraw)?\.\w+$/, ''); // a picture saved from a diagram is not a second diagram
+const allDrawings = of => [...Object.entries(D.companyDrawings).filter(([id]) => V.p === id || !V.p).flatMap(([id, L]) => L.map(x => ({ ...x, p: id }))), ...scope().flatMap(p => [...p.drawings.map(x => ({ ...x, p: p.id })), ...p.pictures.filter(x => x.kind === 1 && !p.drawings.some(d => bareName(d.file) === bareName(x.file))).map(x => ({ ...x, p: p.id, flat: true }))])].filter(x => x.of === of);
 const shown = of => { const L = allDrawings(of); return L.find(x => x.p + '|' + x.file === decodeURIComponent(V.f)) || L[0]; };
 let stage = null;
 function diagrams(of) {
   const L = allDrawings(of), x = shown(of); if (!x) return of === 'product' ? '' : panel('How it fits together', none('No technical diagram in the repo yet.') + (one() ? '<button class="btn" data-say="Draft a task to draw how this product fits together: its main parts, what each does, and what talks to what. Save it as an Excalidraw file in the repo\'s docs.">Have an agent draw it</button>' : ''));
   const label = y => (one() ? '' : pn(y.p) + ': ') + y.name[0].toUpperCase() + y.name.slice(1);
-  return panel(of === 'product' ? 'Other maps' : 'How it fits together', `<div class="dbar"><select id="which" aria-label="Diagram">${L.map(y => `<option value="${esc(encodeURIComponent(y.p + '|' + y.file))}" ${y === x ? 'selected' : ''}>${esc(label(y))}</option>`).join('')}</select><small>Changed ${low(day(x.at))}</small>${x.flat ? '' : '<span class="zoom"><button data-zoom="0.75" aria-label="Zoom out">&minus;</button><button data-zoom="0">Fit</button><button data-zoom="1.35" aria-label="Zoom in">+</button></span>'}</div>${x.flat ? `<button class="flat" ${open('picture', x.p + '|' + x.file)}><img alt="${esc(x.name)}" src="${src(x.p, x.file)}"></button>` : `<div id="stage" data-of="${esc(x.p)}" data-file="${esc(x.file)}"></div>`}`, { cls: 'wide' });
+  return panel(of === 'product' ? 'Other maps' : 'How it fits together', `<div class="dbar">${L.length > 1 ? chips(L.map(y => [esc(encodeURIComponent(y.p + '|' + y.file)), esc(label(y))]), esc(encodeURIComponent(x.p + '|' + x.file))) : `<b>${esc(label(x))}</b>`}<small>Changed ${low(day(x.at))}</small>${x.flat ? '' : '<span class="zoom"><button data-zoom="0.75" aria-label="Zoom out">&minus;</button><button data-zoom="0">Fit</button><button data-zoom="1.35" aria-label="Zoom in">+</button></span>'}</div>${x.flat ? `<button class="flat" ${open('picture', x.p + '|' + x.file)}><img alt="${esc(x.name)}" src="${src(x.p, x.file)}"></button>` : `<div id="stage" data-of="${esc(x.p)}" data-file="${esc(x.file)}"></div>`}`, { cls: 'wide' });
 }
 // Plans and pictures an answer points to are shown under it, so nobody has to go and open a file
 // The conversation with one agent, for the full-width view: newest exchange first in view, older ones above it
@@ -380,7 +380,7 @@ async function mount() {
   const s = $('#stage'); if (!s) return; const { of, file } = s.dataset, key = of + '|' + file, box = V.item.startsWith('box:' + key + '|') ? V.item.slice(key.length + 5) : '';
   stage = await Diagram.show(s, drawUrl(of, file), box, id => openItem(`box:${key}|${id}`));
 }
-document.addEventListener('change', e => { const k = e.target.dataset.pick; if (k) { const all = [...document.querySelectorAll(`[data-pick="${CSS.escape(k)}"]`)], v = e.target.dataset.part === '0' ? e.target.value : all.map(x => x.value).filter(Boolean).join('|'); picking[k] = v; if (k.startsWith('agent:')) act('/api/set', { p: k.slice(6), agent: v }, e.target).then(() => delete picking[k]); else draw(); } if (e.target.id === 'which') go({ f: e.target.value, item: '' }); });
+document.addEventListener('change', e => { const k = e.target.dataset.pick; if (k) { const all = [...document.querySelectorAll(`[data-pick="${CSS.escape(k)}"]`)], v = e.target.dataset.part === '0' ? e.target.value : all.map(x => x.value).filter(Boolean).join('|'); picking[k] = v; if (k.startsWith('agent:')) act('/api/set', { p: k.slice(6), agent: v }, e.target).then(() => delete picking[k]); else draw(); } });
 addEventListener('resize', () => mount());
 
 // ---------- every section of a page is listed beside it, so nothing is only found by scrolling
@@ -482,9 +482,6 @@ document.addEventListener('click', async e => {
   else if ('edittool' in d) { await act('/api/edit', { tool: d.edittool, args: JSON.parse(d.args) }, b); if (note) return; if ('close' in d) leave(); else if ('next' in d) document.querySelector('.gs:not(.done)')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); toast(); }
   else if ('lift' in d) await act('/api/hold', { p: d.of, feature: d.lift, on: false }, b);
   else if ('hold' in d) await act('/api/hold', { p: d.of, feature: d.hold, on: true, why: 'You asked to be checked with first' }, b);
-  else if ('letin' in d) { letIn = d.letin ? {} : null; delete drafts.letname; delete drafts.letchat; draw(); $('#letchat')?.focus(); }
-  else if ('issue' in d) { const chat = $('#letchat').value, name = $('#letname').value.trim() || D.chats.find(c => c.id === chat)?.name || ''; b.disabled = true; try { const key = await post('/api/access/issue', { name, products: [V.p], chat }); letIn = { key, line: `claude mcp add --transport http ade ${location.origin.replace('localhost', '127.0.0.1')}/mcp --header "Authorization: Bearer ${key}"` }; delete drafts.letname; delete drafts.letchat; document.activeElement?.blur(); version = ''; await refresh(); draw(); } catch (x) { b.disabled = false; toast(x.message); } }
-  else if ('revoke' in d) { if (d.sure) await act('/api/access/revoke', { id: d.revoke }, b); else { d.sure = 1; b.textContent = 'Press again to take it back'; } }
   else if ('undo' in d) { await act('/api/undo', { id: d.undo }, b); $('#toast')?.remove(); if (note) toast(note); }
   else if ('savedecision' in d) { const text = $('#side .edit textarea').value; editing = ''; delete drafts['d' + d.savedecision]; document.activeElement?.blur(); await act('/api/edit', { tool: 'change_decision', args: { decision: d.savedecision, text } }, b); toast(); }
   else if ('sendstep' in d) { const k = `${d.n}:m${d.sendstep}`, text = document.querySelector(`[data-draft="${k}"]`).value; document.activeElement?.blur(); delete drafts[k]; await act('/api/step/send', { id: d.id, n: d.n, k: +d.sendstep, text }, b); if (note) toast(note); }
@@ -534,10 +531,11 @@ const things = () => [...D.products.map(p => ['', p.name, 'Product', p.about, p.
 const shut = () => { $('#finder').hidden = true; };
 function find() { if (!D) return; needPast(); $('#finder').hidden = false; $('#finder').innerHTML = '<div role="dialog" aria-label="Find anything"><input aria-label="Find anything" placeholder="Find a chat, topic, decision or feature"><ul></ul></div>'; $('#finder input').focus(); look(''); }
 function look(q) {
-  const w = q.toLowerCase().split(/\s+/).filter(Boolean), all = things(), has = (s, x) => s.toLowerCase().includes(x);
+  const w = q.toLowerCase().split(/\s+/).filter(Boolean), W = w.length ? [] : waiting(); if (W.length) { hits = W.map(x => [x.item, x.title, '', '', x.p, x]); pick = 0; return list(); }
+  const all = things(), has = (s, x) => s.toLowerCase().includes(x);
   hits = (w.length ? all.filter(t => w.every(x => has(t[1], x) || has(t[3], x) || has(pn(t[4]), x))).sort((a, b) => w.filter(x => has(b[1], x)).length - w.filter(x => has(a[1], x)).length) : all).slice(0, 40); pick = 0; list();
 }
-const list = () => { $('#finder ul').innerHTML = hits.map((t, n) => `<li><button data-hit="${n}" class="${n === pick ? 'sel' : ''}"><span>${esc(t[1])}</span><small>${esc(t[2] === 'Product' ? '' : pn(t[4]))} ${t[2]}</small></button></li>`).join('') || '<li class="none">Nothing matches.</li>'; $('#finder .sel')?.scrollIntoView({ block: 'nearest' }); };
+const list = () => { $('#finder ul').innerHTML = (hits[0]?.[5] ? `<li class="head">Waiting for you<i>${hits.length}</i></li>` : '') + hits.map((t, n) => t[5] ? `<li>${waitRow(t[5], `data-hit="${n}" class="line ${n === pick ? 'sel' : ''}"`, true)}</li>` : `<li><button data-hit="${n}" class="${n === pick ? 'sel' : ''}"><span>${esc(t[1])}</span><small>${esc(t[2] === 'Product' ? '' : pn(t[4]))} ${t[2]}</small></button></li>`).join('') || '<li class="none">Nothing matches.</li>'; $('#finder .sel')?.scrollIntoView({ block: 'nearest' }); };
 const choose = n => { const t = hits[n]; if (!t) return; shut(); if (t[0]) openItem(t[0]); else go({ sec: 'today', p: t[4], item: '', f: '' }); };
 $('#finder').addEventListener('input', e => look(e.target.value));
 $('#finder').addEventListener('click', e => { const b = e.target.closest('[data-hit]'); if (b) choose(+b.dataset.hit); else if (e.target.id === 'finder') shut(); });

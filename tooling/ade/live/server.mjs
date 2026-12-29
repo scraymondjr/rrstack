@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { loadConfig, makeSources } from './sources.mjs';
 import { STEP } from './blocks.mjs';
-import { makeOutside } from './outside.mjs';
+import { makeOutside, programAt } from './outside.mjs';
 import { makeChief, speak } from './chief.mjs';
 import { makeDrive } from './drive.mjs';
 import { makeDigest } from './digest.mjs';
@@ -25,7 +25,7 @@ const HEADERS = {
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
 export function makeServer(cfg = loadConfig()) {
-  const edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), chief = makeChief(cfg, sources, drive, digest, edits, () => guides), terms = makeTerminals(cfg), outside = makeOutside(cfg, { sources, drive, guides: () => guides }), guides = makeGuides(cfg, sources, chief, edits), pageId = crypto.randomBytes(24).toString('hex');
+  const edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), chief = makeChief(cfg, sources, drive, digest, edits, () => guides), terms = makeTerminals(cfg), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, reads: chief.reads }), guides = makeGuides(cfg, sources, chief, edits), pageId = crypto.randomBytes(24).toString('hex');
   const same = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
   const body = req => new Promise((ok, no) => { let s = ''; req.setEncoding('utf8'); req.on('data', c => { s += c; if (s.length > 100_000) { no(new Error('That is too long.')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s)); } catch { no(new Error('Unexpected request.')); } }); req.on('error', no); });
   const text = b => { if (typeof b.text !== 'string' || !b.text.trim()) throw new Error('Write something first.'); return b.text.trim(); };
@@ -45,8 +45,6 @@ export function makeServer(cfg = loadConfig()) {
     '/api/set': b => drive.set(b.p, b),
     '/api/next': async b => { await drive.next(b.p, b.fromGitHub === true); },
     '/api/hold': b => b.on === true ? drive.hold(b.p, b.feature, b.why) : drive.lift(b.p, b.feature),
-    '/api/access/issue': b => outside.issue(b.name, b.products, b.chat),
-    '/api/access/revoke': b => outside.revoke(b.id),
     '/api/tell': b => drive.tell(b.id, text(b)),
     '/api/key': b => drive.key(String(b.id), b.key, guides.owns),
     '/api/publish': b => drive.publish(b.id),
@@ -94,9 +92,9 @@ export function makeServer(cfg = loadConfig()) {
         try { const key = String(req.headers.authorization || '').replace(/^Bearer /, ''), m = await body(req), r = await byLead(key, m) ?? await drive.command(key, m); return r === null ? send(401, 'text/plain', 'That key does not open anything.') : send(200, 'text/plain; charset=utf-8', r); } catch (e) { return send(400, 'text/plain; charset=utf-8', e.message); }
       }
       if (at === '/mcp') {
-        const key = String(req.headers.authorization || '').replace(/^Bearer /, ''), helper = guides.knows(key), other = !helper && outside.knows(key);
-        if (origin || !helper && !other && !same(req.headers.authorization, `Bearer ${chief.key}`)) return send(401, 'text/plain', 'Not allowed.');
-        try { const m = await body(req), r = await (helper ? guides.mcp(key, m) : other ? speak(outside.tools(key), m) : chief.mcp(m)); if (r) return json(r); res.writeHead(202, HEADERS); return res.end(); } catch (e) { return send(400, 'text/plain', e.message); }
+        const key = String(req.headers.authorization || '').replace(/^Bearer /, ''), helper = guides.knows(key), open = !req.headers.authorization; // any agent on this computer; a web page always sends an origin
+        if (origin || site && site !== 'none' || !helper && !open && !same(req.headers.authorization, `Bearer ${chief.key}`)) return send(401, 'text/plain', 'Not allowed.');
+        try { const m = await body(req), r = await (helper ? guides.mcp(key, m) : open ? speak(outside.tools(m.method === 'tools/call' ? await outside.caller(req.socket.program ||= await programAt(req.socket.remotePort, port)) : { id: '', name: '', chat: null }), m) : chief.mcp(m)); if (r) return json(r); res.writeHead(202, HEADERS); return res.end(); } catch (e) { return send(400, 'text/plain', e.message); }
       }
       if (origin !== `http://${req.headers.host}` || !same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
       if (!Object.hasOwn(POST, at)) return send(404, 'text/plain', 'No such action.');

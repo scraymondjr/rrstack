@@ -84,7 +84,7 @@ export function makeChief(cfg, sources, drive, digest, edits, guides) {
     read_product: ['One product in more detail: about, milestones and features with status, recent commits, decisions and topics.', obj({ product: str('Product ID from briefing') }), async ({ product }) => {
       const s = await sources.state(), p = s.products.find(x => x.id === product); if (!p) throw new Error('No such product.');
       const g = digest.view();
-      return JSON.stringify({ name: p.name, about: p.about, map: g['map:' + product]?.draft ? { note: 'Drafted by Claude from the documents, not confirmed', areas: g['map:' + product].areas } : undefined, known: g['know:' + product]?.subjects.map(s => ({ subject: s.name, know: s.know, facts: s.facts.map(f => f.text) })), github: p.repo || 'not on GitHub', hosting: p.hosts, milestones: p.milestones.map(m => ({ name: m.name, features: m.cases.map(c => `${c.title}: ${c.status || 'not written'}`) })), pullRequests: p.prs, commits: p.commits.slice(0, 25).map(c => `${day(c.at)}: ${c.text}`), decisions: s.decisions.filter(d => d.p === product).slice(0, 40).map(d => `decision ${d.id}, ${day(d.at)}, ${d.by}${d.state ? ', no longer true' : ''}: ${d.text}`), topics: s.topics.filter(t => t.p === product).slice(0, 30).map(t => `${day(t.at)}, ${t.name}: ${t.outcome}`) });
+      return JSON.stringify({ name: p.name, about: p.about, map: g['map:' + product]?.draft ? { note: 'Drafted by Claude from the documents, not confirmed', areas: g['map:' + product].areas } : undefined, known: g['know:' + product]?.subjects.map(s => ({ subject: s.name, know: s.know, facts: s.facts.map(f => f.text) })), github: p.repo || 'not on GitHub', hosting: p.hosts, milestones: p.milestones.map(m => ({ name: m.name, features: m.cases.map(c => `${c.title}: ${c.status || 'not written'}`) })), pullRequests: p.prs, commits: p.commits.slice(0, 25).map(c => `${day(c.at)}: ${c.text}`), decisions: s.decisions.filter(d => d.p === product).slice(0, 40).map(d => `decision ${d.id}, ${day(d.at)}, ${d.by}${d.state ? `, no longer true${d.editedBy ? ` according to ${d.editedBy}` : ''}` : ''}: ${d.text}`), topics: s.topics.filter(t => t.p === product).slice(0, 30).map(t => `${day(t.at)}, ${t.name}: ${t.outcome}`) });
     }],
     read_chat: ['What an open chat was last asked, what it answered, and what it asks.', obj({ chat: str('Chat ID from briefing') }), async ({ chat }) => {
       const c = (await sources.freshChats()).find(x => x.id === chat); if (!c) throw new Error('That chat is not open.');
@@ -92,7 +92,7 @@ export function makeChief(cfg, sources, drive, digest, edits, guides) {
     }],
     find: ['Search past topics and decisions across all products, by words.', obj({ words: str('A few words') }), async ({ words }) => {
       const s = await sources.state(), w = words.toLowerCase().split(/\W+/).filter(x => x.length > 2);
-      const all = [...s.topics.map(t => ({ at: t.at, p: t.p, kind: 'Topic', text: `${t.name}: ${t.outcome} ${t.threads.map(h => `${h.title}: ${h.summary} ${h.points.join('; ')}`).join(' ')}` })), ...s.decisions.map(d => ({ at: d.at, p: d.p, kind: `Decision ${d.id} by ${d.by}${d.state ? ', no longer true' : ''}`, text: d.text }))];
+      const all = [...s.topics.map(t => ({ at: t.at, p: t.p, kind: 'Topic', text: `${t.name}: ${t.outcome} ${t.threads.map(h => `${h.title}: ${h.summary} ${h.points.join('; ')}`).join(' ')}` })), ...s.decisions.map(d => ({ at: d.at, p: d.p, kind: `Decision ${d.id} by ${d.by}${d.state ? `, no longer true${d.editedBy ? ` according to ${d.editedBy}` : ''}` : ''}`, text: d.text }))];
       return all.map(x => ({ ...x, n: w.filter(y => x.text.toLowerCase().includes(y)).length })).filter(x => x.n).sort((a, b) => b.n - a.n || b.at - a.at).slice(0, 25).map(x => `${day(x.at)}, ${x.p || 'no product'}, ${x.kind}: ${cut(x.text, 400)}`).join('\n') || 'Nothing found.';
     }],
     propose_reply: ['Prepare a reply to an open chat. The person must press Send.', obj({ chat: str('Chat ID'), text: str('The full reply') }), async ({ chat, text }) => {
@@ -115,6 +115,7 @@ export function makeChief(cfg, sources, drive, digest, edits, guides) {
     (m.actions ||= []).push(S.actions.at(-1).id); save();
     return 'Ready. The person can now read it and press Send.';
   }
+  const reads = Object.fromEntries(['briefing', 'read_product', 'read_chat', 'find'].map(k => [k, TOOLS[k]]));
   const mcp = msg => speak({ ...TOOLS, ...edits.tools({ by: 'Chief of staff', note: x => { const m = S.messages.findLast(y => y.busy); if (m) (m.changes ||= []).push(x); } }) }, msg);
 
   // ---------- talking
@@ -155,7 +156,7 @@ export function makeChief(cfg, sources, drive, digest, edits, guides) {
     save();
   }
   return {
-    key, mcp, ask, act, sendTo, terminalOf: async id => terminalOf((await sources.freshChats()).find(c => c.id === id) || {}),
+    key, mcp, reads, ask, act, sendTo, terminalOf: async id => terminalOf((await sources.freshChats()).find(c => c.id === id) || {}),
     stop() { const m = S.messages.findLast(x => x.busy); if (m) m.stopped = true; child?.kill(); },
     view: () => { const messages = S.messages.slice(-60), used = new Set(messages.flatMap(m => m.actions || [])); return { messages, actions: S.actions.filter(a => used.has(a.id)) }; },
   };

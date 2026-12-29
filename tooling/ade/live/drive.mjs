@@ -167,10 +167,10 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
       else delete o.lead;
       save();
     },
-    async addProject(id, { name, goal, milestone }) {
+    async addProject(id, { name, goal, milestone }, by = '') {
       const p = await find(id); if (!String(name || '').trim()) throw new Error('Give the project a name.');
       const sid = `${p.id}#${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-|-$/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
-      S.own[sid] = { ...BLANK, name: name.trim().slice(0, 80), goal: String(goal || '').trim().slice(0, 1000), milestone: p.milestones.some(m => m.id === milestone) ? milestone : '' };
+      S.own[sid] = { ...BLANK, name: name.trim().slice(0, 80), goal: String(goal || '').trim().slice(0, 1000), ...(by && { goalBy: by }), milestone: p.milestones.some(m => m.id === milestone) ? milestone : '' };
       const old = S.own[`${p.id}#main`]; if (old && !old.goal && !old.lead && !S.runs.some(r => r.sid === `${p.id}#main`)) old.ended = true;
       save(); return sid;
     },
@@ -204,23 +204,25 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
       if (turned && o.lead) await herdr.send(o.lead, 'From the ADE: the owner turned on Keep going. Take the next step toward the goal now, within the limits, and keep going as each piece of work finishes.').catch(e => { throw new Error(`Keep going is on, but the lead could not be told. ${e.message}`); });
       if (o.on) tick().catch(e => console.error(e));
     },
-    async next(id, fromGitHub, by = 'You', from = '') { const p = await find(productOf(id)); if (!id.includes('#')) id = main(p); const s = nextOf(p, id); if (!s) throw new Error('Say what the goal is first.');
+    async next(id, fromGitHub, by = 'You') { const p = await find(productOf(id)); if (!id.includes('#')) id = main(p); const s = nextOf(p, id); if (!s) throw new Error('Say what the goal is first.');
       const h = holdOf(p, s); if (h) throw new Error(`"${s.title}" waits for the owner: ${h.why}`);
       if (by !== 'You') {
-        const mine = S.runs.filter(r => r.sid === id && r.by !== 'You' && r.by !== 'The lead' && r.linked === undefined); if (own(id).lead) throw new Error('This project has a lead that hands out its work. Ask the owner to tell it.');
+        // Counted across the product, so an agent cannot get more by adding projects
+        const here = r => r.sid === id || r.p === p.id && r.by.startsWith('The session '), mine = S.runs.filter(r => here(r) && r.by !== 'You' && r.by !== 'The lead' && r.linked === undefined);
+        if (own(id).lead) throw new Error('This project has a lead that hands out its work. Ask the owner to tell it.');
         if (mine.filter(r => Date.now() - r.at < 24 * HOUR).length >= cfg.stepsADay) throw new Error(`The daily limit of ${cfg.stepsADay} is reached for this project.`);
-        if (S.runs.filter(r => r.sid === id && [...OPEN, 'late', 'blocked'].includes(r.state)).length >= cfg.atOnce) throw new Error(`${cfg.atOnce} pieces of work are already open in this project.`);
+        if (S.runs.filter(r => here(r) && [...OPEN, 'late', 'blocked'].includes(r.state)).length >= cfg.atOnce) throw new Error(`${cfg.atOnce} pieces of work are already open in this project.`);
       }
-      const r = await start(p, s, { fromGitHub, sid: id, by }); if (from) { r.from = from; save(); } if (r.state === 'failed') throw new Error(r.note); return r; },
+      const r = await start(p, s, { fromGitHub, sid: id, by }); if (r.state === 'failed') throw new Error(r.note); return r; },
     async hold(pid, feature, why, by = 'You') { const p = await find(pid); if (!p.milestones.some(m => m.cases.some(c => c.id === feature))) throw new Error('No such feature.'); if (by !== 'You' && S.holds?.[`${pid}|${feature}`]) throw new Error('It already waits for the owner.'); (S.holds ||= {})[`${pid}|${feature}`] = { why: String(why || 'You want to check something first').trim().slice(0, 300), by, at: Date.now() }; save(); },
     lift(pid, feature) { delete S.holds?.[`${pid}|${feature}`]; save(); },
     /** Work started somewhere else: listed, so that it is not started twice. */
-    adopt(p, sid, { title, url, step, pr, by, from }) {
+    adopt(p, sid, { title, url, step, pr, by }) {
       if (S.holds?.[`${p.id}|${step.split(':')[0]}`]) throw new Error('That feature waits for the owner, so it cannot be listed as started.'); if (pr) canLink(p, pr);
       if (!/^https:\/\/claude\.ai\/code\/\w+$/.test(url)) throw new Error('Give its https://claude.ai/code/ address.'); if (S.runs.some(r => r.url === url)) throw new Error('That is already listed.');
-      const r = { id: crypto.randomBytes(5).toString('hex'), p: p.id, sid, step, title: String(title).trim().slice(0, 90), text: '', task: 'Started outside the ADE.', at: Date.now(), by, agent: 'cloud', state: 'working', url, note: '', pr: 0, linked: pr, from }; S.runs.push(r); save(); return r;
+      const r = { id: crypto.randomBytes(5).toString('hex'), p: p.id, sid, step, title: String(title).trim().slice(0, 90), text: '', task: 'Started outside the ADE.', at: Date.now(), by, agent: 'cloud', state: 'working', url, note: '', pr: 0, linked: pr }; S.runs.push(r); save(); return r;
     },
-    link(p, id, n, from) { const r = S.runs.find(x => x.id === id && x.p === p.id && x.from === from && x.linked !== undefined); if (!r) throw new Error('That is not work you listed.'); if (r.linked) throw new Error('It already has a pull request.'); canLink(p, n); r.linked = n; save(); },
+    link(p, id, n) { const r = S.runs.find(x => x.id === id && x.p === p.id && x.linked !== undefined); if (!r) throw new Error('That is not work listed with add_run.'); if (r.linked) throw new Error('It already has a pull request.'); canLink(p, n); r.linked = n; save(); },
     async work(id, title, text, fromGitHub) { const r = await start(await find(id), { title, text }, { fromGitHub }); if (r.state === 'failed') throw new Error(r.note); return `Started. ${r.url}`; },
     async fix(id, n) {
       const x = (await find(id)).prs.find(y => y.n === n); if (!x) throw new Error('That pull request is not open.');
