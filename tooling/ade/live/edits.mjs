@@ -27,7 +27,7 @@ export function makeEdits(cfg, { guides, sources }) {
     const before = copy(kinds[kind].get(key)); make(); if (kind === 'guide') guides().save();
     const e = { id: id(), at: Date.now(), by: ctx.by, text, kind, key, before: before ?? null }; E.log.push(e); E.log = E.log.slice(-200); save(); ctx.note?.(e.id); return text;
   }
-  const stepOf = (ctx, sid) => { for (const g of guides().all()) if (!ctx.guide || g.id === ctx.guide) { const s = g.steps.find(x => x.id === sid); if (s) return [g, s]; } need(null, 'step'); };
+  const stepOf = (ctx, sid) => { for (const g of guides().all()) if (!ctx.guide || g.id === ctx.guide) { const s = g.steps.find(x => x.id === sid); if (s && ctx.agent && g.from && g.from !== ctx.agent) throw new Error('Another agent built that step, and it waits for the answer.'); if (s) return [g, s]; } need(null, 'step'); };
   /** A command the agent did not write is kept apart, so it can be copied but never run with one press. */
   const commands = (g, s, v) => { const L = list(v).map(c => c.replace(/^!\s*/, '')).filter(c => !c.includes('\n')); s.commands = L.filter(c => flat(g.source).includes(flat(c))); s.suggested = L.filter(c => !s.commands.includes(c)); };
   const STEP = { title: str('Starts with a verb'), actions: strs('Short things to do, in order'), commands: strs('Terminal commands'), works: str('How they can tell it worked') };
@@ -50,10 +50,10 @@ export function makeEdits(cfg, { guides, sources }) {
     change_decision: ['Correct a recorded decision, or say it no longer holds. The chat it came from stays as it was.', obj({ decision: str('Decision ID'), text: str('The decision as it should read now'), state: { type: 'string', enum: ['holds', 'reversed', 'removed'], description: 'reversed: they changed their mind. removed: it was never a decision' } }, ['decision']), async (ctx, a) => {
       const d = need((await sources().state()).decisions.find(x => x.id === a.decision), 'decision'), own = E.added.some(x => x.id === d.id), kind = own ? 'added' : 'decision', text = a.text ? cut(a.text, 600) : '';
       if (!text && !a.state) throw new Error('Say what to change.');
-      return change(ctx, kind, d.id, a.state === 'removed' ? `Removed the decision "${cut(d.text, 90)}"` : a.state === 'reversed' ? `Marked "${cut(d.text, 90)}" as no longer true` : `Changed the decision to "${cut(text || d.text, 90)}"`, () => { const x = { ...(kinds[kind].get(d.id) || { was: d.text }), ...(text && { text }), ...(a.state && { state: a.state === 'holds' ? '' : a.state }) }; kinds[kind].set(d.id, x); });
+      return change(ctx, kind, d.id, a.state === 'removed' ? `Removed the decision "${cut(d.text, 90)}"` : a.state === 'reversed' ? `Marked "${cut(d.text, 90)}" as no longer true` : `Changed the decision to "${cut(text || d.text, 90)}"`, () => { const x = { ...(kinds[kind].get(d.id) || { was: d.text }), ...(text && { text }), ...(a.state && { state: a.state === 'holds' ? '' : a.state }), editedBy: ctx.agent ? ctx.by : '' }; if (own && text && ctx.agent) x.by = ctx.by; kinds[kind].set(d.id, x); });
     }],
     add_decision: ['Record a decision the person just made.', obj({ product: str('Product ID, or "" for none'), text: str('The decision, in one sentence') }, ['text']), async (ctx, a) => {
-      if (a.product) need((await sources().state()).products.find(p => p.id === a.product), 'product'); const d = { id: 'own-' + id(), p: a.product || '', text: cut(a.text, 600), at: Date.now(), by: 'You', chat: '', chatName: '' };
+      if (a.product) need((await sources().state()).products.find(p => p.id === a.product), 'product'); const d = { id: 'own-' + id(), p: a.product || '', text: cut(a.text, 600), at: Date.now(), by: ctx.agent ? ctx.by : 'You', chat: '', chatName: '' };
       return change(ctx, 'added', d.id, `Recorded the decision "${cut(d.text, 90)}"`, () => { E.added.push(d); });
     }],
   };
@@ -65,7 +65,7 @@ export function makeEdits(cfg, { guides, sources }) {
     /** Steps an undo could bring back. Private ones hold no pieces here. */
     steps: () => E.log.filter(e => e.kind === 'guide' && !e.undone).flatMap(e => e.before?.steps || []),
     /** Records from the chats, with the person's corrections on top. A correction only holds for the text it was made on. */
-    decisions: L => [...L.flatMap(d => { const x = E.decisions[d.id]; return !x || x.was !== d.text ? [d] : x.state === 'removed' ? [] : [{ ...d, text: x.text || d.text, state: x.state || '', edited: !!x.text }]; }), ...E.added.filter(d => d.state !== 'removed')].sort((a, b) => b.at - a.at),
+    decisions: L => [...L.flatMap(d => { const x = E.decisions[d.id]; return !x || x.was !== d.text ? [d] : x.state === 'removed' ? [] : [{ ...d, text: x.text || d.text, state: x.state || '', edited: !!x.text, editedBy: x.editedBy || '', by: x.text && x.editedBy || d.by }]; }), ...E.added.filter(d => d.state !== 'removed')].sort((a, b) => b.at - a.at),
     view: () => ({ later: Object.fromEntries(Object.entries(E.later).filter(([, v]) => !v.until || v.until > Date.now())), log: E.log.slice(-60).map(({ before, kind, key, ...e }) => e) }),
   };
 }

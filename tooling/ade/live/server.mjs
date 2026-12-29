@@ -94,7 +94,7 @@ export function makeServer(cfg = loadConfig()) {
       if (at === '/mcp') {
         const key = String(req.headers.authorization || '').replace(/^Bearer /, ''), helper = guides.knows(key), open = !req.headers.authorization; // any agent on this computer; a web page always sends an origin
         if (origin || site && site !== 'none' || !helper && !open && !same(req.headers.authorization, `Bearer ${chief.key}`)) return send(401, 'text/plain', 'Not allowed.');
-        try { const m = await body(req), r = await (helper ? guides.mcp(key, m) : open ? speak(outside.tools(m.method === 'tools/call' ? await outside.caller(await (req.socket.program ||= programAt(req.socket.remotePort))) : { id: '', name: '', chat: null }), m) : chief.mcp(m)); if (r) return json(r); res.writeHead(202, HEADERS); return res.end(); } catch (e) { return send(400, 'text/plain', e.message); }
+        try { const m = await body(req), r = await (helper ? guides.mcp(key, m) : open ? speak(outside.tools(m.method === 'tools/call' ? await outside.caller(req.socket.program ||= await programAt(req.socket.remotePort, port)) : { id: '', name: '', chat: null }), m) : chief.mcp(m)); if (r) return json(r); res.writeHead(202, HEADERS); return res.end(); } catch (e) { return send(400, 'text/plain', e.message); }
       }
       if (origin !== `http://${req.headers.host}` || !same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
       if (!Object.hasOwn(POST, at)) return send(404, 'text/plain', 'No such action.');

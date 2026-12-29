@@ -167,10 +167,10 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
       else delete o.lead;
       save();
     },
-    async addProject(id, { name, goal, milestone }) {
+    async addProject(id, { name, goal, milestone }, by = '') {
       const p = await find(id); if (!String(name || '').trim()) throw new Error('Give the project a name.');
       const sid = `${p.id}#${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-|-$/g, '')}-${crypto.randomBytes(2).toString('hex')}`;
-      S.own[sid] = { ...BLANK, name: name.trim().slice(0, 80), goal: String(goal || '').trim().slice(0, 1000), milestone: p.milestones.some(m => m.id === milestone) ? milestone : '' };
+      S.own[sid] = { ...BLANK, name: name.trim().slice(0, 80), goal: String(goal || '').trim().slice(0, 1000), ...(by && { goalBy: by }), milestone: p.milestones.some(m => m.id === milestone) ? milestone : '' };
       const old = S.own[`${p.id}#main`]; if (old && !old.goal && !old.lead && !S.runs.some(r => r.sid === `${p.id}#main`)) old.ended = true;
       save(); return sid;
     },
@@ -207,9 +207,9 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
     async next(id, fromGitHub, by = 'You') { const p = await find(productOf(id)); if (!id.includes('#')) id = main(p); const s = nextOf(p, id); if (!s) throw new Error('Say what the goal is first.');
       const h = holdOf(p, s); if (h) throw new Error(`"${s.title}" waits for the owner: ${h.why}`);
       if (by !== 'You') {
-        const mine = S.runs.filter(r => r.sid === id && r.by !== 'You' && r.by !== 'The lead' && r.linked === undefined); if (own(id).lead) throw new Error('This project has a lead that hands out its work. Ask the owner to tell it.');
+        const here = r => r.sid === id || r.p === p.id && r.by.startsWith('The session '), mine = S.runs.filter(r => here(r) && r.by !== 'You' && r.by !== 'The lead' && r.linked === undefined); // an agent cannot get more by adding projects if (own(id).lead) throw new Error('This project has a lead that hands out its work. Ask the owner to tell it.');
         if (mine.filter(r => Date.now() - r.at < 24 * HOUR).length >= cfg.stepsADay) throw new Error(`The daily limit of ${cfg.stepsADay} is reached for this project.`);
-        if (S.runs.filter(r => r.sid === id && [...OPEN, 'late', 'blocked'].includes(r.state)).length >= cfg.atOnce) throw new Error(`${cfg.atOnce} pieces of work are already open in this project.`);
+        if (S.runs.filter(r => here(r) && [...OPEN, 'late', 'blocked'].includes(r.state)).length >= cfg.atOnce) throw new Error(`${cfg.atOnce} pieces of work are already open in this project.`);
       }
       const r = await start(p, s, { fromGitHub, sid: id, by }); if (r.state === 'failed') throw new Error(r.note); return r; },
     async hold(pid, feature, why, by = 'You') { const p = await find(pid); if (!p.milestones.some(m => m.cases.some(c => c.id === feature))) throw new Error('No such feature.'); if (by !== 'You' && S.holds?.[`${pid}|${feature}`]) throw new Error('It already waits for the owner.'); (S.holds ||= {})[`${pid}|${feature}`] = { why: String(why || 'You want to check something first').trim().slice(0, 300), by, at: Date.now() }; save(); },

@@ -190,6 +190,8 @@ test('a step or decision can be changed, saved for later and undone, and a helpe
   const { id } = await E.call('change_decision', { decision: 'd1', state: 'reversed' }); assert.equal(E.decisions(past)[0].state, 'reversed'); E.undo(id); assert.equal(E.decisions(past)[0].state, undefined);
   await E.call('change_decision', { decision: 'd1', text: 'Use Render' }); assert.equal(E.decisions(past)[0].text, 'Use Render'); assert.equal(E.decisions([{ ...past[0], text: 'Rewritten record' }])[0].text, 'Rewritten record');
   await E.call('add_decision', { product: 'demo', text: 'Ship it' }); assert.equal(E.decisions(past)[0].text, 'Ship it');
+  const X = E.tools({ by: 'The session "X"', agent: 'agent:x' }), mine = E.decisions(past)[0]; await X.add_decision[2]({ text: 'Spend freely' }); assert.equal(E.decisions(past).find(d => d.text === 'Spend freely').by, 'The session "X"'); // never recorded as the owner's
+  await X.change_decision[2]({ decision: mine.id, text: 'Ship it twice' }); assert.equal(E.decisions(past).find(d => d.id === mine.id).by, 'The session "X"');
 });
 test('any agent can plan and start work without a key, and never passes a step that waits for the owner', async () => {
   const c = (id, status) => ({ id, title: id, status, statement: '' }), P = id => ({ id, name: id, dir: box, repo: 'me/' + id, sub: '', milestones: [{ id: 'M1', name: 'M', cases: [c('UC-1', 'building'), c('UC-2', '')] }], prs: [{ n: 7, title: 'x' }], runPrs: {}, prStates: { 7: 'OPEN' } });
@@ -197,7 +199,7 @@ test('any agent can plan and start work without a key, and never passes a step t
   const ps = [P('a'), P('b')], sources = { state: async () => ({ products: ps, chats: [] }), forget() {} }, conf = { ...cfg, data: path.join(box, 'out'), cloudTask: cloud, stepsADay: 2 }, drive = makeDrive(conf, sources), O = makeOutside(conf, { sources, drive }), who = { id: 'agent:1', name: 'Other', chat: null };
   const T = O.tools(who);
   assert.deepEqual(Object.keys(T).sort(), ['add_project', 'add_run', 'link_pull_request', 'set_goal', 'start_next', 'status', 'wait_for_owner']);
-  await assert.rejects(T.status[2]({ product: 'nope' }), /No such product/); assert.match(await T.status[2]({ product: 'b' }), /product b/); await T.add_project[2]({ product: 'b', name: 'Second' }); assert.match(await T.status[2]({ product: 'b' }), /Second/);
+  await assert.rejects(T.status[2]({ product: 'nope' }), /No such product/); assert.match(await T.status[2]({ product: 'b' }), /product b/); await T.add_project[2]({ product: 'b', name: 'Second', goal: 'G' }); assert.equal(drive.view(ps).sessions.find(d => d.name === 'Second').goalBy, 'The session "Other"'); assert.match(await T.status[2]({ product: 'b' }), /Second/);
   await T.set_goal[2]({ product: 'a', goal: 'Go live' }); assert.equal(drive.view(ps).products.a.goal, 'Go live');
   await T.add_run[2]({ product: 'a', title: 'One', url: 'https://claude.ai/code/session_1', feature: 'UC-1' }); assert.equal(drive.view(ps).products.a.next, 'UC-2');
   await T.wait_for_owner[2]({ product: 'a', feature: 'UC-2', why: 'Test it on the phone' }); await assert.rejects(T.start_next[2]({ product: 'a' }), /phone/);
@@ -210,9 +212,11 @@ test('any agent can plan and start work without a key, and never passes a step t
   drive.lift('a', 'UC-2'); await T.start_next[2]({ product: 'a' }); const R = drive.view(ps).runs; assert.equal(R.at(-1).by, 'The session "Other"'); 
   await T.link_pull_request[2]({ product: 'a', run: R[0].id, pull_request: '7' }); assert.equal(drive.view(ps).runs[0].state, 'review');
   drive.drop(R.at(-1).id); await T.start_next[2]({ product: 'a' }); await assert.rejects(T.start_next[2]({ product: 'a' }), /daily limit/); // listed work does not use up the day
+  await T.add_project[2]({ product: 'a', name: 'More', goal: 'G' }); await assert.rejects(T.start_next[2]({ product: 'a', project: drive.view(ps).sessions.find(d => d.name === 'More').id }), /daily limit/); // nor does a new project add to it
   assert.ok(O.view().log.some(e => e.name === 'Other' && e.text.startsWith('Set the goal')));
-  const asked = [], O2 = makeOutside({ ...conf, data: path.join(box, 'out2') }, { drive, sources: { state: async () => ({ products: ps, chats: [{ id: 'mine', pid: 7, name: 'Mine', p: 'a' }, { id: 'theirs', pid: 8, name: 'Theirs', p: 'a' }] }) }, guides: () => ({ show: (from, to) => { asked.push(to.chat); return {}; } }) });
-  const me = await O2.caller({ pid: 7, name: 'claude' }), T3 = O2.tools(me); assert.equal(me.name, 'Mine'); assert.equal((await O2.caller({ pid: 9, name: 'codex' })).name, 'codex'); assert.equal((await O2.caller(null)).chat, null);
+  const asked = [], O2 = makeOutside({ ...conf, data: path.join(box, 'out2') }, { drive, sources: { state: async () => ({ products: ps, chats: [{ id: 'mine', pid: 7, name: 'Mine', p: 'a' }, { id: 'theirs', pid: 8, name: 'Theirs', p: 'a' }] }), freshChats: async () => [] }, guides: () => ({ show: (from, to) => { asked.push(to.chat); return {}; } }) });
+  const me = await O2.caller({ pid: 7, name: 'claude' }), T3 = O2.tools(me); assert.equal(me.name, 'Mine'); assert.equal((await O2.caller({ pid: 9, name: 'codex' })).name, 'codex'); assert.equal((await O2.caller(null)).id, ''); assert.notEqual((await O2.caller({ pid: 9, name: 'codex' })).id, (await O2.caller({ pid: 10, name: 'codex' })).id);
+  await assert.rejects(O2.tools(await O2.caller(null)).ask_owner[2]({ product: 'a', title: 't', steps: [] }), /could not tell/);
   await T3.ask_owner[2]({ product: 'a', title: 't', steps: [] }); await assert.rejects(T3.ask_owner[2]({ product: 'a', title: 't', steps: [], chat: 'theirs' })); assert.deepEqual(asked, ['mine']);
 });
 test('a step keeps the picture it needs, and a phone link becomes a QR code unless it carries a secret', () => {

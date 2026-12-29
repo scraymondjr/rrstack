@@ -10,9 +10,9 @@ const S = d => ({ type: 'string', description: d }), obj = (properties, required
 const cut = (s, n) => String(s || '').trim().slice(0, n);
 const PRODUCT = S('Product ID from briefing'), PROJECT = S('Project ID from status. Leave out for the main one');
 
-/** The program at the other end of a local connection, or null. */
-export const programAt = port => new Promise(ok => execFile('/usr/sbin/lsof', ['-nP', '-a', `-iTCP@127.0.0.1:${+port}`, '-sTCP:ESTABLISHED', '-Fpcn'], { timeout: 5000 }, (e, out) => {
-  let pid = 0, name = '', hit = null; for (const l of String(out || '').split('\n')) { if (l[0] === 'p') pid = +l.slice(1); else if (l[0] === 'c') name = l.slice(1); else if (l.startsWith(`n127.0.0.1:${+port}->`)) hit = { pid, name }; } ok(hit);
+/** The program at the other end of a connection to `to` on this computer, or null. */
+export const programAt = (port, to) => new Promise(ok => execFile('/usr/sbin/lsof', ['-nP', '-a', `-iTCP@127.0.0.1:${+port}`, '-sTCP:ESTABLISHED', '-Fpcn'], { timeout: 5000 }, (e, out) => {
+  let pid = 0, name = ''; const hits = new Map(); for (const l of String(out || '').split('\n')) { if (l[0] === 'p') pid = +l.slice(1); else if (l[0] === 'c') name = l.slice(1); else if (l === `n127.0.0.1:${+port}->127.0.0.1:${+to}`) hits.set(pid, { pid, name }); } ok(hits.size === 1 ? [...hits.values()][0] : null); // shared by two programs: cannot tell
 }));
 
 export function makeOutside(cfg, { sources, drive, guides = null, edits = null, reads = {} }) {
@@ -32,7 +32,7 @@ export function makeOutside(cfg, { sources, drive, guides = null, edits = null, 
         const [p, v] = await product(a.product), R = v.runs.filter(r => r.p === p.id).slice(-15), W = v.holds.filter(h => h.p === p.id);
         return `# ${p.name} (product ${p.id})\n${v.sessions.filter(d => d.p === p.id && !d.strategy).map(d => `## Project ${d.id}: ${d.name}\nGoal: ${d.goal || 'not set'}\nNext step: ${d.next || 'none: set a goal first'}${d.held ? ' (waits for the owner)' : ''}\nKeep going: ${d.on ? 'on' : 'off'}${d.lead ? '. It has a lead that hands out its work' : ''}${d.cannot ? `\nAgents cannot work on it: ${d.cannot}` : ''}`).join('\n')}\n\nWork:\n${R.map(r => `- ${r.id} "${r.title}": ${r.state}${r.pr ? `, pull request ${r.pr}` : ''}, started by ${r.by}. ${cut(r.note, 200)}`).join('\n') || '- none'}\n\nWaits for the owner before starting:\n${W.map(h => `- ${h.feature}: ${h.why}`).join('\n') || '- nothing'}\n\nOpen pull requests:\n${p.prs.map(x => `- ${x.n} ${x.title}: ${x.checks}${x.draft ? ', draft' : ''}`).join('\n') || '- none'}`;
       }],
-      add_project: ['Add a project to a product. Each has its own goal and agents.', obj({ product: PRODUCT, name: S('A short name'), goal: S('The outcome wanted, and how to tell it is reached'), milestone: S('Milestone ID it covers, if any') }, ['product', 'name']), async a => { const [p] = await product(a.product); return `Added the project "${cut(a.name, 80)}" to ${p.name} (${await drive.addProject(p.id, a)}).`; }],
+      add_project: ['Add a project to a product. Each has its own goal and agents.', obj({ product: PRODUCT, name: S('A short name'), goal: S('The outcome wanted, and how to tell it is reached'), milestone: S('Milestone ID it covers, if any') }, ['product', 'name']), async a => { const [p] = await product(a.product); return `Added the project "${cut(a.name, 80)}" to ${p.name} (${await drive.addProject(p.id, a, by)}).`; }],
       set_goal: ['Set what a project should reach. Replaces its goal.', obj({ product: PRODUCT, project: PROJECT, goal: S('The outcome wanted, and how to tell it is reached') }, ['product', 'goal']), async a => { const [p, v] = await product(a.product), d = project(p, v, a.project); await drive.set(d.id, { goal: a.goal }, by); return `Set the goal of ${p.name}, ${d.name}. It was: ${d.goal || 'not set'}`; }],
       start_next: ['Start an agent on a project\'s next step. It ends at a pull request. The daily limit applies.', obj({ product: PRODUCT, project: PROJECT }, ['product']), async a => {
         const [p, v] = await product(a.product), d = project(p, v, a.project); if (!d.next) throw new Error('It has no next step. Set a goal first.');
@@ -46,14 +46,14 @@ export function makeOutside(cfg, { sources, drive, guides = null, edits = null, 
     };
     if (guides) Object.assign(T, {
       ask_owner: ['Build steps the owner must do by hand, out of ready pieces: pictures, QR codes, checklists, choices, answer boxes and more. Use this instead of listing steps in chat. Their answers come back as data.', { type: 'object', additionalProperties: false, required: ['product', 'title', 'steps'], properties: { product: PRODUCT, title: S('What the whole list achieves, under 9 words'), why: S('One sentence on what it unlocks'), steps: { type: 'array', items: STEP, description: '1 to 12 steps' } } }, async a => {
-        const [p] = await product(a.product), c = who.chat; // only ever the chat that is calling
+        const [p] = await product(a.product), c = who.chat; if (!who.id) throw new Error('The app could not tell which agent is asking, so answers could not come back. Try again.'); // only ever the chat that is calling
         return JSON.stringify(guides().show(who.id, { p: p.id, chat: c?.id || '', name: who.name, dir: p.dir }, a)) + (c ? ' Answers will be sent to your chat.' : ' Read the answers with read_answers.');
       }],
       change_asked: ['Change a step you built with ask_owner, or mark it done when you can see that it is.', { type: 'object', additionalProperties: false, required: ['step'], properties: { step: S('Step ID'), title: S('New title'), blocks: STEP.properties.blocks, private: STEP.properties.private, done: { type: 'boolean' } } }, async a => `Changed "${guides().change(who.id, a.step, a)}".`],
       remove_asked: ['Remove a step or a list you built with ask_owner.', obj({ id: S('Step or list ID') }, ['id']), async a => { guides().remove(who.id, a.id); return 'Removed.'; }],
       read_answers: ['The steps you built with ask_owner, whether they are done, and what the owner answered.', obj({ list: S('List ID. Leave out for all') }, []), async a => JSON.stringify(guides().read(who.id, a.list))],
     });
-    if (edits) Object.assign(T, edits.tools({ by, note() {} }));
+    if (edits) Object.assign(T, edits.tools({ by, agent: who.id || 'unknown', note() {} }));
     const quiet = n => Object.hasOwn(reads, n) || ['status', 'read_answers'].includes(n), fits = (v, t) => t === 'array' ? Array.isArray(v) : typeof v === t;
     return Object.fromEntries(Object.entries(T).map(([n, [d, shape, run]]) => [n, [d, shape, async a => {
       const note = (text, no = false) => { if (quiet(n)) return; A.log.push({ at: Date.now(), name: who.name, p: typeof a.product === 'string' ? cut(a.product, 100) : who.chat?.p || '', text: cut(text, 400), ...(no && { no }) }); A.log = [...A.log.filter(e => !e.no).slice(-200), ...A.log.filter(e => e.no).slice(-50)].sort((x, y) => x.at - y.at); save(); };
@@ -64,8 +64,8 @@ export function makeOutside(cfg, { sources, drive, guides = null, edits = null, 
     tools,
     /** Who is calling: an open chat if the connection comes from one, otherwise the program's name. */
     async caller(program) {
-      const c = program && (await sources.state()).chats.find(x => x.pid === program.pid), name = c?.name || cut(program?.name, 40) || 'An agent';
-      return { id: 'agent:' + (c?.id || name), name, chat: c || null };
+      const at = L => program && L.find(x => x.pid === program.pid), c = at((await sources.state()).chats) || (program && at(await sources.freshChats())), name = c?.name || cut(program?.name, 40) || 'An agent';
+      return { id: c ? 'agent:' + c.id : program ? `agent:${name}:${program.pid}` : '', name, chat: c || null };
     },
     view: () => ({ log: A.log }),
   };
