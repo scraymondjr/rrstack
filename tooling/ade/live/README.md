@@ -56,6 +56,19 @@ The app is an MCP server for its own assistants (`/mcp`), with a new key for eac
 - **Needs your Send:** anything that reaches an agent.
 - **Kept apart:** a step's helper can change only its own checklist. A command it suggests can be copied but has no Run button. A corrected decision stays corrected here, and the chat it came from is left as it was.
 
+## Steps an agent builds
+
+An agent that needs you to do something can build the step itself, from pieces the app draws (`blocks.mjs`): text, picture, before and after, QR code, link, command to copy, checklist, choice with a recommended option, answer box and status. A session you let in uses `ask_owner`, `change_step`, `remove_steps` and `read_steps`. A project's lead runs `ade.mjs blocks` to see the pieces, then `ade.mjs ask <file.json>`.
+
+- **Answers go back as data:** pressing **Send my answers** sends them to the chat that asked, as soon as it stops working. You pick that chat when you make a session's key, so a session can never send text to another one. A session without a chat here reads the answers itself.
+- **Pieces, not pages:** an agent never sends HTML or script. Links must be `https`, files must be pictures, and commands can only be copied.
+- **One-time codes:** a step marked private loses its pictures, links and codes when it is done. A link that seems to hold a code is refused without that mark.
+- **Limits:** a session or lead can only see and change its own steps, and can have five lists open.
+
+## Pictures in steps
+
+A step shows the pictures and documents it depends on, such as a QR code the agent sent, even when an earlier message named them. The app keeps its own copy until the checklist is removed, because agents often save them in folders that get cleared. A link meant for a phone is shown as a QR code, drawn on this Mac. A link that seems to carry a secret stays a plain link.
+
 ## Opening something
 
 What you click becomes the page: its row grows into a sheet, and the page it came from folds into a labelled edge above it. Going deeper adds another edge. Press an edge, **Back**, Esc, or the browser's Back to return to the same row, at the same place. The arrows step through the list you opened it from. The chief of staff's chat is the one thing that opens beside the page. Browsers without view transitions, and people who ask for less motion, get the same without the animation.

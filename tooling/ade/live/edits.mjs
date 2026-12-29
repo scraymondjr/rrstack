@@ -17,7 +17,7 @@ export function makeEdits(cfg, { guides, sources }) {
   const E = { decisions: {}, added: [], later: {}, log: [], ...(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}) };
   const save = () => { fs.writeFileSync(file + '.new', JSON.stringify(E), { mode: 0o600 }); fs.renameSync(file + '.new', file); };
   const kinds = {
-    guide: { get: k => { const g = guides().get(k); return g && { steps: g.steps, tell: g.tell, title: g.title }; }, set: (k, v) => { const g = guides().get(k); if (!g || !v) throw new Error('That checklist is gone.'); const asks = new Map(g.steps.map(s => [s.id, s.asks])); Object.assign(g, v); for (const s of g.steps) s.asks = asks.get(s.id) || s.asks; guides().save(); } },
+    guide: { get: k => { const g = guides().get(k); return g && { steps: g.steps.map(s => s.private ? { ...s, blocks: 'private', values: {} } : s), tell: g.tell, title: g.title }; }, set: (k, v) => { const g = guides().get(k); if (!g || !v) throw new Error('That checklist is gone.'); const now = new Map(g.steps.map(s => [s.id, s])), asks = new Map(g.steps.map(s => [s.id, s.asks])); Object.assign(g, v); for (const s of g.steps) { s.asks = asks.get(s.id) || s.asks; if (s.blocks === 'private') Object.assign(s, { blocks: now.get(s.id)?.blocks || [], values: now.get(s.id)?.values || {} }); } guides().save(); } },
     decision: { get: k => E.decisions[k], set: (k, v) => { if (v) E.decisions[k] = v; else delete E.decisions[k]; } },
     added: { get: k => E.added.find(d => d.id === k), set: (k, v) => { E.added = E.added.filter(d => d.id !== k); if (v) E.added.push(v); } },
     later: { get: k => E.later[k], set: (k, v) => { if (v) E.later[k] = v; else delete E.later[k]; } },
@@ -62,6 +62,8 @@ export function makeEdits(cfg, { guides, sources }) {
     tools: ctx => Object.fromEntries(Object.entries(TOOLS).filter(([k]) => !ctx.guide || !/decision/.test(k)).map(([k, [d, shape, run]]) => [k, [d, shape, async a => `${await run(ctx, a)}. The person can undo it.`]])),
     async call(name, args) { if (!Object.hasOwn(TOOLS, name) || !args || typeof args !== 'object') throw new Error('No such change.'); let made = ''; const done = await TOOLS[name][2]({ by: 'You', note: x => { made = x; } }, args); return { done, id: made }; },
     undo(eid) { const e = E.log.find(x => x.id === eid && !x.undone); if (!e) throw new Error('That was already undone.'); if (E.log.some(x => x.at >= e.at && x !== e && !x.undone && x.kind === e.kind && x.key === e.key && E.log.indexOf(x) > E.log.indexOf(e))) throw new Error('Undo the newer change to the same thing first.'); kinds[e.kind].set(e.key, copy(e.before) ?? undefined); e.undone = true; save(); },
+    /** Steps an undo could bring back. Private ones hold no pieces here. */
+    steps: () => E.log.filter(e => e.kind === 'guide' && !e.undone).flatMap(e => e.before?.steps || []),
     /** Records from the chats, with the person's corrections on top. A correction only holds for the text it was made on. */
     decisions: L => [...L.flatMap(d => { const x = E.decisions[d.id]; return !x || x.was !== d.text ? [d] : x.state === 'removed' ? [] : [{ ...d, text: x.text || d.text, state: x.state || '', edited: !!x.text }]; }), ...E.added.filter(d => d.state !== 'removed')].sort((a, b) => b.at - a.at),
     view: () => ({ later: Object.fromEntries(Object.entries(E.later).filter(([, v]) => !v.until || v.until > Date.now())), log: E.log.slice(-60).map(({ before, kind, key, ...e }) => e) }),

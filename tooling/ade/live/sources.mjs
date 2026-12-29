@@ -256,6 +256,13 @@ export function makeSources(cfg, edits = null) {
       try { return turnsIn(tail(path.join(cfg.chats, slugOf(c.dir), c.id + '.jsonl'), 6_000_000)).slice(-40).map(t => ({ asked: t.asked.slice(0, 4000), said: t.said.slice(0, 20_000), at: t.at })); } catch { return []; }
     },
     // Only a file an open chat's last answer points to can be read
+    /** Pictures and files an agent named lately, newest first, with what it said about each. */
+    async named(chat) {
+      const c = (await this.state()).chats.find(x => x.id === chat); if (!c) return [];
+      let L = []; try { L = turnsIn(tail(path.join(cfg.chats, slugOf(c.dir), c.id + '.jsonl'), 6_000_000)); } catch { return []; }
+      const all = L.flatMap(t => (t.all || []).map((text, i) => ({ text, at: t.times[i] }))).filter(m => Date.now() - m.at < 3 * 864e5).reverse(), seen = new Set();
+      return all.flatMap(m => filesIn(m.text).map(file => ({ file, at: m.at, text: m.text.slice(0, 1200) }))).filter(x => !seen.has(x.file) && seen.add(x.file)).slice(0, 10);
+    },
     async file(chat, file) {
       const c = (await this.state()).chats.find(x => x.id === chat);
       return c?.files.includes(file) && filesIn(file).length ? file.replace(/^~/, HOME) : null;
