@@ -78,6 +78,12 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 - **Order:** move an item with its arrows, and say why if you want it remembered. What it learned is under Knowledge, where you can remove it.
 - **Not for you now:** items it thinks are settled, repeated, or waiting for an agent stay in sight with the reason. You can put them back. It never answers, merges or removes anything itself.
 
+**Agents**, on the chief of staff, shows what every agent is doing now (`agents.mjs`), read from the records Claude Code keeps of each chat.
+
+- **Timeline:** the last 3 hours of each open chat, with the helpers it started under it.
+- **Graph:** you in the middle, chats around you, helpers and cloud agents further out. A purple line joins two chats that wrote to each other through Herdr.
+- **Cloud agents** show when they started. The ADE cannot see their steps.
+
 **What happened**, under an answer from the chief of staff or a step's helper, shows what it was given, what it looked up or changed, its model, and how long it took. The newest 300 are kept, on this computer only.
 
 A link in a step opens in a window beside the ADE, in your own browser with your own sign-in. The ADE cannot see into it. Click a value in a step to copy it.
