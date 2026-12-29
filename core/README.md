@@ -18,6 +18,7 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/diagram-design/` | Editorial HTML/SVG diagrams, copied from Cathryn Lavery's diagram-design under the MIT license |
 | `skills/project-diagrams/` | A living set of three core diagrams (architecture, infrastructure, product map) showing today and direction, updated at each milestone, with a rubric for adding others |
 | `skills/visual-first/` | Present information visually first: a diagram, chart, table, or image carries the point, and words stay in a supporting role |
+| `skills/clear-chat/` | Write chat messages, status updates, and replies to humans that are clear, easy to read, and to the point |
 | `skills/agent-history/` | Ingest Claude Code and Codex session logs into SQLite, redact secrets, and query repeats, cost, and runaway spend |
 | `skills/mcp-server-design/` | Build or audit an MCP server's tool surface. The design checklist lives in the skill's `references/` |
 | `skills/prune-tests/` | Cut a test suite to the smallest set that still kills every mutant it kills today. Adapted from sorrycc/skills (MIT) |

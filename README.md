@@ -76,6 +76,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 
 | Skill | What it does |
 | --- | --- |
+| [clear-chat](core/skills/clear-chat/SKILL.md) | Writes chat messages, status updates, and replies to humans that are clear, easy to read, and to the point. |
 | [visual-first](core/skills/visual-first/SKILL.md) | Presents information in the densest medium (diagram, chart, table, image) and keeps words in a supporting role. |
 | [visual-explainer](core/skills/visual-explainer/SKILL.md) | Turns an architecture, a diff, a plan, or a comparison into an HTML page. |
 | [diagram-design](core/skills/diagram-design/SKILL.md) | Draws editorial HTML and SVG diagrams. |

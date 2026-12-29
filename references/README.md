@@ -60,6 +60,7 @@ One line on what we do with this in rrstack.
 | [motion-ui-november-recap-delightful-ux.md](motion-ui-november-recap-delightful-ux.md) | November recap 🍂 Used @motiondotdev | delightful-ux, motion, interaction-design, ui-reference |
 | [nurijanian-prompt-stack.md](nurijanian-prompt-stack.md) | A three-prompt stack for deeper work | prompting, prompt-engineering, reasoning, critique |
 | [visual-explainer.md](visual-explainer.md) | visual-explainer | diagrams, html, agent-skill |
+| [yashsehgaldev-clear-agent-responses.md](yashsehgaldev-clear-agent-responses.md) | Agent responses that are easy to read and act on | communication, chat, writing, ux |
 
 ## Skill-local copies
 
