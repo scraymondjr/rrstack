@@ -70,7 +70,7 @@ Triggers, steps and side effects for App Factory (2026-12-06, v2). All **propose
 ## Door A build
 
 - **Id:** door-a-build
-- **Trigger:** Stephen starts a custom app from a model or a code export. **Steps:** open the exported repo in Claude Code with rrstack skills; `product-model` gives the next use case; `stack-picker` records the stack decision if the profile is changed; `multi-agent-build` queues and reviews tasks; `status.py --check` gates every merge. **Side effects:** commits and PRs in Stephen's repo; the AppModel can be re-imported from the repo's `product/` tree (round trip, M5 exit test).
+- **Trigger:** Stephen starts a custom app from a model or a code export. **Steps:** open the exported repo in Claude Code with rrstack skills; `product-model` gives the next use case; `stack-picker` records the stack decision if the profile is changed; record every answer from the [infrastructure needs checklist](../../docs/INFRA-NEEDS.md#checklist) in the app's stack decision record before going live; `multi-agent-build` queues and reviews tasks; `status.py --check` gates every merge. **Side effects:** commits and PRs in Stephen's repo; the AppModel can be re-imported from the repo's `product/` tree (round trip, M5 exit test).
 
 ## Built-in assistant turn
 

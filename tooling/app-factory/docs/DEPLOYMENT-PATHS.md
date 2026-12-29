@@ -8,6 +8,8 @@ The picture's editable source is [deployment-paths.html](deployment-paths.html).
 
 ## Pick a path
 
+Start with the [infrastructure needs checklist](INFRA-NEEDS.md#checklist) and record the answers in the app's stack decision record. The host settles compute, the ship pipeline and part of watch; choose the other needs separately. No path is the default.
+
 Go down the list and stop at the first yes.
 
 1. **Must it run inside a client's AWS account, or use mostly AWS services?** AWS.
@@ -20,7 +22,7 @@ Then check the pick against the app's must-haves with [stack-picker](../../../co
 
 ## The five steps
 
-Every path fills in the same five steps. An app is not ready to go live until all five are written down and have been tried once.
+Every path fills in the same five steps. An app is not ready to go live until all five are written down and have been tried once, and every row of its [infrastructure needs checklist](INFRA-NEEDS.md) is answered.
 
 | Step | What must be true |
 | --- | --- |
