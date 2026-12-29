@@ -1,0 +1,17 @@
+name: claude-review-request
+# Managed by bin/enroll-repos in scraymondjr/rrstack. Change it there, then enroll again.
+#
+# Starts claude-review.yml. This file runs from the pull request's own copy, so it has
+# no permissions and no secrets. Editing it in a pull request can only stop a review.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  request:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "claude-review starts on its own from here."
