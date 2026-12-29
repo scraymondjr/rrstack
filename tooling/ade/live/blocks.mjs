@@ -31,7 +31,7 @@ export function build(raw, isPrivate, keep) {
   for (const b of L) for (const k of ['file', 'before', 'after']) if (b[k]) b[k] = keep(b[k]); // only once every piece is right
   return L;
 }
-export const filesOf = s => (s.blocks || []).flatMap(b => [b.file, b.before, b.after].filter(Boolean).map(f => f.as));
+export const filesOf = s => (Array.isArray(s.blocks) ? s.blocks : []).flatMap(b => [b.file, b.before, b.after].filter(Boolean).map(f => f.as));
 
 /** Put one answer in its place. Returns what to keep. */
 export function answer(b, v) {

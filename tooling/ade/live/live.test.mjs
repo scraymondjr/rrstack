@@ -230,6 +230,8 @@ test('an agent builds a step from pieces, gets answers back as data, and cannot 
   assert.match(await G.answer(list, step, { 4: '12 ms' }), /when it stops/); working = false; await G.deliver(); await G.deliver(); assert.equal(sent.length, 1); assert.match(sent[0], /One prompt\?\n  Yes[^]*12 ms/);
   assert.deepEqual(G.read('k')[0].steps[0].answers[2], { question: 'Numbers', answer: '12 ms' }); assert.ok(G.view()[0].sent);
   assert.equal(fs.readdirSync(shelf).length, 0); assert.ok(!fs.readFileSync(path.join(data, 'guides.json'), 'utf8').includes(link)); // private pieces are gone
+  const E = { steps: () => [{ blocks: [{ file: { as: 'kept.png' } }] }, { blocks: 'private' }] }, G2 = makeGuides({ ...cfg, data }, {}, chief, E); fs.writeFileSync(path.join(shelf, 'kept.png'), 'x'); fs.writeFileSync(path.join(shelf, 'gone.png'), 'x'); G2.save(); assert.deepEqual(fs.readdirSync(shelf), ['kept.png']); // undo still finds its picture
+  fs.rmSync(path.join(shelf, 'kept.png'));
   fs.writeFileSync(png, 'x'); const again = G.show('k', who, one([{ type: 'picture', file: png }, { type: 'text', text: 'a\u0001b' }], { private: true })); assert.equal(G.get(again.list).steps[0].blocks[1].text, 'ab');
   G.get(again.list).steps[0].done = true; G.save(); assert.equal(fs.readdirSync(shelf).length, 0); // ticked off by hand
 });

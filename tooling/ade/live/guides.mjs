@@ -30,7 +30,7 @@ export const looksLikeSteps = t => /your (?:part|turn|steps?|side)\b|(?:need|nee
 
 export const forPhone = l => l.phone === true && plainLink(l.url);
 const DRAW = `ObjC.import('AppKit'); ObjC.import('CoreImage'); function run([text]) { const f = $.CIFilter.filterWithName('CIQRCodeGenerator'); f.setValueForKey($(text).dataUsingEncoding($.NSUTF8StringEncoding), 'inputMessage'); f.setValueForKey('M', 'inputCorrectionLevel'); const i = f.outputImage.imageByApplyingTransform($.CGAffineTransformMakeScale(10, 10)); return $.NSBitmapImageRep.alloc.initWithCIImage(i).representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $()).base64EncodedStringWithOptions(0).js; }`, drawn = new Map();
-export const drawQr = url => { if (!drawn.has(url)) drawn.set(url, new Promise((ok, no) => execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', DRAW, url], { timeout: 20_000, maxBuffer: 8e6 }, (e, out) => e ? no(e) : ok(Buffer.from(out.trim(), 'base64')))).catch(e => { drawn.delete(url); throw e; })); return drawn.get(url); };
+export const drawQr = (url, once = false) => { if (!drawn.has(url)) drawn.set(url, new Promise((ok, no) => execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', DRAW, url], { timeout: 20_000, maxBuffer: 8e6 }, (e, out) => e ? no(e) : ok(Buffer.from(out.trim(), 'base64')))).catch(e => { drawn.delete(url); throw e; })); const q = drawn.get(url); if (once) drawn.delete(url); return q; };
 
 /** Keep only commands and links the agent really wrote. */
 export function honest(g, source, files = []) {
@@ -45,7 +45,7 @@ export function makeGuides(cfg, sources, chief, edits) {
   const helpers = new Map(); // key -> the one checklist its helper may change
   for (const g of G.list) for (const s of g.steps) for (const q of s.asks) if (q.busy) { q.busy = false; q.a = 'The app stopped before this was answered. Ask again.'; }
   // A private step's pieces go as soon as it is done
-  const wipe = () => { for (const g of G.list) for (const s of g.steps) if (s.private && s.done && s.blocks?.length) { s.result ??= []; for (const b of s.blocks) if (b.type === 'qr') drawn.delete(b.url); s.blocks = []; s.values = {}; } };
+  const wipe = () => { for (const g of G.list) for (const s of g.steps) if (s.private && s.done && s.blocks?.length) { s.result ??= []; s.blocks = []; s.values = {}; } };
   const save = () => { wipe(); fs.writeFileSync(file + '.new', JSON.stringify(G), { mode: 0o600 }); fs.renameSync(file + '.new', file); sweep(); };
   const claude = (args, text) => new Promise((ok, no) => {
     const c = execFile(cfg.claude, ['-p', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence', '--output-format', 'json', ...args], { cwd: cfg.data, env: claudeEnv(), timeout: 200_000, maxBuffer: 32e6 }, (e, out) => {
@@ -56,11 +56,11 @@ export function makeGuides(cfg, sources, chief, edits) {
   // Agents keep pictures in folders that get cleared, so a step keeps its own copy.
   const shelf = path.join(cfg.data, 'step-files');
   const keep = f => { fs.mkdirSync(shelf, { recursive: true, mode: 0o700 }); const as = crypto.randomBytes(8).toString('hex') + path.extname(f).toLowerCase(); fs.copyFileSync(f.replace(/^~/, os.homedir()), path.join(shelf, as)); fs.chmodSync(path.join(shelf, as), 0o600); return { as, name: path.basename(f) }; };
-  const sweep = () => { const used = new Set(G.list.flatMap(g => g.steps.flatMap(s => [...(s.files || []).map(f => f.as), ...filesOf(s)]))); if (fs.existsSync(shelf)) for (const f of fs.readdirSync(shelf)) if (!used.has(f)) fs.rmSync(path.join(shelf, f)); };
+  const sweep = () => { const used = new Set([...G.list.flatMap(g => g.steps), ...(edits?.steps?.() || [])].flatMap(s => [...(s.files || []).map(f => f.as), ...filesOf(s)])); if (fs.existsSync(shelf)) for (const f of fs.readdirSync(shelf)) if (!used.has(f)) fs.rmSync(path.join(shelf, f)); };
   sweep(); // pictures left from a step that is gone
   const picture = f => { if (!filesIn(f).includes(f) || /\.md$/i.test(f)) throw new Error(`${f} is not a picture the ADE can read: a full path to a png, jpg or webp under 5 MB, with no spaces.`); return keep(f); };
   const madeStep = s => ({ id: crypto.randomBytes(4).toString('hex'), title: need(s?.title, 'title').slice(0, 120), private: s.private === true, blocks: build(s.blocks, s.private === true, picture), values: {}, actions: [], commands: [], links: [], works: '', done: false, asks: [] });
-  const need = (v, k) => { if (typeof v !== 'string' || !v.trim()) throw new Error(`"${k}" is missing.`); return v.trim(); };
+  const need = (v, k) => { if (typeof v !== 'string' || !v.trim()) throw new Error(`"${k}" is missing.`); return v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim(); };
   const tidy = make => { try { return make(); } catch (e) { sweep(); throw e; } }; // a refused step leaves no pictures behind
   const mineOf = (from, id) => { const g = G.list.find(x => x.from === from && (x.id === id || x.steps.some(s => s.id === id))); if (!g) throw new Error('That is not a list you made.'); return g; };
   /** Hand answers to the chat that asked, as soon as it is free. One without a chat reads them itself. */
@@ -120,7 +120,7 @@ export function makeGuides(cfg, sources, chief, edits) {
     drop(id) { G.list = G.list.filter(g => g.id !== id); save(); },
     file: as => G.list.some(g => g.steps.some(s => s.files?.some(f => f.as === as) || filesOf(s).includes(as))) ? path.join(shelf, as) : null,
     /** A picture of a step's phone link. Drawn on this Mac, and never for a link that seems to carry a secret. */
-    async qr(id, sid, n, b) { const s = step(id, sid)[1]; if (b) { const x = s.blocks?.[n]; return x?.type === 'qr' ? drawQr(x.url) : null; } const l = step(id, sid)[1].links[n]; return l && forPhone(l) ? drawQr(l.url) : null; },
+    async qr(id, sid, n, b) { const s = step(id, sid)[1]; if (b) { const x = s.blocks?.[n]; return x?.type === 'qr' ? drawQr(x.url, s.private) : null; } const l = step(id, sid)[1].links[n]; return l && forPhone(l) ? drawQr(l.url) : null; },
     async ask(id, n, text, port) {
       const [g, s] = step(id, n); if (s.asks.some(q => q.busy)) throw new Error('Still answering your last question.');
       const q = { q: text.slice(0, 2000), a: '', at: Date.now(), busy: true }; s.asks.push(q); save();
