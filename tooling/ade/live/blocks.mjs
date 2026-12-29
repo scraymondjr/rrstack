@@ -1,6 +1,6 @@
 // The pieces an agent can build a step from. It says which pieces it wants, and the ADE draws them, so an agent can
 // put a picture, a QR code or a question in a step without ever sending HTML or script to the page.
-const S = d => ({ type: 'string', description: d }), arr = (items, description) => ({ type: 'array', items, description }), cut = (s, n) => String(s ?? '').trim().slice(0, n);
+const S = d => ({ type: 'string', description: d }), arr = (items, description) => ({ type: 'array', items, description }), cut = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, n);
 export const KINDS = ['text', 'picture', 'compare', 'qr', 'link', 'command', 'checklist', 'choice', 'answer', 'status'];
 export const ASKS = ['checklist', 'choice', 'answer'];
 const BLOCK = { type: 'object', additionalProperties: false, required: ['type'], properties: {
@@ -27,7 +27,7 @@ export function build(raw, isPrivate, keep) {
     checklist: b => ({ question: cut(b.question, 300), items: texts(b, 'items', 1, 12) }), choice: b => { const options = texts(b, 'options', 2, 6); return { question: need(b, 'question', 400), options, recommended: options.indexOf(cut(b.recommended, 300)), optional: b.optional === true }; },
     answer: b => ({ question: need(b, 'question', 400), example: cut(b.example, 300), optional: b.optional === true }),
   };
-  const L = raw.map(b => { if (!b || !Object.hasOwn(make, b.type)) throw new Error(`"type" must be one of: ${KINDS.join(', ')}.`); return { type: b.type, ...make[b.type](b) }; });
+  const L = raw.map(b => { if (typeof b?.type !== 'string' || !Object.hasOwn(make, b.type)) throw new Error(`"type" must be one of: ${KINDS.join(', ')}.`); return { type: b.type, ...make[b.type](b) }; });
   for (const b of L) for (const k of ['file', 'before', 'after']) if (b[k]) b[k] = keep(b[k]); // only once every piece is right
   return L;
 }

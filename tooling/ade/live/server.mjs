@@ -45,7 +45,7 @@ export function makeServer(cfg = loadConfig()) {
     '/api/set': b => drive.set(b.p, b),
     '/api/next': async b => { await drive.next(b.p, b.fromGitHub === true); },
     '/api/hold': b => b.on === true ? drive.hold(b.p, b.feature, b.why) : drive.lift(b.p, b.feature),
-    '/api/access/issue': b => outside.issue(b.name, b.products),
+    '/api/access/issue': b => outside.issue(b.name, b.products, b.chat),
     '/api/access/revoke': b => outside.revoke(b.id),
     '/api/tell': b => drive.tell(b.id, text(b)),
     '/api/key': b => drive.key(String(b.id), b.key, guides.owns),

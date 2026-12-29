@@ -41,9 +41,9 @@ export function makeOutside(cfg, { sources, drive, guides = null }) {
       wait_for_owner: ['Stop a feature from being started until the owner has checked something. Only the owner can lift it.', obj({ product: PRODUCT, feature: S('Feature ID that must wait, such as UC-02'), why: S('What the owner has to check first, in one sentence') }, ['product', 'feature', 'why']), async a => { const [p] = await product(a.product), c = feature(p, a.feature); await drive.hold(p.id, c.id, a.why, by); return `"${c.title}" in ${p.name} now waits for the owner.`; }],
     };
     if (guides) Object.assign(T, {
-      ask_owner: ['Build steps the owner must do by hand, out of ready pieces: pictures, QR codes, checklists, choices, answer boxes and more. Use this instead of listing steps in chat. Their answers come back as data.', { ...obj({ product: PRODUCT, title: S('What the whole list achieves, under 9 words'), why: S('One sentence on what it unlocks'), chat: S('The name of your own chat as the ADE shows it. Answers are then sent there. Leave out to read them with read_steps') }, ['product', 'title', 'steps']), properties: { product: PRODUCT, title: S('What the whole list achieves, under 9 words'), why: S('One sentence on what it unlocks'), chat: S('The name of your own chat as the ADE shows it, so that answers are sent there. Leave out to read them with read_steps'), steps: { type: 'array', items: STEP, description: '1 to 12 steps' } } }, async a => {
-        const [p] = await product(a.product), c = a.chat && (await sources.state()).chats.find(x => x.name === a.chat && k.products.includes(x.p)); if (a.chat && !c) throw new Error('No open chat of that name in the products this key opens.');
-        return JSON.stringify(guides().show(k.id, { p: p.id, chat: c?.id || '', name: c?.name || k.name, dir: p.dir }, a));
+      ask_owner: ['Build steps the owner must do by hand, out of ready pieces: pictures, QR codes, checklists, choices, answer boxes and more. Use this instead of listing steps in chat. Their answers come back as data.', { type: 'object', additionalProperties: false, required: ['product', 'title', 'steps'], properties: { product: PRODUCT, title: S('What the whole list achieves, under 9 words'), why: S('One sentence on what it unlocks'), steps: { type: 'array', items: STEP, description: '1 to 12 steps' } } }, async a => {
+        const [p] = await product(a.product), c = k.chat && (await sources.state()).chats.find(x => x.id === k.chat); // only ever the chat the owner tied to this key
+        return JSON.stringify(guides().show(k.id, { p: p.id, chat: c?.id || '', name: c?.name || k.name, dir: p.dir }, a)) + (c ? ' Answers will be sent to your chat.' : ' Read the answers with read_steps.');
       }],
       change_step: ['Change a step you built, or mark it done when you can see that it is.', { type: 'object', additionalProperties: false, required: ['step'], properties: { step: S('Step ID'), title: S('New title'), blocks: STEP.properties.blocks, private: STEP.properties.private, done: { type: 'boolean' } } }, async a => `Changed "${guides().change(k.id, a.step, a)}".`],
       remove_steps: ['Remove a step or a list you built.', obj({ id: S('Step or list ID') }, ['id']), async a => { guides().remove(k.id, a.id); return 'Removed.'; }],
@@ -58,10 +58,10 @@ export function makeOutside(cfg, { sources, drive, guides = null }) {
   return {
     knows: key => !!find(key), tools: key => tools(find(key)),
     /** The key is returned once and never kept. */
-    async issue(name, products) {
-      name = cut(name, 60); if (!name) throw new Error('Give the session a name.'); const real = (await sources.state()).products.map(p => p.id);
+    async issue(name, products, chat = '') {
+      name = cut(name, 60); if (!name) throw new Error('Give the session a name.'); const s = await sources.state(), real = s.products.map(p => p.id); if (chat && !s.chats.some(c => c.id === chat && products?.includes(c.p))) throw new Error('That chat is not open in this product.');
       if (!Array.isArray(products) || !products.length || products.some(p => !real.includes(p))) throw new Error('Pick at least one product.');
-      const key = 'ade_' + crypto.randomBytes(32).toString('hex'); A.keys.push({ id: crypto.randomBytes(5).toString('hex'), name, products: [...new Set(products)], print: print(key), made: Date.now(), at: 0 }); save(); return key;
+      const key = 'ade_' + crypto.randomBytes(32).toString('hex'); A.keys.push({ id: crypto.randomBytes(5).toString('hex'), name, products: [...new Set(products)], print: print(key), chat, made: Date.now(), at: 0 }); save(); return key;
     },
     revoke(id) { A.keys = A.keys.filter(k => k.id !== id); save(); },
     view: () => ({ keys: A.keys.map(({ print, ...k }) => k), log: A.log }),

@@ -208,6 +208,8 @@ test('another session can only do what its key allows, and never passes a step t
   await T.link_pull_request[2]({ product: 'a', run: R[0].id, pull_request: '7' }); assert.equal(drive.view(ps).runs[0].state, 'review');
   drive.drop(R.at(-1).id); await T.start_next[2]({ product: 'a' }); await assert.rejects(T.start_next[2]({ product: 'a' }), /daily limit/); // listed work does not use up the day
   await assert.rejects((async () => { for (let i = 0; i < 21; i++) await T2.set_goal[2]({ product: 'a', goal: 'G' + i }); })(), /20 changes/);
+  const asked = [], O2 = makeOutside({ ...conf, data: path.join(box, 'out2') }, { drive, sources: { state: async () => ({ products: ps, chats: [{ id: 'mine', name: 'Mine', p: 'a' }, { id: 'theirs', name: 'Theirs', p: 'a' }, { id: 'far', name: 'Far', p: 'b' }] }) }, guides: () => ({ show: (from, to) => { asked.push(to.chat); return {}; } }) });
+  await assert.rejects(O2.issue('x', ['a'], 'far')); const T3 = O2.tools(await O2.issue('x', ['a'], 'mine')); await T3.ask_owner[2]({ product: 'a', title: 't', steps: [] }); await assert.rejects(T3.ask_owner[2]({ product: 'a', title: 't', steps: [], chat: 'Theirs' })); assert.deepEqual(asked, ['mine']);
   O.revoke(O.view().keys[0].id); assert.equal(O.knows(key), false);
 });
 test('a step keeps the picture it needs, and a phone link becomes a QR code unless it carries a secret', () => {
@@ -222,9 +224,12 @@ test('an agent builds a step from pieces, gets answers back as data, and cannot 
   const one = (blocks, more) => ({ title: 'T', steps: [{ title: 'Test it', blocks, ...more }] }), link = 'https://a.example/#setup=12345678';
   for (const bad of [[{ type: 'html', text: '<script>' }], [{ type: 'picture', file: '/etc/passwd' }], [{ type: 'link', url: 'javascript:alert(1)' }], [{ type: 'qr', url: link }], [{ type: 'choice', question: 'Q', options: ['a'] }], []]) assert.throws(() => G.show('k', who, one(bad)));
   const { list, steps: [{ step }] } = G.show('k', who, one([{ type: 'qr', url: link }, { type: 'picture', file: png }, { type: 'checklist', items: ['Lock', 'Reopen'] }, { type: 'choice', question: 'One prompt?', options: ['Yes', 'No'], recommended: 'Yes' }, { type: 'answer', question: 'Numbers' }], { private: true }));
+  assert.throws(() => G.show('k', who, { title: 'T', steps: [{ title: 'a', blocks: [{ type: 'picture', file: png }] }, { title: 'b', blocks: [{ type: ['choice'] }] }] })); // a refused list leaves no copy
   assert.equal(fs.readdirSync(shelf).length, 1); fs.rmSync(png); assert.throws(() => G.change('other', step, { done: true })); assert.deepEqual(G.read('other'), []);
   await assert.rejects(G.answer(list, step, { 4: '12 ms' }), /One prompt/); assert.throws(() => G.value(list, step, 3, 9)); G.value(list, step, 3, 0); G.value(list, step, 2, [true, false]);
   assert.match(await G.answer(list, step, { 4: '12 ms' }), /when it stops/); working = false; await G.deliver(); await G.deliver(); assert.equal(sent.length, 1); assert.match(sent[0], /One prompt\?\n  Yes[^]*12 ms/);
   assert.deepEqual(G.read('k')[0].steps[0].answers[2], { question: 'Numbers', answer: '12 ms' }); assert.ok(G.view()[0].sent);
   assert.equal(fs.readdirSync(shelf).length, 0); assert.ok(!fs.readFileSync(path.join(data, 'guides.json'), 'utf8').includes(link)); // private pieces are gone
+  fs.writeFileSync(png, 'x'); const again = G.show('k', who, one([{ type: 'picture', file: png }, { type: 'text', text: 'a\u0001b' }], { private: true })); assert.equal(G.get(again.list).steps[0].blocks[1].text, 'ab');
+  G.get(again.list).steps[0].done = true; G.save(); assert.equal(fs.readdirSync(shelf).length, 0); // ticked off by hand
 });

@@ -60,7 +60,7 @@ The app is an MCP server for its own assistants (`/mcp`), with a new key for eac
 
 An agent that needs you to do something can build the step itself, from pieces the app draws (`blocks.mjs`): text, picture, before and after, QR code, link, command to copy, checklist, choice with a recommended option, answer box and status. A session you let in uses `ask_owner`, `change_step`, `remove_steps` and `read_steps`. A project's lead runs `ade.mjs blocks` to see the pieces, then `ade.mjs ask <file.json>`.
 
-- **Answers go back as data:** pressing **Send my answers** sends them to the chat that asked, as soon as it stops working. A session without a chat here reads them itself.
+- **Answers go back as data:** pressing **Send my answers** sends them to the chat that asked, as soon as it stops working. You pick that chat when you make a session's key, so a session can never send text to another one. A session without a chat here reads the answers itself.
 - **Pieces, not pages:** an agent never sends HTML or script. Links must be `https`, files must be pictures, and commands can only be copied.
 - **One-time codes:** a step marked private loses its pictures, links and codes when it is done. A link that seems to hold a code is refused without that mark.
 - **Limits:** a session or lead can only see and change its own steps, and can have five lists open.

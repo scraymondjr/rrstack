@@ -45,8 +45,8 @@ export function makeGuides(cfg, sources, chief, edits) {
   const helpers = new Map(); // key -> the one checklist its helper may change
   for (const g of G.list) for (const s of g.steps) for (const q of s.asks) if (q.busy) { q.busy = false; q.a = 'The app stopped before this was answered. Ask again.'; }
   // A private step's pieces go as soon as it is done
-  const wipe = () => { for (const g of G.list) for (const s of g.steps) if (s.private && s.done && s.blocks?.length) { s.result ??= []; s.blocks = []; s.values = {}; } };
-  const save = () => { wipe(); fs.writeFileSync(file + '.new', JSON.stringify(G), { mode: 0o600 }); fs.renameSync(file + '.new', file); };
+  const wipe = () => { for (const g of G.list) for (const s of g.steps) if (s.private && s.done && s.blocks?.length) { s.result ??= []; for (const b of s.blocks) if (b.type === 'qr') drawn.delete(b.url); s.blocks = []; s.values = {}; } };
+  const save = () => { wipe(); fs.writeFileSync(file + '.new', JSON.stringify(G), { mode: 0o600 }); fs.renameSync(file + '.new', file); sweep(); };
   const claude = (args, text) => new Promise((ok, no) => {
     const c = execFile(cfg.claude, ['-p', '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence', '--output-format', 'json', ...args], { cwd: cfg.data, env: claudeEnv(), timeout: 200_000, maxBuffer: 32e6 }, (e, out) => {
       try { const r = JSON.parse(out); if (r.is_error) throw new Error(String(r.result).slice(0, 300)); ok(r); } catch (x) { no(e?.killed ? new Error('It took too long.') : e && !out ? e : x); }
@@ -57,9 +57,11 @@ export function makeGuides(cfg, sources, chief, edits) {
   const shelf = path.join(cfg.data, 'step-files');
   const keep = f => { fs.mkdirSync(shelf, { recursive: true, mode: 0o700 }); const as = crypto.randomBytes(8).toString('hex') + path.extname(f).toLowerCase(); fs.copyFileSync(f.replace(/^~/, os.homedir()), path.join(shelf, as)); fs.chmodSync(path.join(shelf, as), 0o600); return { as, name: path.basename(f) }; };
   const sweep = () => { const used = new Set(G.list.flatMap(g => g.steps.flatMap(s => [...(s.files || []).map(f => f.as), ...filesOf(s)]))); if (fs.existsSync(shelf)) for (const f of fs.readdirSync(shelf)) if (!used.has(f)) fs.rmSync(path.join(shelf, f)); };
+  sweep(); // pictures left from a step that is gone
   const picture = f => { if (!filesIn(f).includes(f) || /\.md$/i.test(f)) throw new Error(`${f} is not a picture the ADE can read: a full path to a png, jpg or webp under 5 MB, with no spaces.`); return keep(f); };
   const madeStep = s => ({ id: crypto.randomBytes(4).toString('hex'), title: need(s?.title, 'title').slice(0, 120), private: s.private === true, blocks: build(s.blocks, s.private === true, picture), values: {}, actions: [], commands: [], links: [], works: '', done: false, asks: [] });
   const need = (v, k) => { if (typeof v !== 'string' || !v.trim()) throw new Error(`"${k}" is missing.`); return v.trim(); };
+  const tidy = make => { try { return make(); } catch (e) { sweep(); throw e; } }; // a refused step leaves no pictures behind
   const mineOf = (from, id) => { const g = G.list.find(x => x.from === from && (x.id === id || x.steps.some(s => s.id === id))); if (!g) throw new Error('That is not a list you made.'); return g; };
   /** Hand answers to the chat that asked, as soon as it is free. One without a chat reads them itself. */
   async function deliver() {
@@ -96,26 +98,26 @@ export function makeGuides(cfg, sources, chief, edits) {
     show(from, { p, chat = '', name, dir = '' }, { title, why, steps }) {
       if (!Array.isArray(steps) || !steps.length || steps.length > 12) throw new Error('Give 1 to 12 steps.');
       if (G.list.filter(g => g.from === from && g.steps.some(s => !s.done)).length >= 5) throw new Error('Five of your lists are still open. Change one of those, or remove it.');
-      const g = { id: crypto.randomBytes(6).toString('hex'), from, chat, name, p, dir, at: Date.now(), title: need(title, 'title').slice(0, 120), why: String(why || '').slice(0, 400), tell: '', next: [], source: '', steps: steps.map(madeStep) };
+      const g = { id: crypto.randomBytes(6).toString('hex'), from, chat, name, p, dir, at: Date.now(), title: need(title, 'title').slice(0, 120), why: String(why || '').slice(0, 400), tell: '', next: [], source: '', steps: tidy(() => steps.map(madeStep)) };
       if (chat) G.list = G.list.filter(x => x.chat !== chat || x.from || x.steps.some(s => s.done || s.asks.length)); // it replaces the list guessed from its message
-      G.list.push(g); save(); sweep(); return { list: g.id, steps: g.steps.map(s => ({ step: s.id, title: s.title })) };
+      G.list.push(g); save(); return { list: g.id, steps: g.steps.map(s => ({ step: s.id, title: s.title })) };
     },
     change(from, id, { title, blocks, done, private: hide }) {
       const g = mineOf(from, id), s = g.steps.find(x => x.id === id); if (!s) throw new Error('Give a step ID.');
-      if (blocks) { const old = s.blocks, vals = s.values || {}, isPrivate = hide ?? s.private, L = build(blocks, isPrivate === true, picture); s.private = isPrivate === true; s.blocks = L; s.values = Object.fromEntries(L.map((b, i) => [i, old.findIndex(o => JSON.stringify(o) === JSON.stringify(b))]).filter(([, k]) => k >= 0 && vals[k] !== undefined).map(([i, k]) => [i, vals[k]])); if (done === undefined) { s.done = false; delete s.result; delete s.deliver; } }
-      if (title) s.title = need(title, 'title').slice(0, 120); if (typeof done === 'boolean') s.done = done; save(); sweep(); return s.title;
+      if (blocks) { const old = s.blocks, vals = s.values || {}, isPrivate = hide ?? s.private, L = tidy(() => build(blocks, isPrivate === true, picture)); s.private = isPrivate === true; s.blocks = L; s.values = Object.fromEntries(L.map((b, i) => [i, old.findIndex(o => JSON.stringify(o) === JSON.stringify(b))]).filter(([, k]) => k >= 0 && vals[k] !== undefined).map(([i, k]) => [i, vals[k]])); if (done === undefined) { s.done = false; delete s.result; delete s.deliver; } }
+      if (title) s.title = need(title, 'title').slice(0, 120); if (typeof done === 'boolean') s.done = done; save(); return s.title;
     },
-    remove(from, id) { const g = mineOf(from, id); if (g.id === id) G.list = G.list.filter(x => x !== g); else g.steps = g.steps.filter(s => s.id !== id); if (!g.steps.length) G.list = G.list.filter(x => x !== g); save(); sweep(); },
+    remove(from, id) { const g = mineOf(from, id); if (g.id === id) G.list = G.list.filter(x => x !== g); else g.steps = g.steps.filter(s => s.id !== id); if (!g.steps.length) G.list = G.list.filter(x => x !== g); save(); },
     read: (from, id) => G.list.filter(g => g.from === from && (!id || g.id === id)).map(g => ({ list: g.id, title: g.title, steps: g.steps.map(s => ({ step: s.id, title: s.title, state: s.done ? 'done' : s.later ? 'saved for later by the owner' : 'waiting for the owner', answers: s.result || [] })) })),
     /** The person's side: fill in a piece, then send it all back. */
     value(id, sid, k, v) { const s = step(id, sid)[1]; (s.values ||= {})[k] = answer(s.blocks?.[k], v); save(); },
     async answer(id, sid, values) {
       const [g, s] = step(id, sid); for (const [k, v] of Object.entries(values || {})) (s.values ||= {})[k] = answer(s.blocks?.[k], v);
-      s.result = answers(s); s.answered = Date.now(); s.done = true; s.deliver = !!g.chat; save(); sweep(); await deliver(); return s.told ? `Sent to "${g.name}".` : s.deliver ? `Saved. "${g.name}" gets it when it stops working.` : `Saved. "${g.name}" can read it here.`;
+      s.result = answers(s); s.answered = Date.now(); s.done = true; s.deliver = !!g.chat; save(); await deliver(); return s.told ? `Sent to "${g.name}".` : s.deliver ? `Saved. "${g.name}" gets it when it stops working.` : `Saved. "${g.name}" can read it here.`;
     },
     all: () => G.list, get: id => G.list.find(g => g.id === id), save,
     view: () => G.list.map(({ dir, from, ...g }) => ({ ...g, made: !!from, sent: g.sent || (from && g.steps.every(s => s.done) ? Math.max(g.at, ...g.steps.map(s => s.answered || 0)) : 0), steps: g.steps.map(({ later, ...s }) => later && (!later.until || later.until > Date.now()) ? { ...s, later } : s) })),
-    drop(id) { G.list = G.list.filter(g => g.id !== id); save(); sweep(); },
+    drop(id) { G.list = G.list.filter(g => g.id !== id); save(); },
     file: as => G.list.some(g => g.steps.some(s => s.files?.some(f => f.as === as) || filesOf(s).includes(as))) ? path.join(shelf, as) : null,
     /** A picture of a step's phone link. Drawn on this Mac, and never for a link that seems to carry a secret. */
     async qr(id, sid, n, b) { const s = step(id, sid)[1]; if (b) { const x = s.blocks?.[n]; return x?.type === 'qr' ? drawQr(x.url) : null; } const l = step(id, sid)[1].links[n]; return l && forPhone(l) ? drawQr(l.url) : null; },
