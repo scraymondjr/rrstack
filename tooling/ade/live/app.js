@@ -244,6 +244,18 @@ function crewGraph(L) {
   return `<div class="gkey">${key.map(([c, t]) => `<span><svg width="30" height="8" aria-hidden="true"><path class="${c}" d="M0 4H30"/></svg>${t}</span>`).join('')}</div><div class="gwrap"><div class="graph" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}" aria-hidden="true">${lines.join('')}</svg>${boxes.join('')}<div class="gn me" style="left:${W / 2 - YW / 2}px;top:${mid - 30}px;width:${YW}px;height:60px"><b>You</b></div></div></div>`;
 }
 
+// ---------- what is really running, looked up when the page is open
+const lives = {};
+async function readLive(id) { const x = lives[id] ||= {}; if (x.busy || x.at > Date.now() - 60_000) return; x.busy = true; try { const r = await fetch('/api/live?p=' + encodeURIComponent(id)); x.now = r.ok ? await r.json() : null; x.lost = !r.ok; } catch { x.lost = true; } x.busy = false; x.at = Date.now(); if (V.sec === 'system' && getSelection().isCollapsed && !document.activeElement?.dataset.draft) { const now = $('.panel.now'), p = scope()[0]; if (now && one() && p.id === id) now.outerHTML = running(p); } } // only this panel, so the diagram stays as it was
+function running(p) {
+  const L = p.live; if (!L.on.length && !L.off.length && !L.builds) return ''; readLive(p.id); const x = lives[p.id], n = x.now, site = u => u.replace(/^https:\/\/|\/$/g, '');
+  if (!n) return panel('Running now', `<p class="m">${x.lost ? 'Unknown. The check did not finish.' : 'Checking...'}</p>`, { cls: 'now' });
+  const row = (name, sub, state, tone) => `<div class="row"><span><b>${name}</b><p>${sub}</p></span><i><em class="pill ${tone}">${state}</em></i></div>`, tone = s => ({ Passed: 'ok', Failed: 'w', 'Needs you': 'w', Building: 'on' })[s] || '', b = n.build;
+  return panel('Running now', (b ? row(`Latest build of ${esc(b.branch || 'the main version')}`, b.commit ? `${esc(b.text)}<br>${b.url ? `<a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">${esc(b.commit)}</a>` : esc(b.commit)}${b.at ? ', ' + low(when(b.at)) : ''}${b.after ? `. ${many(b.after, 'newer change')} did not start a build` : ''}` : esc(b.why), b.state, tone(b.state)) : '')
+    + n.sites.map(s => row(esc(site(s.url)), `${s.off ? 'Should stay off. ' : ''}${esc(s.why)}${s.commit ? `, running ${esc(s.commit)}` : ''}`, s.state, s.state === 'Unknown' ? '' : s.bad ? 'w' : s.good ? 'ok' : '')).join('')
+    + n.branches.map(y => row(`Build of pull request ${y.n}`, `<button class="a" ${open('pr', p.id + '|' + y.n)}>${esc(y.title)}</button>${y.at ? `, ${low(when(y.at))}` : ''}`, y.state, tone(y.state))).join(''), { cls: 'now', note: `Checked ${low(when(n.at))}${x.lost ? '. The last try did not finish' : ''}` });
+}
+
 const moving = () => { const L = sessions().filter(d => d.lead || d.on || D.drive.runs.some(r => r.sid === d.id && !['merged', 'closed'].includes(r.state))); return panel('Sessions', L.map(sessRow).join('') || none('None yet. Open a product to start one.')); };
 const SID = () => V.item.startsWith('session:') ? V.item.slice(8) : '';
 let editing = '', jump = '', picking = {};
@@ -291,7 +303,7 @@ const PAGE = {
       const P = scope(), live = P.filter(p => !quiet(p)), rest = P.filter(quiet), T = mine(D.topics);
       return `${needs()}${threadPanel()}${moving(live)}<h2 class="over">Active products</h2><div class="cards">${live.map(card).join('')}</div>${panel('Recently talked about', D.hasPast ? T.slice(0, 5).map(t => line1(open('topic', t.id), esc(t.name), esc(pn(t.p)))).join('') : none('Past chats are not connected. Set topicsDb in the settings file.'), { to: 'knowledge', all: `All ${T.length}` })}${rest.length ? panel('Quiet for a week or more', rest.map(p => line1(`data-go="today" data-p="${esc(p.id)}"`, esc(p.name), day(p.last))).join('')) : ''}`;
     }
-    const p = scope()[0], m = current(p), x = cover(p), dec = mine(D.decisions).filter(d => d.by === 'You' && !d.state), chats = mine(D.chats).filter(c => c.state !== 'Asks you'), T = mine(D.topics), left = m ? m.cases.filter(c => !done(c)) : [];
+    const p = scope()[0], m = current(p), x = cover(p), dec = mine(D.decisions).filter(d => d.by === 'You' && !d.state), chats = D.chats.filter(c => inside(c.p) || inside(D.inbox.about[c.id] || c.p)).filter(c => c.state !== 'Asks you'), T = mine(D.topics), left = m ? m.cases.filter(c => !done(c)) : [];
     const now = [...chats.sort((a, b) => ORDER[a.state] - ORDER[b.state]).map(c => line1(open('chat', c.id), `<b>${esc(c.name)}</b><small>${esc(gist(c))}</small>`, c.state === 'Working' ? 'Working' : 'Open chat', TONE[c.state])), ...p.prs.map(y => line1(open('pr', p.id + '|' + y.n), esc(y.title), y.checks === 'Checks failed' ? 'Checks failed' : 'Pull request', y.checks === 'Checks failed' ? 'w' : ''))];
     return `<div class="hero ${x ? '' : 'bare'}">${x ? shot(p, x, 'data-go="product" aria-label="See its pictures"') : ''}<div><h1>${esc(p.name)}</h1><p>${esc(p.about) || 'This repo has no short description yet.'}</p></div></div>
 ${needs()}
@@ -331,9 +343,10 @@ ${T.length ? panel('Recently talked about', T.slice(0, 3).map(t => line1(open('t
       + (pics.length ? panel('Screens', `<div class="strip">${pics.slice(0, 4).map(x => shot(p, x, open('picture', p.id + '|' + x.file))).join('')}</div>${pics.length > 4 ? `<p><button class="a" data-f="screens">All ${pics.length}</button></p>` : ''}`) : '');
   },
   system() {
-    return diagrams('system') + scope().filter(p => one() || p.hosts.length).map(p => {
+    const now = one() && running(scope()[0]);
+    return diagrams('system') + (now || '') + scope().filter(p => one() || p.hosts.length).map(p => {
       const H = {}; p.hosts.forEach(h => (H[h.name] ||= []).push(h.file));
-      return panel(one() ? 'Set up to run on' : esc(p.name), Object.entries(H).map(([n, f]) => `<div class="row"><span><b>${n}</b><p>${f.map(esc).join(', ')}</p></span><i>Live status not connected</i></div>`).join('') || none('No hosting setup found in the code.')) + (one() ? panel('Working copies', `<div class="row"><span><b>${esc(p.branch) || 'No branch'}</b><p>${esc(p.dir)}</p></span><i>${p.unsaved ? many(p.unsaved, 'file') + ' not committed' : 'All committed'}</i></div>${p.copies.map(t => `<div class="row"><span><b>${esc(t.branch) || 'No branch'}</b><p>${esc(t.dir)}</p></span><i></i></div>`).join('')}`) : '');
+      return panel(one() ? 'Set up to run on' : esc(p.name), Object.entries(H).map(([n, f]) => `<div class="row"><span><b>${n}</b><p>${f.map(esc).join(', ')}</p></span><i>${p.live.on.length || p.live.off.length || p.live.builds ? '' : 'Live status not connected'}</i></div>`).join('') || none('No hosting setup found in the code.')) + (one() ? panel('Working copies', `<div class="row"><span><b>${esc(p.branch) || 'No branch'}</b><p>${esc(p.dir)}</p></span><i>${p.unsaved ? many(p.unsaved, 'file') + ' not committed' : 'All committed'}</i></div>${p.copies.map(t => `<div class="row"><span><b>${esc(t.branch) || 'No branch'}</b><p>${esc(t.dir)}</p></span><i></i></div>`).join('')}`) : '');
     }).join('') + agents();
   },
   knowledge() {
@@ -578,10 +591,10 @@ async function submit() {
     if (!t.use && busyHere(t)) await post('/api/stop', {});
     else if (!text) return;
     else if (aim && aim !== aimed()) { aim = aimed(); note = t.use ? `Check who this goes to: ${t.use.to}. Press Send again.` : 'This now goes to the chief of staff. Press Send again.'; return drawAsk(); }
-    else if (t.use) { note = 'Sending...'; drawAsk(); const { url, data } = t.use; const r = await post(url, { ...data, text }); note = t.th ? '' : r; i.value = aim = ''; grow(); if (t.th) await inThread(`s:${t.th.g.id}|${t.th.step.id}|${t.th.t}`); }
+    else if (t.use) { note = 'Sending...'; drawAsk(); const { url, data } = t.use; const r = await post(url, { ...data, text }); note = t.th ? '' : r; i.value = aim = ''; grow(); if (t.th) await inThread(`s:${t.th.g.id}|${t.th.step.id}|${t.th.t}`); if (t.th) i.focus(); }
     else { // about one thing: a thread of its own. Anywhere else: the main conversation.
       const item = t.th ? t.th.item : V.item === 'chief:' ? '' : V.item || (V.sec === 'needs' && nowCard()?.item) || '', name = t.th ? t.th.t : item ? nextThread : '';
-      await post('/api/ask', { text, about: t.about, item: item || V.item, t: name }); i.value = aim = ''; grow(); if (name) await inThread('c:' + name); else if (!V.item) go({ item: 'chief:' });
+      await post('/api/ask', { text, about: t.about, item: item || V.item, t: name }); i.value = aim = ''; grow(); if (name) { await inThread('c:' + name); i.focus(); } else if (!V.item) go({ item: 'chief:' });
     }
   } catch (e) { note = e.message; }
   await refresh(); drawAsk();
@@ -772,7 +785,7 @@ async function refresh() {
     } else if (r.status !== 304) throw new Error(await r.text());
     $('#gone')?.remove();
   } catch (e) { if (!$('#gone')) $('#page').insertAdjacentHTML('afterbegin', '<p class="warn" id="gone">The app is not answering, so this page may be out of date.</p>'); }
-  if (V.sec === 'agents' && !document.hidden) await readCrew();
+  if (V.sec === 'agents' && !document.hidden) await readCrew(); if (V.sec === 'system' && !document.hidden && one()) running(scope()[0]);
   timer = setTimeout(refresh, V.sec === 'agents' ? 4000 : Object.values(D?.inbox.going || {}).some(g => g.state === 'soon' || g.state === 'sending') || D?.chief.messages.some(m => m.busy) || D?.guides.some(g => g.steps.some(s => s.asks.some(q => q.busy))) ? 1200 : 10_000);
 }
 readUrl(); refresh();
