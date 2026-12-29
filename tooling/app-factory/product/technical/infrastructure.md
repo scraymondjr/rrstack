@@ -71,6 +71,7 @@ Expected running cost: $0 through M3 for Stephen plus a few dozen testers; about
 - **Starting point:** listkit's proposed decision, Supabase for data, auth, realtime and MCP with Cloudflare Pages for static hosting. Reusing it means the Factory runtime and listkit share one stack, which is what M1 needs.
 - **Shortlist (D27):** the four deployment paths and the mix in [`docs/DEPLOYMENT-PATHS.md`](../../docs/DEPLOYMENT-PATHS.md).
 - **Output:** a decision record in `decisions.md` and Stephen's private notes, with the migration checklist from `stack-picker`.
+- **Every app:** copy the [infrastructure needs checklist](../../docs/INFRA-NEEDS.md#checklist) into that app's stack decision record. Give each need a provider or service, or `not needed` with a one-line reason. The app does not go live with an unanswered row.
 
 ## 6. Cost of the v2 layers
 

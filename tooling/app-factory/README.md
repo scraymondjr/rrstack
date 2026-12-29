@@ -13,6 +13,7 @@ Start with [`OVERVIEW.md`](OVERVIEW.md), then the execution plan, then [`product
 - `OVERVIEW.md`: what it is, positioning, users, pricing hypotheses, risks, open questions.
 - `docs/EXECUTION-PLAN.md`: phased build plan with go/no-go checkpoints, approval tiers, and open decisions.
 - `docs/DEPLOYMENT-PATHS.md`: four ways to put an app live (Cloudflare, Vercel + Supabase, your own server, AWS), and how to mix them.
+- `docs/INFRA-NEEDS.md`: the infrastructure checklist every app answers before going live.
 - `product/`: the model (technical, functional, milestones, decisions, research). `product/technical/agent-ready.md` is the agent-ready conformance checklist.
 - `schema/`: draft App Model JSON schema v0 and two examples (gift list, my accounts).
 - `scripts/status.py`: product model status. Run it from this folder.
