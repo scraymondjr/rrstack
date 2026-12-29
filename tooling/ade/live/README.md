@@ -74,7 +74,7 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 
 **Needs you**, on the chief of staff, holds everything that waits for you, one decision at a time, in one order (`inbox.mjs`). Claude sorts it, puts each question in words that make sense without the chat, and says what waits on it. It sorts again when something new waits, at most every 3 minutes, and only while the app is open.
 
-- **Answering:** press an answer, a number key, or Enter for the recommended one. The words on the button are the words sent to the chat. You have 6 seconds to undo.
+- **Answering:** press an answer, a number key, or Enter for the recommended one. The words on the button are the words sent to the chat, and the card shows the question in the agent's own words above them. A new sort never rewrites a card you have seen. You have 6 seconds to undo.
 - **Order:** move an item with its arrows, and say why if you want it remembered. What it learned is under Knowledge, where you can remove it.
 - **Not for you now:** items it thinks are settled, repeated, or waiting for an agent stay in sight with the reason. You can put them back. It never answers, merges or removes anything itself.
 

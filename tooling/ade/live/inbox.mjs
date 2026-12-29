@@ -42,7 +42,8 @@ export function checked(out, items, products) {
   for (const x of out.items) {
     const it = items.find(i => i.id === x.id); if (!it || seen.has(x.id)) continue; seen.add(x.id);
     const p = products.find(q => q.id === x.product)?.id ?? it.p, pic = products.find(q => q.id === p)?.pictures.find(y => y.file === x.picture);
-    const asks = !it.id.startsWith('chat:') ? [] : x.asks.map(a => { const options = a.options.map(o => ({ label: cut(o.label, 160), note: cut(o.note, 200) })).filter(o => o.label).slice(0, 6); return { name: cut(a.name, 120), options, best: options[a.best] ? a.best : -1 }; }).filter(a => a.options.length > 1).slice(0, 6);
+    const asks = !it.id.startsWith('chat:') ? [] : x.asks.map(a => { const all = a.options.map(o => ({ label: cut(o.label, 160), note: cut(o.note, 200) })), options = all.filter(o => o.label && !/^[!/]/.test(o.label)).slice(0, 6); return { name: cut(a.name, 120).replace(/^[!/\s]+/, ''), options, best: options.indexOf(all[a.best]) }; }).filter(a => a.options.length > 1).slice(0, 6);
+    // A label is typed into a chat as it is, where a leading ! or / would be a command, so those are dropped above
     const same = x.put === 'same' && out.items.find(y => y.id === x.same && y.id !== x.id && y.put === 'decide' && items.some(i => i.id === y.id)), put = x.put === 'same' && !same || x.put !== 'decide' && !cut(x.reason, 300) ? 'decide' : x.put;
     L.push({ id: it.id, sign: it.sign, p, label: cut(x.label, 60), title: cut(x.title, 200), why: cut(x.why, 160), facts: x.facts.map(f => cut(f, 240)).filter(Boolean).slice(0, 4), picture: pic ? pic.file : '', asks, put, reason: put === 'decide' ? '' : cut(x.reason, 300) });
   }
@@ -67,9 +68,11 @@ export function makeInbox(cfg, { ask, sendTo }) {
       const old = I.order.filter(id => items.some(i => i.id === id)), text = `Today is ${new Date().toDateString()}.\n\n# What the person taught you about their priorities\n${I.notes.map(n => '- ' + n.text).join('\n') || 'Nothing yet.'}\n${I.back.length ? `They put these back after you set them aside, so always use "decide": ${I.back.join(', ')}\n` : ''}\n# Products\n${about}\n\n# Items${old.length ? `, last sorted as: ${old.join(', ')}` : ''}\n\n${items.map(i => `[${i.id}] filed under ${i.p || 'no product'}\n${i.text}`).join('\n\n')}`;
       const L = checked(await ask(SHAPE, text, HOW), items, P); if (!L.length) throw new Error('Nothing in the answer matched a real item.');
       for (const c of L) if (I.back.includes(c.id)) Object.assign(c, { put: 'decide', reason: '' });
+      const now = L.map(c => { const was = I.cards[c.id]; return was && !was.bare && was.sign === c.sign ? { ...was, put: c.put, reason: c.reason } : c; }); // words and buttons stay as the person last saw them until the chat itself says something new
+      for (const i of items) if (!L.some(c => c.id === i.id)) now.push({ id: i.id, sign: i.sign, put: 'decide', bare: true }); // left out of the answer: shown in its own words, and not asked about again
       const order = L.map(c => c.id); // what the person placed by hand stays where they put it
       for (const id of old.filter(x => I.hand.includes(x) && order.includes(x))) { order.splice(order.indexOf(id), 1); order.splice(old.indexOf(id), 0, id); }
-      const here = id => items.some(i => i.id === id); Object.assign(I, { cards: Object.fromEntries(L.map(c => [c.id, c])), order, hand: I.hand.filter(here), back: I.back.filter(here), world, next: Date.now() + 3 * MINUTE, tries: 0 });
+      const here = id => items.some(i => i.id === id); Object.assign(I, { cards: Object.fromEntries(now.map(c => [c.id, c])), order, hand: I.hand.filter(here), back: I.back.filter(here), world, next: Date.now() + 3 * MINUTE, tries: 0 });
     } catch (e) { I.tries++; I.next = Date.now() + Math.min(60, 5 * I.tries) * MINUTE; console.error(`Could not sort what needs the person: ${e.killed ? 'it took too long' : e.message.slice(-300)}`); }
     finally { busy = false; save(); }
     return true;
@@ -77,7 +80,7 @@ export function makeInbox(cfg, { ask, sendTo }) {
   return {
     tick, looked() { looked = Date.now(); },
     /** A card is only shown for exactly what it was written about: a chat that has asked something newer gets a new one. */
-    view(state, guides, runs) { const now = new Map(waits(state, guides, runs).map(i => [i.id, i.sign])); return { order: I.order, cards: Object.fromEntries(Object.entries(I.cards).filter(([id, c]) => now.get(id) === c.sign).map(([id, { sign, ...c }]) => [id, c])), notes: I.notes, going: Object.fromEntries(Object.entries(going).map(([id, { timer, ...g }]) => [id, g])), busy }; },
+    view(state, guides, runs) { for (const [id, g] of Object.entries(going)) if (g.state === 'sent' && Date.now() - g.at > 3 * MINUTE) delete going[id]; /* if the chat still asks, the answer never landed */ const now = new Map(waits(state, guides, runs).map(i => [i.id, i.sign])); return { order: I.order, cards: Object.fromEntries(Object.entries(I.cards).filter(([id, c]) => !c.bare && now.get(id) === c.sign).map(([id, { sign, ...c }]) => [id, c])), notes: I.notes, going: Object.fromEntries(Object.entries(going).map(([id, { timer, ...g }]) => [id, g])), busy }; },
     /** The person's order. What they say about why is kept, and used the next time. */
     move({ id, order }) { if (!Array.isArray(order) || order.length > 300 || order.some(x => typeof x !== 'string' || x.length > 300) || !order.includes(id)) throw new Error('Unexpected request.'); I.order = [...new Set(order)]; if (!I.hand.includes(id)) I.hand.push(id); save(); },
     learn({ text }) { const t = cut(text, 300); if (!t) throw new Error('Say what to remember.'); I.notes = [...I.notes.filter(n => n.text !== t), { id: crypto.randomBytes(4).toString('hex'), at: Date.now(), text: t }].slice(-40); save(); return 'I will remember that.'; },
@@ -87,8 +90,8 @@ export function makeInbox(cfg, { ask, sendTo }) {
     answer({ id, text, seenAt }, pause = 6000) {
       if (typeof id !== 'string' || !id.startsWith('chat:')) throw new Error('Only a chat can be answered here.'); const said = String(text ?? '').trim().slice(0, 8000); if (!said) throw new Error('Write something first.');
       if (going[id] && !going[id].error && going[id].seenAt === seenAt) throw new Error('That was already answered.');
-      const g = going[id] = { text: said, seenAt, state: 'soon', error: '' };
-      g.timer = setTimeout(async () => { g.state = 'sending'; try { await sendTo(id.slice(5), said, seenAt); g.state = 'sent'; } catch (e) { g.state = 'failed'; g.error = e.message; } }, pause);
+      clearTimeout(going[id]?.timer); const g = going[id] = { text: said, seenAt, state: 'soon', error: '' };
+      g.timer = setTimeout(async () => { g.state = 'sending'; try { await sendTo(id.slice(5), said, seenAt); g.state = 'sent'; g.at = Date.now(); } catch (e) { g.state = 'failed'; g.error = e.message; } }, pause);
     },
     unsend({ id }) { const g = going[id]; if (!g || g.state !== 'soon') throw new Error('It was already sent.'); clearTimeout(g.timer); delete going[id]; },
   };

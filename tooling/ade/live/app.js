@@ -176,15 +176,18 @@ const cardOf = item => D.inbox.cards[item];
 const sentTo = x => { const g = D.inbox.going[x.item]; return g && !g.error && g.seenAt === x.at; }; // answered, and on its way
 const ranked = () => { const at = new Map(D.inbox.order.map((id, n) => [id, n])); return stopped().filter(x => !sentTo(x)).map((x, n) => { const c = cardOf(x.item); return { ...x, ...(c && { title: c.title, p: c.p }), c, n: at.get(x.item) ?? 1000 + n }; }).sort((a, b) => a.n - b.n); };
 const waiting = () => ranked().filter(x => !x.c || x.c.put === 'decide'), away = () => ranked().filter(x => x.c && x.c.put !== 'decide');
-const needs = () => { const L = waiting().filter(x => inside(x.p)), top = one() ? L : L.slice(0, 5); return (L.length ? panel('Needs you', top.map(x => waitRow(x, one() ? `class="line" data-item="${esc(x.item)}"` : `class="line" data-card="${esc(x.item)}"`, !one())).join(''), { cls: 'need', ...(!one() && !V.p && { to: 'needs', all: L.length > 5 ? `All ${L.length}` : 'One at a time' }) }) : '') + laterPanel(); };
+const needs = () => { const L = waiting().filter(x => inside(x.p)), top = one() ? L : L.slice(0, 5); return (L.length ? panel('Needs you', top.map(x => waitRow(x, one() ? `class="line" data-item="${esc(x.item)}"` : `class="line" data-card="${esc(x.item)}"`, !one())).join('') + (one() ? '' : (n => n ? `<button class="line" data-card="${esc(away().find(x => inside(x.p)).item)}"><span class="m">${many(n, 'more item')} set aside as settled, repeated or not ready</span></button>` : '')(away().filter(x => inside(x.p)).length)), { cls: 'need', ...(!one() && !V.p && { to: 'needs', all: L.length > 5 ? `All ${L.length}` : 'One at a time' }) }) : '') + laterPanel(); };
 // ---------- "Needs you", one decision at a time
 const nowCard = () => { const id = decodeURIComponent(V.f || ''), L = waiting(); return [...L, ...away()].find(x => x.item === id) || L[0]; };
-let chosen = {}; // answers picked but not sent, by item
-const picks = x => x.c.asks.map((a, n) => chosen[x.item]?.[n] ?? a.best);
+let chosen = {}, inView = { key: '', at: 0 }; // answers picked but not sent, by question. inView: the card on screen, and since when
+const ofCard = x => x.item + '|' + x.at, picks = x => x.c.asks.map((a, n) => chosen[ofCard(x)]?.[n] ?? a.best);
+/** The card on screen stays until the person moves on, whatever a new sort puts first. */
+function pin() { const x = V.sec === 'needs' && nowCard(); if (!x) return; const f = encodeURIComponent(x.item), key = ofCard(x) + (x.c?.title || ''); if (V.f !== f) { V.f = f; history.replaceState(history.state, '', urlOf(V)); } if (key !== inView.key) inView = { key, at: Date.now() }; }
 const words = x => { const P = picks(x); return x.c.asks.length === 1 ? x.c.asks[0].options[P[0]]?.label : P.every(n => n >= 0) ? x.c.asks.map((a, n) => `${a.name}: ${a.options[P[n]].label}`).join('\n') : ''; };
 function queue() {
   const now = nowCard()?.item, L = waiting(), A = away(), name = x => esc(x.c?.label || x.title), row = (x, i) => `<div class="qi ${x.item === now ? 'cur' : ''} ${i < 0 ? 'quiet' : ''}">${tile(x.p)}<button data-card="${esc(x.item)}" ${x.item === now ? 'aria-current="true"' : ''}>${name(x)}</button>${i < 0 ? '' : `<span class="mv"><button data-move="-1" data-of="${esc(x.item)}" aria-label="Move up" ${i ? '' : 'disabled'}>↑</button><button data-move="1" data-of="${esc(x.item)}" aria-label="Move down" ${i < L.length - 1 ? '' : 'disabled'}>↓</button></span>`}</div>`;
-  return `<h2>In this order<i>${L.length}</i></h2>${L.map(row).join('') || '<p class="m">Nothing</p>'}${A.length ? `<h2>Not for you now<i>${A.length}</i></h2>${A.map(x => row(x, -1)).join('')}` : ''}${D.inbox.busy ? '<p class="busy">Sorting</p>' : ''}`;
+  const soon = Object.entries(D.inbox.going).filter(([, g]) => g.state === 'soon' || g.state === 'sending').map(([id, g]) => `<div class="soon"><span><b>${esc(cardOf(id)?.label || D.chats.find(c => 'chat:' + c.id === id)?.name || 'Answer')}</b>${esc(g.text)}</span>${g.state === 'soon' ? `<button class="btn" data-unsend="${esc(id)}">Undo</button>` : ''}</div>`).join('');
+  return `${soon ? `<h2>Being sent</h2>${soon}` : ''}<h2>In this order<i>${L.length}</i></h2>${L.map(row).join('') || '<p class="m">Nothing</p>'}${A.length ? `<h2>Not for you now<i>${A.length}</i></h2>${A.map(x => row(x, -1)).join('')}` : ''}${D.inbox.busy ? '<p class="busy">Sorting</p>' : ''}`;
 }
 function decision() {
   const x = nowCard(), L = waiting(), c = x?.c; if (!x) return `<section class="panel one"><h1>Nothing needs you</h1><p class="m">Questions from your agents appear here, one at a time.</p></section>` + laterPanel();
@@ -195,8 +198,9 @@ function decision() {
   const P = kind === 'chat' ? picks(x) : [], pic = c.picture ? `<button class="flat" ${open('picture', x.p + '|' + c.picture)}><img class="cpic" alt="${esc(c.title)}" src="${src(x.p, c.picture)}"></button>` : '';
   const ask = kind !== 'chat' ? '' : c.asks.length === 1 ? `<div class="opts">${c.asks[0].options.map((o, n) => `<button class="o ${n === c.asks[0].best ? 'y' : ''}" data-reply="${n}"><kbd>${n + 1}</kbd><span><b>${esc(o.label)}</b>${o.note ? `<small>${esc(o.note)}</small>` : ''}</span>${n === c.asks[0].best ? '<i>Recommended ↵</i>' : ''}</button>`).join('')}</div>`
     : c.asks.length ? c.asks.map((a, k) => `<div class="part"><h3>${esc(a.name)}</h3><div class="picks" role="radiogroup">${a.options.map((o, n) => `<button role="radio" aria-checked="${P[k] === n}" data-choose="${k}:${n}">${esc(o.label)}${n === a.best ? REC : ''}</button>`).join('')}</div></div>`).join('') + `<button class="btn main" data-reply ${words(x) ? '' : 'disabled'}>Send these ${c.asks.length} answers</button>` : '<p class="m">Write your answer below.</p>';
+  const chat = kind === 'chat' && D.chats.find(y => y.id === id), own = chat?.question ? `<div class="own"><small>In the agent's own words</small>${md(chat.question)}</div>` : '';
   const later = kind === 'chat' ? `<p class="under"><button class="btn" ${edit('save_for_later', { item: id })}>Answer later</button><button class="btn" ${open('chat', id)}>See the chat</button><small>Asked ${low(when(x.at))} in "${esc(x.sub)}"</small></p>` : '';
-  return `<section class="panel one">${head}<p class="first">${esc(c.why)}</p>${pic}${c.facts.length ? `<ul>${c.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}${ask}${later}${kind === 'chat' ? '' : `<div class="whole">${all}</div>`}</section>`;
+  return `<section class="panel one">${head}<p class="first">${esc(c.why)}</p>${pic}${c.facts.length ? `<ul>${c.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}${own}${ask}${later}${kind === 'chat' ? '' : `<div class="whole">${all}</div>`}</section>`;
 }
 
 const moving = () => { const L = sessions().filter(d => d.lead || d.on || D.drive.runs.some(r => r.sid === d.id && !['merged', 'closed'].includes(r.state))); return panel('Sessions', L.map(sessRow).join('') || none('None yet. Open a product to start one.')); };
@@ -485,13 +489,16 @@ function drawAsk() {
 }
 async function post(url, data) { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ade-token': D.token }, body: JSON.stringify(data) }); if (!r.ok) throw new Error(await r.text()); return (await r.json()).done; }
 async function act(url, data, b, wait = '') { b.disabled = true; note = wait; drawAsk(); try { const r = await post(url, data); note = typeof r === 'string' ? r : ''; } catch (e) { note = e.message; b.disabled = false; } version = ''; await refresh(); drawAsk(); }
+let aim = ''; const aimed = () => { const u = target().use; return u ? u.url + JSON.stringify(u.data) : 'chief'; }; // who the text was written to, so it never lands on another chat or a newer question
+$('#ask textarea').addEventListener('input', e => { if (!e.target.value) { aim = note = ''; drawAsk(); } else aim ||= aimed(); });
 async function submit() {
   const i = $('#ask textarea'), t = target(), text = i.value.trim(); note = '';
   try {
     if (!t.use && D.chief.messages.some(m => m.busy)) await post('/api/stop', {});
     else if (!text) return;
-    else if (t.use) { note = 'Sending...'; drawAsk(); const { url, data } = t.use; note = await post(url, { ...data, text }); i.value = ''; grow(); }
-    else { await post('/api/ask', { text, about: t.about, item: V.item || (V.sec === 'needs' && nowCard()?.item) || '' }); i.value = ''; grow(); if (!V.item) go({ item: 'chief:' }); else if (V.item !== 'chief:') { version = ''; await refresh(); $('#side .cturn:last-child')?.scrollIntoView({ block: 'start' }); } }
+    else if (aim && aim !== aimed()) { aim = aimed(); note = t.use ? `Check who this goes to: ${t.use.to}. Press Send again.` : 'This now goes to the chief of staff. Press Send again.'; return drawAsk(); }
+    else if (t.use) { note = 'Sending...'; drawAsk(); const { url, data } = t.use; note = await post(url, { ...data, text }); i.value = aim = ''; grow(); }
+    else { await post('/api/ask', { text, about: t.about, item: V.item || (V.sec === 'needs' && nowCard()?.item) || '' }); i.value = aim = ''; grow(); if (!V.item) go({ item: 'chief:' }); else if (V.item !== 'chief:') { version = ''; await refresh(); $('#side .cturn:last-child')?.scrollIntoView({ block: 'start' }); } }
   } catch (e) { note = e.message; }
   await refresh(); drawAsk();
 }
@@ -507,7 +514,7 @@ let place = '', beside = '';
 function draw() {
   if (!D) return;
   if (V.p && !pn(V.p)) { V.p = ''; V.sec = secIn(V.sec, ''); }
-  const pg = $('#page'), sd = $('#side'), at = V.sec + V.p + V.f, y = at === place ? pg.scrollTop : 0, sy = beside === V.item ? sd.scrollTop : spot[V.item] || 0;
+  pin(); const pg = $('#page'), sd = $('#side'), at = V.sec + V.p + V.f, y = at === place ? pg.scrollTop : 0, sy = beside === V.item ? sd.scrollTop : spot[V.item] || 0;
   const title = s => s[0] === 'today' && V.p ? s[2] : s[1], s = SECTIONS.find(x => x[0] === V.sec);
   $('#tabs').innerHTML = tabsFor(V.p).map(x => `<button data-go="${x[0]}" ${x === s ? 'aria-current="page"' : ''}>${title(x)}${x[0] === 'needs' && waiting().length ? `<i>${waiting().length}</i>` : ''}</button>`).join('');
   $('#menu').innerHTML = `<button data-p="" ${V.p ? '' : 'aria-current="true"'}>Chief of staff</button><hr>` + menu();
@@ -536,8 +543,8 @@ function toast(text) { const e = D.edits.log.at(-1); $('#toast')?.remove(); if (
 function ring(html, ms) { $('#toast')?.remove(); const box = document.createElement('div'); box.id = 'toast'; box.setAttribute('role', 'status'); box.innerHTML = html; document.body.append(box); setTimeout(() => box.remove(), ms); }
 /** Send the chosen answer to the chat that asked. It can be taken back for a few seconds. */
 async function reply(n) {
-  const x = nowCard(); if (!x?.c || !x.item.startsWith('chat:')) return; const text = n >= 0 ? x.c.asks[0]?.options[n]?.label : words(x); if (!text) return;
-  try { await post('/api/inbox/answer', { id: x.item, text, seenAt: x.at }); ring(`<span>Sending: ${esc(text.replace(/\n/g, ', '))}</span><button class="btn" data-unsend="${esc(x.item)}">Undo</button>`, 5500); go({ f: '' }, null, true); } catch (e) { toast(e.message); }
+  const x = nowCard(); if (!x?.c || !x.item.startsWith('chat:') || Date.now() - inView.at < 700) return; /* a second press must not answer the card that came up after the first */ const text = n >= 0 ? x.c.asks[0]?.options[n]?.label : words(x); if (!text) return; inView.at = Date.now();
+  try { await post('/api/inbox/answer', { id: x.item, text, seenAt: x.at }); ring(`<span>Sending to ${esc(x.sub)}: ${esc(text.replace(/\n/g, ', '))}</span><button class="btn" data-unsend="${esc(x.item)}">Undo</button>`, 5500); go({ f: '' }, null, true); } catch (e) { toast(e.message); }
   version = ''; await refresh();
 }
 /** After a move, ask what to learn from it. Saying nothing is fine. */
@@ -564,7 +571,7 @@ document.addEventListener('click', async e => {
   else if ('item' in d) { shut(); openItem(d.item, b); }
   else if ('card' in d) { shut(); go({ sec: 'needs', p: '', item: '', f: encodeURIComponent(d.card) }); }
   else if ('reply' in d) reply(d.reply === '' ? -1 : +d.reply);
-  else if ('choose' in d) { const x = nowCard(), [k, n] = d.choose.split(':'); (chosen[x.item] ||= {})[k] = +n; draw(); }
+  else if ('choose' in d) { const x = nowCard(), [k, n] = d.choose.split(':'); (chosen[ofCard(x)] ||= {})[k] = +n; draw(); }
   else if ('unsend' in d) { $('#toast')?.remove(); try { await post('/api/inbox/unsend', { id: d.unsend }); go({ f: encodeURIComponent(d.unsend) }, null, true); } catch (x) { toast(x.message); } version = ''; await refresh(); }
   else if ('move' in d) { const L = ranked().map(x => x.item), W = waiting(), i = W.findIndex(x => x.item === d.of), x = W[i], y = W[i + +d.move]; if (!y) return; const a = L.indexOf(x.item), z = L.indexOf(y.item); [L[a], L[z]] = [L[z], L[a]]; go({ f: encodeURIComponent(nowCard().item) }, null, true); await act('/api/inbox/move', { id: d.of, order: L }, b); why(x, y, +d.move); }
   else if ('learn' in d) { $('#toast')?.remove(); if (d.learn) { await act('/api/inbox/learn', { text: d.learn }, b); toast('Remembered. You can remove it under Knowledge.'); } }
@@ -673,13 +680,14 @@ async function refresh() {
       if (D && D.build !== next.build && !typing) return location.reload(); // the app was updated, and old page code may not fit what it sends
       if (first || D.build === next.build && ((!sel || sel.isCollapsed) && !document.activeElement?.dataset.draft)) {
         if (D && D.topics[0]?.id + D.topics.length + D.decisions.length !== next.topics[0]?.id + next.topics.length + next.decisions.length) past = null;
-        D = next; version = D.version; if (first && !location.hash) { V.item = 'chief:'; history.replaceState(null, '', urlOf(V)); }
+        const lost = D && Object.entries(next.inbox.going).find(([id, g]) => g.error && !D.inbox.going[id]?.error);
+        D = next; version = D.version; if (lost) toast(`Your answer to ${D.chats.find(c => 'chat:' + c.id === lost[0])?.name || 'a chat'} was not sent. ${lost[1].error}`); if (first && !location.hash) { V.item = 'chief:'; history.replaceState(null, '', urlOf(V)); }
         draw(); document.querySelectorAll('[data-draft]').forEach(t => { if (drafts[t.dataset.draft] !== undefined) t.value = drafts[t.dataset.draft]; });
         const m = D.chief.messages.at(-1), k = m && m.id + m.busy; if (V.item === 'chief:' && m && k !== lastAsk) $('#m-' + m.id)?.scrollIntoView({ block: 'start' }); lastAsk = k;
       }
     } else if (r.status !== 304) throw new Error(await r.text());
     $('#gone')?.remove();
   } catch (e) { if (!$('#gone')) $('#page').insertAdjacentHTML('afterbegin', '<p class="warn" id="gone">The app is not answering, so this page may be out of date.</p>'); }
-  timer = setTimeout(refresh, D?.chief.messages.some(m => m.busy) || D?.guides.some(g => g.steps.some(s => s.asks.some(q => q.busy))) ? 1200 : 10_000);
+  timer = setTimeout(refresh, Object.values(D?.inbox.going || {}).some(g => g.state === 'soon' || g.state === 'sending') || D?.chief.messages.some(m => m.busy) || D?.guides.some(g => g.steps.some(s => s.asks.some(q => q.busy))) ? 1200 : 10_000);
 }
 readUrl(); refresh();
