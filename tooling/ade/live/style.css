@@ -170,3 +170,5 @@ body.big:has(#trail:not([hidden])){background:#dfe5ec;grid-template-rows:48px au
 .talkabout{border-top:1px solid var(--line);margin-top:24px;padding-top:14px}.talkabout h3{font-size:13.5px;color:var(--mut);font-weight:600;margin:0}.talkabout .threads{margin:10px 0 0}.one .talkabout{border:0;margin:0;padding:0}
 .tabout{display:flex;justify-content:space-between;gap:16px;border:1px solid var(--line);border-radius:11px;padding:10px 16px;font-size:14.5px;margin-bottom:24px!important}.tabout span{min-width:0}
 .big .toc2 h3{font-size:12.5px;color:var(--mut);margin:18px 0 4px 10px;font-weight:600}.big .toc2 h3:first-child{margin-top:0}.big .toc2 small{display:block;font-size:12px}.big .toc2 [aria-current]{color:var(--ink);font-weight:600;border-color:var(--acc)}.big .toc2 .new{color:var(--acc)}
+/* one step, in a small window on top of the site it is about */
+body.float{display:block;height:auto;overflow:auto;padding:14px 18px}.float h2{font-size:1.15em;margin:2px 0 10px}.float .guide{font-size:14.5px}.float code{background:#eef1f5;border-radius:5px;padding:2px 6px;overflow-wrap:anywhere}.float .cmd code{background:none}.float code.got{background:#cfeedd}
