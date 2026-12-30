@@ -650,7 +650,29 @@ function why(x, y, by) {
   ring(`<span>Moved ${by < 0 ? 'up' : 'down'}. Why?</span>${A && B && A !== B ? `<button class="btn" data-learn="${esc(`${A} matters more than ${B}.`)}">${esc(A)} matters more</button>` : ''}<button class="btn" data-learn="${esc(`Things like "${T}" come before things like "${U}".`)}">This kind comes first</button><button class="btn" data-learn="">Just this once</button>`, 12000);
 }
 async function openTerm(url, data, b, name) { b.disabled = true; try { const t = await post(url, data); version = ''; await refresh(); term.show(t, name); } catch (e) { note = e.message; drawAsk(); $('#note').textContent = note; } b.disabled = false; }
+// Following a step's link opens the site in a tab and keeps that step in a small window on top of it. The browser owns that window, so nothing here has to track the site.
+let floating = null; // { win, id: the checklist, n: the step }
+function drawFloat(bad = '') {
+  const F = floating; if (!F) return; const g = D.guides.find(x => x.id === F.id), i = g ? g.steps.findIndex(s => s.id === F.n) : -1, s = g?.steps[i], b = F.win.document.body; if (!g) return F.win.close();
+  const box = document.createElement('template'); if (s && !s.done && !s.later) { box.innerHTML = ITEM.guide(g.id)[1]; const one = box.content.querySelectorAll('.gs')[i].querySelector('h2').parentElement; one.querySelectorAll('button:not([data-copy]),.talkabout,.qr,textarea,label,.ticks,.picks,[data-paper]').forEach(x => x.remove()); box.innerHTML = one.innerHTML; }
+  const asks = s?.blocks?.some(isAsk), html = `<p class="m">Step ${i + 1} of ${g.steps.length}</p>${box.innerHTML || '<h2>Nothing more to do here</h2>'}${bad ? `<p class="warn">${esc(bad)}</p>` : ''}<p>${box.innerHTML && !asks ? '<button class="btn main" data-fdone>Done, next step</button>' : ''}<button class="btn ${asks || !box.innerHTML ? 'main' : ''}" data-fback>${asks ? 'Answer in the ADE' : 'Back to the ADE'}</button></p>`;
+  if (F.html !== html) { F.html = html; b.innerHTML = `<main class="guide">${html}</main>`; }
+}
+async function floatStep(id, n) {
+  if (floating) { floating.n = n; floating.id = id; return drawFloat(); }
+  const win = await documentPictureInPicture.requestWindow({ width: 400, height: 460 }).catch(() => null); if (!win) return; const doc = win.document, css = new win.CSSStyleSheet(); // the site still opens when this window cannot
+  css.replaceSync([...document.styleSheets].filter(s => s.href?.endsWith('/style.css')).flatMap(s => [...s.cssRules].map(r => r.cssText)).join('\n')); doc.adoptedStyleSheets = [css]; doc.title = 'Step'; doc.documentElement.lang = 'en'; doc.body.className = 'float'; floating = { win, id, n }; win.addEventListener('pagehide', () => { floating = null; });
+  doc.addEventListener('click', async e => {
+    const c = e.target.closest('code'), b = e.target.closest('button');
+    if (b?.dataset.copy || c && !c.closest('a')) { const at = b || c, old = at.textContent; await win.navigator.clipboard.writeText(b ? b.dataset.copy : old); if (!b) { c.classList.add('got'); setTimeout(() => c.classList.remove('got'), 1200); } else { b.textContent = 'Copied'; setTimeout(() => { b.textContent = old; }, 1200); } }
+    else if (b && 'fback' in b.dataset) { window.focus(); win.close(); }
+    else if (b && 'fdone' in b.dataset) { const F = floating; b.disabled = true; try { await post('/api/edit', { tool: 'change_step', args: { step: F.n, done: true } }); version = ''; getSelection().removeAllRanges(); document.activeElement?.blur(); /* either would hold back the redraw */ await refresh(); const L = D.guides.find(x => x.id === F.id)?.steps || [], i = L.findIndex(s => s.id === F.n), open = s => !s.done && !s.later; F.n = (L.slice(i + 1).find(open) || L.find(open))?.id || F.n; drawFloat(); } catch (x) { F.html = ''; drawFloat(x.message); } }
+  });
+  drawFloat();
+}
 document.addEventListener('click', e => {
+  const a = e.target.closest('.guide .gs a[href^="https://"]'), sec = a?.closest('.gs'), g = sec && V.item?.startsWith('guide:') && D.guides.find(x => 'guide:' + x.id === V.item), s = g?.steps[[...document.querySelectorAll('.guide .gs')].indexOf(sec)];
+  if (s && !s.done && !s.later && 'documentPictureInPicture' in window) floatStep(g.id, s.id); // the link itself still opens as usual
   const c = e.target.closest('.guide code');
   if (c && !c.closest('a') && getSelection().isCollapsed) navigator.clipboard.writeText(c.textContent).then(() => ring('<span>Copied</span>', 1500));
 });
@@ -765,7 +787,7 @@ async function refresh() {
     const r = await fetch('/api/state?v=' + version);
     if (r.status === 200) {
       const next = await r.json(), first = !D, sel = getSelection();
-      const typing = $('#ask textarea').value || Object.values(drafts).some(Boolean) || document.activeElement?.closest('#term');
+      const typing = floating || $('#ask textarea').value || Object.values(drafts).some(Boolean) || document.activeElement?.closest('#term');
       if (D && D.build !== next.build && !typing) return location.reload(); // the app was updated, and old page code may not fit what it sends
       if (first || D.build === next.build && ((!sel || sel.isCollapsed) && !document.activeElement?.dataset.draft)) {
         if (D && D.topics[0]?.id + D.topics.length + D.decisions.length !== next.topics[0]?.id + next.topics.length + next.decisions.length) past = null;
@@ -778,6 +800,6 @@ async function refresh() {
     $('#gone')?.remove();
   } catch (e) { if (!$('#gone')) $('#page').insertAdjacentHTML('afterbegin', '<p class="warn" id="gone">The app is not answering, so this page may be out of date.</p>'); }
   if (V.sec === 'agents' && !document.hidden) await readCrew(); if (V.sec === 'system' && !document.hidden && one()) running(scope()[0]);
-  timer = setTimeout(refresh, V.sec === 'agents' ? 4000 : Object.values(D?.inbox.going || {}).some(g => g.state === 'soon' || g.state === 'sending') || D?.chief.messages.some(m => m.busy) || D?.guides.some(g => g.steps.some(s => s.asks.some(q => q.busy))) ? 1200 : 10_000);
+  drawFloat(); timer = setTimeout(refresh, V.sec === 'agents' ? 4000 : Object.values(D?.inbox.going || {}).some(g => g.state === 'soon' || g.state === 'sending') || D?.chief.messages.some(m => m.busy) || D?.guides.some(g => g.steps.some(s => s.asks.some(q => q.busy))) ? 1200 : 10_000);
 }
 readUrl(); refresh();

@@ -94,7 +94,7 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 
 **What happened**, under an answer from the chief of staff or a step's helper, shows what it was given, what it looked up or changed, its model, and how long it took. The newest 300 are kept, on this computer only.
 
-A link in a step opens in a new tab of your own browser, with your own sign-in. The ADE cannot see into it. Click a value in a step to copy it.
+A link in a step opens in a new tab of your own browser, with your own sign-in. The ADE cannot see into it. In Chrome and Edge the step stays in a small window on top, where you can copy its values and mark it done. Other browsers open only the tab.
 
 **⌘K** opens on what is waiting for you, across every product. Start typing to find anything else. With nothing waiting, it opens on everything.
 
