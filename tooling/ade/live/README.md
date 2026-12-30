@@ -86,9 +86,9 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 
 **Running now**, on a product's System page, shows its latest build and whether its addresses answer (`live.mjs`). It checks when you open the page and needs no hosting key. A product lists what to check as `live`, `stays_off` and `builds` in `product/product.yaml`. A check that fails says "Unknown", never "off". Agents get the same from `read_product`.
 
-**Why**, on a part of a diagram, says why it is there or was done that way, with the words it comes from and a link to that decision or chat. Parts with a known reason carry a small mark. Claude reads each diagram against the records once, when you first open it, and again only when either changes. A reason whose quote is not really in the record is thrown away, and a part with nothing on record says so (`why.mjs`).
+**Why**, on a part of a diagram, says why it is there or was done that way, with the words it comes from and a link to that decision or chat. Parts with a known reason carry a small mark. Claude reads each diagram against the records once, when you first open it, and again only when they change. A reason whose quote is not really in the record is thrown away, and a part with nothing on record says so (`why.mjs`).
 
-**Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom.
+**Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom of a product's pages. On the chief of staff's own pages, that goes to the main conversation.
 
 **Threads** keep questions off the page of the thing they are about. A step, a pull request, a decision or anything else you open shows its threads as small buttons, and each opens on its own page with the related ones beside it.
 

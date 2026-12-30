@@ -14,7 +14,7 @@ import { makeChief } from './chief.mjs';
 import { makeInbox, checked, waits } from './inbox.mjs';
 import { bars, doing, makeAgents } from './agents.mjs';
 import { answers, makeLive, newest, publicUrl } from './live.mjs';
-import { checked as backed, makeWhy, records } from './why.mjs';
+import { checked as backed, holds, makeWhy, records } from './why.mjs';
 import { watch, makeTraces } from './trace.mjs';
 import { written, filesIn, lastWords, question, owner, productModel, makeSources } from './sources.mjs';
 import { makeServer } from './server.mjs';
@@ -348,6 +348,9 @@ test('a part of a diagram gets a reason only when a record really says it', asyn
   const R = records(s, 'c/a'); assert.deepEqual(R.map(r => r.item), ['choice:c/a|0', 'topic:t']); assert.equal(records(s, 'c').length, 2); // a company covers its products, and an overturned decision is not a reason
   const B = [{ id: 'b1', words: ['Database'] }, { id: 'b2', words: ['Phone'] }], out = { parts: [{ part: 1, why: 'It is free.', sources: [{ record: '[R1]', quote: 'chose D1 because it costs nothing' }, { record: 'R2', quote: 'this was never said anywhere' }] }, { part: 2, why: 'Made up.', sources: [{ record: 'R1', quote: 'phones are the future of apps' }] }, { part: 9, why: 'No such part', sources: [] }] };
   assert.deepEqual(Object.keys(backed(out, B, R)), ['b1']); assert.equal(backed(out, B, R).b1.sources.length, 1);
+  const K = backed(out, B, R), moved = { ...s, products: [{ ...s.products[0], choices: [{ title: 'New one', text: 'Something else' }, s.products[0].choices[0]] }] }; assert.equal(holds(K, B, records(moved, 'c/a')).b1.sources[0].item, 'choice:c/a|1'); // the link follows its decision
+  assert.deepEqual(holds(K, B, records({ ...s, products: [{ ...s.products[0], choices: [] }] }, 'c/a')), {}); assert.deepEqual(holds(K, [{ id: 'b1', words: ['Queue'] }], R), {}); // the decision is gone, or the part became something else
+  assert.equal(records({ ...s, decisions: [{ id: 'n', text: 'No product' }] }, 'c/a').length, 2);
   const box1 = { id: 'b1', type: 'rectangle', x: 0, y: 0, width: 100, height: 50 }, word = { id: 'w', type: 'text', containerId: 'b1', text: 'Database', x: 10, y: 10, width: 50, height: 20 }, data = fs.mkdtempSync(path.join(box, 'why-')); let n = 0;
   const W = makeWhy({ data }, { drawing: async (p, f) => f === 'd' ? [box1, word] : null, state: async () => s }, async () => { n++; return out; });
   assert.equal(await W.look('c/a', 'nope'), null); assert.equal((await W.look('c/a', 'd')).looking, true); await new Promise(r => setTimeout(r, 20)); const w = await W.look('c/a', 'd'); assert.deepEqual([n, w.looking, w.parts.b1.why], [1, false, 'It is free.']);

@@ -423,12 +423,13 @@ function threadNav(id) {
   return part(x.step ? 'This step' : 'About this', [...here.map(b), `<button class="new" ${open('thread', start)} ${id === start ? 'aria-current="true"' : ''}><span>+ New thread</span></button>`]) + part(x.step ? 'The rest of this checklist' : 'More about this', rest.map(b)) + part(`Elsewhere in ${esc(pn(x.p))}`, [...else1.map(b), ...C.map(c => `<button ${open('chat', c.id)}><span>${esc(c.name)}</span><small>${c.state === 'Asks you' ? 'Waiting for you' : c.state === 'Working' ? 'Working now' : 'Open chat'}</small></button>`)]);
 }
 /** The page on screen as a thing a thread can be about, or '' where the main conversation is the right place. */
+const plainUrl = f => { try { return decodeURIComponent(f); } catch { return f; } };
 const viewItem = () => { const x = V.sec === 'system' && !V.f && shown('system'); return V.sec === 'today' && !V.p ? '' : `view:${V.p}|${V.sec}|${x ? encodeURIComponent(x.p + '|' + x.file) : V.f}`; };
 const pageThreads = item => { const at = item.split('|').slice(0, 2).join('|'); return threads().filter(t => t.id.startsWith('c:') && (item.startsWith('view:') ? t.item?.split('|').slice(0, 2).join('|') === at : t.item === item)); };
 const askBar = item => { const L = pageThreads(item); return `${L.length ? `<button class="btn" ${open('thread', L[0].id)}>${many(L.length, 'thread')}</button>` : ''}<button class="btn" ${open('thread', 'new:c:' + item)}>Ask about this</button>`; };
 const ITEM = {
   view(id) {
-    const [p, sec, f = ''] = [id.slice(0, id.indexOf('|')), ...id.slice(id.indexOf('|') + 1).split(/\|(.*)/s)], s = SECTIONS.find(x => x[0] === sec), d = decodeURIComponent(f), x = f && [...(D.products.find(q => q.id === p)?.drawings || []), ...(D.companyDrawings[p] || [])].find(y => d.endsWith('|' + y.file));
+    const [p, sec, f = ''] = [id.slice(0, id.indexOf('|')), ...id.slice(id.indexOf('|') + 1).split(/\|(.*)/s)], s = SECTIONS.find(x => x[0] === sec), d = plainUrl(f), x = f && [...(D.products.find(q => q.id === p)?.drawings || []), ...(D.companyDrawings[p] || [])].find(y => d.endsWith('|' + y.file));
     return s && [`${p ? pn(p) : 'Chief of staff'}, ${s[0] === 'today' && p ? s[2] : s[1]}`, x ? `<h1>${esc(x.name)}</h1>` : ''];
   },
   thread(id) {
@@ -500,7 +501,7 @@ ${g.next.length ? `<h2>What the agent does next</h2><ol class="after">${g.next.m
       ['Talked about', D.topics.filter(t => here(t.p) && hit(t.name + ' ' + t.outcome)).slice(0, 6).map(t => line1(open('topic', t.id), esc(t.name), when(t.at)))],
       ['Recent changes', P.flatMap(q => q.commits.filter(c => hit(c.text))).slice(0, 6).map(c => `<div class="row"><span>${esc(c.text)}</span><i>${when(c.at)}</i></div>`)]].filter(x => x[1].length);
     readWhy(p, file); const w = whys[whyKey(p, file)], y = w.parts[b], KIND = { choice: 'Decision in the repo', view: 'Direction', decision: 'Decision', topic: 'Past chat' };
-    const reason = `<h2>Why it is this way</h2>${y ? `<p class="because">${esc(y.why)}</p>${y.sources.map(q => `<button class="cite" ${open(...q.item.split(/:(.*)/s))}><q>${esc(q.quote)}</q><small>${KIND[q.item.split(':')[0]]}: ${esc(q.title)}</small></button>`).join('')}` : `<p>${w.looking || w.waiting || !w.known ? 'Looking through what was decided and said. This takes about a minute the first time...' : w.failed ? 'The search did not finish. It tries again in half an hour.' : 'No reason is on record for this part.'}</p>`}<p><button class="btn" data-say="Why is this part of the diagram there, and why was it done this way? Say what is on record and what is only your guess.">${y ? 'Ask more about why' : 'Ask why'}</button></p>`;
+    const reason = `<h2>Why it is this way</h2>${y ? `<p class="because">${esc(y.why)}</p>${y.sources.map(q => `<button class="cite" ${open(...q.item.split(/:(.*)/s))}><q>${esc(q.quote)}</q><small>${KIND[q.item.split(':')[0]]}: ${esc(q.title)}</small></button>`).join('')}<p class="m"><small>Claude's reading of the words quoted here.</small></p>` : `<p>${w.looking || w.waiting || !w.known ? 'Looking through what was decided and said. This takes about a minute the first time...' : w.failed ? 'The search did not finish. It tries again later.' : 'No reason is on record for this part.'}</p>`}<p><button class="btn" data-say="Why is this part of the diagram there, and why was it done this way? Say what is on record and what is only your guess.">${y ? 'Ask more about why' : 'Ask why'}</button></p>`;
     return [`Part of ${pn(p)}`, `<h1>${esc(T[0])}</h1>${T.slice(1).map(t => `<p>${esc(t)}</p>`).join('')}${reason}${S.map(([h, L]) => `<h2>${h}</h2>${L.join('')}`).join('')}${S.length ? '<p class="m"><small>These lists are matched by name, so some may be off.</small></p>' : ''}`];
   },
   picture(id) {
@@ -513,15 +514,20 @@ ${g.next.length ? `<h2>What the agent does next</h2><ol class="after">${g.next.m
 const drawUrl = (p, f) => `/drawing?p=${encodeURIComponent(p)}&f=${encodeURIComponent(f)}`;
 const bareName = f => f.replace(/(\.excalidraw)?\.\w+$/, ''); // a picture saved from a diagram is not a second diagram
 const allDrawings = of => [...Object.entries(D.companyDrawings).filter(([id]) => V.p === id || !V.p).flatMap(([id, L]) => L.map(x => ({ ...x, p: id }))), ...scope().flatMap(p => [...p.drawings.map(x => ({ ...x, p: p.id })), ...p.pictures.filter(x => x.kind === 1 && !p.drawings.some(d => bareName(d.file) === bareName(x.file))).map(x => ({ ...x, p: p.id, flat: true }))])].filter(x => x.of === of);
-const shown = of => { const L = allDrawings(of); return L.find(x => x.p + '|' + x.file === decodeURIComponent(V.f)) || L[0]; };
+const shown = of => { const L = allDrawings(of); return L.find(x => x.p + '|' + x.file === plainUrl(V.f)) || L[0]; };
 let stage = null;
 /** Why each part is there, by diagram. Looked up when a diagram is open. */
 const whys = {}, whyKey = (p, f) => p + '|' + f;
+/** Put new reasons on screen, or wait until the person has finished selecting or writing. */
+function showWhy(k) {
+  const x = whys[k]; if (!V.item.startsWith(`box:${k}|`)) { x.shown = true; return mount(); }
+  if (getSelection().isCollapsed && !document.activeElement?.dataset.draft) { x.shown = true; draw(); redraft(); } else { x.shown = false; setTimeout(() => { if (!x.shown) showWhy(k); }, 2000); }
+}
 async function readWhy(p, f) {
   const k = whyKey(p, f), x = whys[k] ||= { parts: {} }; if (x.busy || x.next > Date.now()) return; x.busy = true;
   const r = await fetch(`/api/why?p=${encodeURIComponent(p)}&f=${encodeURIComponent(f)}`).then(r => r.ok ? r.json() : null).catch(() => null), had = JSON.stringify([x.parts, x.looking]);
   Object.assign(x, r || {}, { busy: false, next: Date.now() + (r?.looking || r?.waiting ? 4000 : 300_000), known: !!r }); if (r?.looking || r?.waiting) setTimeout(() => { if (V.sec === 'system' || V.sec === 'product') readWhy(p, f); }, 4100);
-  if (JSON.stringify([x.parts, x.looking]) === had && x.shown) return; x.shown = true; if (V.item.startsWith(`box:${k}|`)) { if (getSelection().isCollapsed && !document.activeElement?.dataset.draft) { draw(); redraft(); } } else mount();
+  if (JSON.stringify([x.parts, x.looking]) !== had || !x.shown) showWhy(k);
 }
 function diagrams(of) {
   const L = allDrawings(of), x = shown(of); if (!x) return of === 'product' ? '' : panel('How it fits together', none('No technical diagram in the repo yet.') + (one() ? '<button class="btn" data-say="Draft a task to draw how this product fits together: its main parts, what each does, and what talks to what. Save it as an Excalidraw file in the repo\'s docs.">Have an agent draw it</button>' : ''));
@@ -593,7 +599,7 @@ $('#ask textarea').addEventListener('input', grow);
 const busyHere = t => { const m = D.chief.messages.find(x => x.busy); return !!m && (t.th ? !t.th.fresh && chiefThread(m) === t.th.t : (!V.item || V.item === 'chief:') && !chiefThread(m)); };
 function drawAsk() {
   const t = target(), busy = busyHere(t), i = $('#ask textarea');
-  $('#to').textContent = t.use ? `To: ${t.use.to}` : `To: Chief of staff${t.th || V.item === 'chief:' || !t.about ? '' : ', in a new thread'}${t.about ? ', about ' + t.about : ''}`; $('#to').className = t.use && !t.th ? 'chat' : '';
+  $('#to').textContent = t.use ? `To: ${t.use.to}` : `To: Chief of staff${t.th || V.item === 'chief:' || !t.about || !V.item && !V.p && V.sec !== 'needs' ? '' : ', in a new thread'}${t.about ? ', about ' + t.about : ''}`; $('#to').className = t.use && !t.th ? 'chat' : '';
   $('#swap').hidden = !t.other; $('#swap').textContent = t.use ? 'Ask the chief of staff instead' : `Send to ${t.other?.to} instead`;
   i.placeholder = t.th ? t.th.fresh ? 'Ask, or say what to change' : 'Reply in this thread' : t.use ? 'This goes straight to that agent' : 'Ask, change direction, or hand out work';
   $('#ask .go').textContent = busy && !t.use ? 'Stop' : 'Send'; $('#note').textContent = note;
@@ -612,7 +618,7 @@ async function submit() {
     else if (aim && aim !== aimed()) { aim = aimed(); note = t.use ? `Check who this goes to: ${t.use.to}. Press Send again.` : 'This now goes to the chief of staff. Press Send again.'; return drawAsk(); }
     else if (t.use) { note = 'Sending...'; drawAsk(); const { url, data } = t.use; const r = await post(url, { ...data, text }); note = t.th ? '' : r; i.value = aim = ''; grow(); if (t.th) await inThread(`s:${t.th.g.id}|${t.th.step.id}|${t.th.t}`); if (t.th) i.focus(); }
     else { // about one thing: a thread of its own. Anywhere else: the main conversation.
-      const item = t.th ? t.th.item : V.item === 'chief:' ? '' : V.item || (V.sec === 'needs' && nowCard()?.item) || viewItem(), name = t.th ? t.th.t : item ? nextThread : '';
+      const item = t.th ? t.th.item : V.item === 'chief:' ? '' : V.item || (V.sec === 'needs' && nowCard()?.item) || (V.p && viewItem()), name = t.th ? t.th.t : item ? nextThread : '';
       await post('/api/ask', { text, about: t.about, item: item || V.item, t: name }); i.value = aim = ''; grow(); if (name) { await inThread('c:' + name); i.focus(); } else if (!V.item) go({ item: 'chief:' });
     }
   } catch (e) { note = e.message; }
