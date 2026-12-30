@@ -52,6 +52,8 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces, li
   let S = { session: '', messages: [], actions: [] };
   if (fs.existsSync(file)) S = JSON.parse(fs.readFileSync(file, 'utf8'));
   for (const m of S.messages) if (m.busy) { m.busy = false; m.text ||= 'The app stopped before I finished. Ask me again.'; }
+  if (S.session !== undefined && S.messages.length && !fs.existsSync(file + '.before-threads')) fs.copyFileSync(file, file + '.before-threads'); // so the change below can be undone
+  for (const f of fs.readdirSync(dir)) if (/^tools(-[0-9a-f]{8})?\.json$/.test(f)) fs.rmSync(path.join(dir, f)); // left by a crash, and their keys are dead
   for (const m of S.messages) { m.item ||= ''; m.t ||= m.item && m.item !== 'chief:' ? 'i:' + m.item : m.id.slice(0, 8); } // there was one main conversation once; each question in it is now a thread
   delete S.session; S.threads ||= {}; S.closed ||= {};
   for (const a of S.actions) if (a.state === 'sending') { a.state = 'failed'; a.result = 'The app stopped while sending. Check that chat before trying again.'; }
@@ -123,8 +125,8 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces, li
   }
   const reads = Object.fromEntries(['briefing', 'read_product', 'read_chat', 'find'].map(k => [k, TOOLS[k]]));
   /** The answer a key was made for, or undefined. */
-  const asking = k => { const [a, id] = String(k).split('.'); return a.length === key.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(key)) ? S.messages.find(m => m.busy && m.id === id) : undefined; };
-  const mcp = (k, msg) => { const m = asking(k); return turn.run(m, () => speak({ ...TOOLS, ...edits.tools({ by: 'Chief of staff', note: x => (m.changes ||= []).push(x) }) }, msg)); };
+  const asking = k => { const [a, id] = String(k).split('.'); return /^[0-9a-f]{48}$/.test(a) && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(key)) ? S.messages.find(m => m.busy && m.id === id) : undefined; };
+  const mcp = (k, msg) => { const m = asking(k); if (!m) throw new Error('This answer has ended.'); return turn.run(m, () => speak({ ...TOOLS, ...edits.tools({ by: 'Chief of staff', note: x => (m.changes ||= []).push(x) }) }, msg)); };
 
   // ---------- talking
   const STEP = { briefing: 'Looking across every product', read_product: 'Reading a product', read_chat: 'Reading a chat', find: 'Searching past chats', change_step: 'Changing a step', add_step: 'Adding a step', remove_step: 'Removing a step', save_for_later: 'Saving it for later', bring_back: 'Bringing it back', change_decision: 'Changing a decision', add_decision: 'Recording a decision', propose_reply: 'Writing a reply for you to check', propose_work: 'Writing a task for you to check', propose_goal: 'Writing a goal for you to check' };

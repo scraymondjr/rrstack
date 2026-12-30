@@ -1,7 +1,7 @@
 // How sessions, threads and topics connect, for finding your way and for seeing what an answer was based on.
 // Every line comes from a record: a topic's chat, the tools an answer used, a message one agent sent another. Nothing here is a guess.
 const DAY = 864e5, cut = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
-const said = s => { try { return JSON.parse(s); } catch { return {}; } };
+const said = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 
 /** The product a thread belongs to, from the thing it is about. */
 export function productOf(item, s, guides = [], runs = []) {
