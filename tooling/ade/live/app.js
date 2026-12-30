@@ -23,6 +23,7 @@ const spot = {}; // how far each item was scrolled
 const isFocus = () => !!V.item && V.item !== 'chief:';
 const titleNow = () => ($('#side h1')?.textContent || $('#side header span')?.textContent || 'Item').trim();
 function openItem(item, b) {
+  if (item.startsWith('view:')) { const [p, r] = [item.slice(5, item.indexOf('|')), item.slice(item.indexOf('|') + 1)], n = r.indexOf('|'); return go({ p, sec: r.slice(0, n), f: r.slice(n + 1), item: '' }); } // a page, not a thing on one
   if (item === V.item) return draw(); if (item === 'chief:') return go({ item, big: false });
   if ([item, V.item].every(x => x.startsWith('thread:'))) return go({ item, big: true }, history.state, true); // threads sit side by side, not on top of each other
   const w = way(), at = w.trail.findIndex(x => x.item === item); if (at >= 0) return backTo(at);
@@ -403,7 +404,7 @@ function threads() {
 }
 const named = t => { const s = t.title.replace(/\s+/g, ' ').trim(); return esc(s.length > 70 ? s.slice(0, 68).trimEnd() + '…' : s); }, how = t => t.busy ? 'Answering' : t.send ? 'Message to send' : many(t.n, 'reply', 'replies');
 /** The threads about a thing, as small buttons that open them. */
-const chipsOf = (L, start) => `<div class="threads">${L.map(t => `<button ${open('thread', t.id)}><b>${named(t)}</b><i class="${t.busy ? 'on' : t.send ? 'w' : ''}">${how(t)}</i></button>`).join('')}${start ? `<button class="new" ${open('thread', start)}>+ Ask something</button>` : ''}</div>`;
+const chipsOf = (L, start) => `<div class="threads">${L.map(t => `<button ${open('thread', t.id)}><b>${named(t)}</b><i class="${t.busy ? 'on' : t.send ? 'w' : ''}">${how(t)}</i></button>`).join('')}${start ? `<button class="new" ${open('thread', start)}>+ Ask about this</button>` : ''}</div>`;
 const chiefChips = item => chipsOf(threads().filter(t => t.id.startsWith('c:') && t.item === item), 'new:c:' + item);
 const threadPanel = () => { const L = threads().filter(t => inside(t.p)); return L.length ? panel('Threads', L.slice(0, 6).map(t => line1(open('thread', t.id), `<b>${named(t)}</b><small>${!V.p && t.p ? esc(pn(t.p)) + ', ' : ''}${esc(t.about)}</small>`, t.busy || t.send ? how(t) : when(t.at), t.send ? 'w' : t.busy ? 'on' : '')).join('') + (L.length > 6 ? `<p class="m">${many(L.length - 6, 'older one')} can be found with ⌘K.</p>` : '')) : ''; };
 const stepThreads = (g, s, quiet) => { const L = threads().filter(t => t.item === 'guide:' + g.id && t.step === s.id); return quiet && !L.length ? '' : chipsOf(L, quiet ? '' : `new:s:${g.id}|${s.id}`); };
@@ -421,10 +422,19 @@ function threadNav(id) {
   const b = t => `<button ${open('thread', t.id)} ${t.id === id ? 'aria-current="true"' : ''}><span>${named(t)}</span><small>${t.busy || t.send ? how(t) : when(t.at)}</small></button>`, part = (name, L) => L.length ? `<h3>${name}</h3>${L.join('')}` : '', start = 'new:' + (x.step ? `s:${x.g.id}|${x.step.id}` : 'c:' + x.item);
   return part(x.step ? 'This step' : 'About this', [...here.map(b), `<button class="new" ${open('thread', start)} ${id === start ? 'aria-current="true"' : ''}><span>+ New thread</span></button>`]) + part(x.step ? 'The rest of this checklist' : 'More about this', rest.map(b)) + part(`Elsewhere in ${esc(pn(x.p))}`, [...else1.map(b), ...C.map(c => `<button ${open('chat', c.id)}><span>${esc(c.name)}</span><small>${c.state === 'Asks you' ? 'Waiting for you' : c.state === 'Working' ? 'Working now' : 'Open chat'}</small></button>`)]);
 }
+/** The page on screen as a thing a thread can be about, or '' where the main conversation is the right place. */
+const plainUrl = f => { try { return decodeURIComponent(f); } catch { return f; } };
+const viewItem = () => { const x = V.sec === 'system' && !V.f && shown('system'); return V.sec === 'today' && !V.p ? '' : `view:${V.p}|${V.sec}|${x ? encodeURIComponent(x.p + '|' + x.file) : V.f}`; };
+const pageThreads = item => { const at = item.split('|').slice(0, 2).join('|'); return threads().filter(t => t.id.startsWith('c:') && (item.startsWith('view:') ? t.item?.split('|').slice(0, 2).join('|') === at : t.item === item)); };
+const askBar = item => { const L = pageThreads(item); return `${L.length ? `<button class="btn" ${open('thread', L[0].id)}>${many(L.length, 'thread')}</button>` : ''}<button class="btn" ${open('thread', 'new:c:' + item)}>Ask about this</button>`; };
 const ITEM = {
+  view(id) {
+    const [p, sec, f = ''] = [id.slice(0, id.indexOf('|')), ...id.slice(id.indexOf('|') + 1).split(/\|(.*)/s)], s = SECTIONS.find(x => x[0] === sec), d = plainUrl(f), x = f && [...(D.products.find(q => q.id === p)?.drawings || []), ...(D.companyDrawings[p] || [])].find(y => d.endsWith('|' + y.file));
+    return s && [`${p ? pn(p) : 'Chief of staff'}, ${s[0] === 'today' && p ? s[2] : s[1]}`, x ? `<h1>${esc(x.name)}</h1>` : ''];
+  },
   thread(id) {
     const x = threadAt(id); if (!x) return ['Thread', '<h1>This thread is gone</h1>'];
-    const about = `<p class="tabout"><span>${x.step ? 'About this step:' : 'About:'} <b>${esc(x.about)}</b></span><button class="a" ${open(...x.item.split(/:(.*)/s))}>${x.step ? 'Back to the step' : 'Open it'}</button></p>`;
+    const about = `<p class="tabout"><span>${x.step ? 'About this step:' : 'About:'} <b>${esc(x.about)}</b></span><button class="a" ${open(...x.item.split(/:(.*)/s))}>${x.step ? 'Back to the step' : x.item.startsWith('view:') ? 'Go to that page' : 'Open it'}</button></p>`;
     return [`Thread with the ${x.step ? 'step helper' : 'chief of staff'}`, about + (x.fresh ? `<h1>What do you want to know?</h1><p class="m">Ask below, or say what to change. This starts a thread of its own, so it does not mix with the others.</p><p class="quick">${(x.step ? ['Show me exactly how', 'What does it cost?', 'Why is this needed?'] : ['Explain this simply', 'What should I do about it?']).map(q => `<button data-say="${q}">${q}</button>`).join('')}</p>`
       : x.L.map(y => `<section class="turn">${x.step ? sayStep(x.g, x.step, y.q, y.k) : chiefTurn({ ...y, about: '' })}</section>`).join(''))];
   },
@@ -490,7 +500,9 @@ ${g.next.length ? `<h2>What the agent does next</h2><ol class="after">${g.next.m
       ['Decisions', D.decisions.filter(d => here(d.p) && hit(d.text)).slice(0, 6).map(d => line1(open('decision', d.id), esc(d.text), when(d.at)))],
       ['Talked about', D.topics.filter(t => here(t.p) && hit(t.name + ' ' + t.outcome)).slice(0, 6).map(t => line1(open('topic', t.id), esc(t.name), when(t.at)))],
       ['Recent changes', P.flatMap(q => q.commits.filter(c => hit(c.text))).slice(0, 6).map(c => `<div class="row"><span>${esc(c.text)}</span><i>${when(c.at)}</i></div>`)]].filter(x => x[1].length);
-    return [`Part of ${pn(p)}`, `<h1>${esc(T[0])}</h1>${T.slice(1).map(t => `<p>${esc(t)}</p>`).join('')}${S.map(([h, L]) => `<h2>${h}</h2>${L.join('')}`).join('') || none('Nothing else here mentions this part.')}<p class="m"><small>Matched by name, so some may be off.</small></p>`];
+    readWhy(p, file); const w = whys[whyKey(p, file)], y = w.parts[b], KIND = { choice: 'Decision in the repo', view: 'Direction', decision: 'Decision', topic: 'Past chat' };
+    const reason = `<h2>Why it is this way</h2>${y ? `<p class="because">${esc(y.why)}</p>${y.sources.map(q => `<button class="cite" ${open(...q.item.split(/:(.*)/s))}><q>${esc(q.quote)}</q><small>${KIND[q.item.split(':')[0]]}: ${esc(q.title)}</small></button>`).join('')}<p class="m"><small>Claude's reading of the words quoted here.</small></p>` : `<p>${w.looking || w.waiting || !w.known ? 'Looking through what was decided and said. This takes about a minute the first time...' : w.failed ? 'The search did not finish. It tries again later.' : 'No reason is on record for this part.'}</p>`}<p><button class="btn" data-say="Why is this part of the diagram there, and why was it done this way? Say what is on record and what is only your guess.">${y ? 'Ask more about why' : 'Ask why'}</button></p>`;
+    return [`Part of ${pn(p)}`, `<h1>${esc(T[0])}</h1>${T.slice(1).map(t => `<p>${esc(t)}</p>`).join('')}${reason}${S.map(([h, L]) => `<h2>${h}</h2>${L.join('')}`).join('')}${S.length ? '<p class="m"><small>These lists are matched by name, so some may be off.</small></p>' : ''}`];
   },
   picture(id) {
     const n = id.indexOf('|'), p = D.products.find(x => x.id === id.slice(0, n)), x = p?.pictures.find(y => y.file === id.slice(n + 1)); if (!x) return;
@@ -502,8 +514,21 @@ ${g.next.length ? `<h2>What the agent does next</h2><ol class="after">${g.next.m
 const drawUrl = (p, f) => `/drawing?p=${encodeURIComponent(p)}&f=${encodeURIComponent(f)}`;
 const bareName = f => f.replace(/(\.excalidraw)?\.\w+$/, ''); // a picture saved from a diagram is not a second diagram
 const allDrawings = of => [...Object.entries(D.companyDrawings).filter(([id]) => V.p === id || !V.p).flatMap(([id, L]) => L.map(x => ({ ...x, p: id }))), ...scope().flatMap(p => [...p.drawings.map(x => ({ ...x, p: p.id })), ...p.pictures.filter(x => x.kind === 1 && !p.drawings.some(d => bareName(d.file) === bareName(x.file))).map(x => ({ ...x, p: p.id, flat: true }))])].filter(x => x.of === of);
-const shown = of => { const L = allDrawings(of); return L.find(x => x.p + '|' + x.file === decodeURIComponent(V.f)) || L[0]; };
+const shown = of => { const L = allDrawings(of); return L.find(x => x.p + '|' + x.file === plainUrl(V.f)) || L[0]; };
 let stage = null;
+/** Why each part is there, by diagram. Looked up when a diagram is open. */
+const whys = {}, whyKey = (p, f) => p + '|' + f;
+/** Put new reasons on screen, or wait until the person has finished selecting or writing. */
+function showWhy(k) {
+  const x = whys[k]; if (!V.item.startsWith(`box:${k}|`)) { x.shown = true; return mount(); }
+  if (getSelection().isCollapsed && !document.activeElement?.dataset.draft) { x.shown = true; draw(); redraft(); } else { x.shown = false; setTimeout(() => { if (!x.shown) showWhy(k); }, 2000); }
+}
+async function readWhy(p, f) {
+  const k = whyKey(p, f), x = whys[k] ||= { parts: {} }; if (x.busy || x.next > Date.now()) return; x.busy = true;
+  const r = await fetch(`/api/why?p=${encodeURIComponent(p)}&f=${encodeURIComponent(f)}`).then(r => r.ok ? r.json() : null).catch(() => null), had = JSON.stringify([x.parts, x.looking]);
+  Object.assign(x, r || {}, { busy: false, next: Date.now() + (r?.looking || r?.waiting ? 4000 : 300_000), known: !!r }); if (r?.looking || r?.waiting) setTimeout(() => { if (V.sec === 'system' || V.sec === 'product') readWhy(p, f); }, 4100);
+  if (JSON.stringify([x.parts, x.looking]) !== had || !x.shown) showWhy(k);
+}
 function diagrams(of) {
   const L = allDrawings(of), x = shown(of); if (!x) return of === 'product' ? '' : panel('How it fits together', none('No technical diagram in the repo yet.') + (one() ? '<button class="btn" data-say="Draft a task to draw how this product fits together: its main parts, what each does, and what talks to what. Save it as an Excalidraw file in the repo\'s docs.">Have an agent draw it</button>' : ''));
   const label = y => (one() ? '' : pn(y.p) + ': ') + y.name[0].toUpperCase() + y.name.slice(1);
@@ -517,7 +542,7 @@ async function drawMax() {
   const m = $('#max'), key = x?.file ? max + x.p + '|' + x.file : ''; if (!key) { max = maxed = ''; wide = null; m.hidden = true; m.replaceChildren(); return; }
   if (key === maxed) return; maxed = key; m.hidden = false; const L = pic ? neighbours() : [], i = L.indexOf(V.item);
   m.innerHTML = `<header><b>${esc(x.name[0].toUpperCase() + x.name.slice(1))}</b><span>${L.length > 1 ? `<span class="steps2"><button class="btn" data-step="-1" aria-label="Previous" ${i ? '' : 'disabled'}>‹</button>${i + 1} of ${L.length}<button class="btn" data-step="1" aria-label="Next" ${i < L.length - 1 ? '' : 'disabled'}>›</button></span>` : ''}${pic ? '' : '<button class="btn" data-zoom="0.75" aria-label="Zoom out">&minus;</button><button class="btn" data-zoom="0">Fit</button><button class="btn" data-zoom="1.35" aria-label="Zoom in">+</button>'}${sourceBtn(x.p, x.file)}<button class="btn" data-max="">Close <kbd>Esc</kbd></button></span></header>${pic || x.flat ? `<img alt="${esc(x.name)}" src="${src(x.p, x.file)}">` : '<div class="full" data-full></div>'}`;
-  if (!pic && !x.flat) wide = await Diagram.show(m.querySelector('.full'), drawUrl(x.p, x.file), '', id => { max = ''; drawMax(); openItem(`box:${x.p}|${x.file}|${id}`); });
+  if (!pic && !x.flat) wide = await Diagram.show(m.querySelector('.full'), drawUrl(x.p, x.file), '', id => { max = ''; drawMax(); openItem(`box:${x.p}|${x.file}|${id}`); }, whys[whyKey(x.p, x.file)]?.parts);
 }
 addEventListener('resize', () => { if (max) { maxed = ''; drawMax(); } });
 // Plans and pictures an answer points to are shown under it, so nobody has to go and open a file
@@ -539,7 +564,7 @@ async function screens() { for (const e of document.querySelectorAll('[data-scre
 setInterval(() => { if (!document.hidden) screens(); }, 3000);
 async function mount() {
   const s = $('#stage'); if (!s) return; const { of, file } = s.dataset, key = of + '|' + file, box = V.item.startsWith('box:' + key + '|') ? V.item.slice(key.length + 5) : '';
-  stage = await Diagram.show(s, drawUrl(of, file), box, id => openItem(`box:${key}|${id}`));
+  stage = await Diagram.show(s, drawUrl(of, file), box, id => openItem(`box:${key}|${id}`), whys[whyKey(of, file)]?.parts); readWhy(of, file);
 }
 document.addEventListener('change', e => { const k = e.target.dataset.pick; if (k) { const all = [...document.querySelectorAll(`[data-pick="${CSS.escape(k)}"]`)], v = e.target.dataset.part === '0' ? e.target.value : all.map(x => x.value).filter(Boolean).join('|'); picking[k] = v; if (k.startsWith('agent:')) act('/api/set', { p: k.slice(6), agent: v }, e.target).then(() => delete picking[k]); else draw(); } });
 addEventListener('resize', () => { mount(); if (D && V.sec === 'agents' && V.f === 'graph') draw(); });
@@ -562,7 +587,7 @@ $('#page').addEventListener('scroll', here, { passive: true });
 
 // ---------- one box, always at the bottom, that says who it goes to
 function target() {
-  const q = V.sec === 'needs' && !V.item ? nowCard() : null, at = q ? q.item : V.item, id = at.slice(at.indexOf(':') + 1), c = at.startsWith('chat:') && D.chats.find(x => x.id === id), run = at.startsWith('run:') && D.drive.runs.find(x => x.id === id && x.terminal && !['merged', 'closed'].includes(x.state)), p = one(), about = q ? `Needs you: ${q.title}` : V.item && V.item !== 'chief:' ? `${$('#side header span')?.textContent}: ${$('#side h1')?.textContent}` : V.p ? `${pn(V.p)}, ${$('#where b').textContent}` : '';
+  const q = V.sec === 'needs' && !V.item ? nowCard() : null, at = q ? q.item : V.item, id = at.slice(at.indexOf(':') + 1), c = at.startsWith('chat:') && D.chats.find(x => x.id === id), run = at.startsWith('run:') && D.drive.runs.find(x => x.id === id && x.terminal && !['merged', 'closed'].includes(x.state)), p = one(), about = q ? `Needs you: ${q.title}` : V.item && V.item !== 'chief:' ? `${$('#side header span')?.textContent}: ${$('#side h1')?.textContent}` : viewItem() ? thingName(viewItem()) : '';
   const th = V.item.startsWith('thread:') && threadAt(V.item.slice(7)); if (th) return { about: th.about, other: null, th, use: th.step ? { to: `Step helper, about ${th.about}`, url: '/api/step/ask', data: { id: th.g.id, n: th.step.id, t: th.t } } : null };
   const other = c ? { to: c.name, url: '/api/reply', data: { chat: c.id, seenAt: c.at } } : run ? { to: `the agent on "${run.title}"`, url: '/api/tell', data: { id: run.id } } : sess(SID())?.lead ? { to: `the ${sess(SID()).strategy ? 'strategy' : sess(SID()).name} lead`, url: '/api/lead/ask', data: { p: SID() } } : null;
   return { about, other, use: other && !aside ? other : null };
@@ -574,7 +599,7 @@ $('#ask textarea').addEventListener('input', grow);
 const busyHere = t => { const m = D.chief.messages.find(x => x.busy); return !!m && (t.th ? !t.th.fresh && chiefThread(m) === t.th.t : (!V.item || V.item === 'chief:') && !chiefThread(m)); };
 function drawAsk() {
   const t = target(), busy = busyHere(t), i = $('#ask textarea');
-  $('#to').textContent = t.use ? `To: ${t.use.to}` : `To: Chief of staff${t.about ? ', about ' + t.about : ''}`; $('#to').className = t.use && !t.th ? 'chat' : '';
+  $('#to').textContent = t.use ? `To: ${t.use.to}` : `To: Chief of staff${t.th || V.item === 'chief:' || !t.about || !V.item && !V.p && V.sec !== 'needs' ? '' : ', in a new thread'}${t.about ? ', about ' + t.about : ''}`; $('#to').className = t.use && !t.th ? 'chat' : '';
   $('#swap').hidden = !t.other; $('#swap').textContent = t.use ? 'Ask the chief of staff instead' : `Send to ${t.other?.to} instead`;
   i.placeholder = t.th ? t.th.fresh ? 'Ask, or say what to change' : 'Reply in this thread' : t.use ? 'This goes straight to that agent' : 'Ask, change direction, or hand out work';
   $('#ask .go').textContent = busy && !t.use ? 'Stop' : 'Send'; $('#note').textContent = note;
@@ -593,7 +618,7 @@ async function submit() {
     else if (aim && aim !== aimed()) { aim = aimed(); note = t.use ? `Check who this goes to: ${t.use.to}. Press Send again.` : 'This now goes to the chief of staff. Press Send again.'; return drawAsk(); }
     else if (t.use) { note = 'Sending...'; drawAsk(); const { url, data } = t.use; const r = await post(url, { ...data, text }); note = t.th ? '' : r; i.value = aim = ''; grow(); if (t.th) await inThread(`s:${t.th.g.id}|${t.th.step.id}|${t.th.t}`); if (t.th) i.focus(); }
     else { // about one thing: a thread of its own. Anywhere else: the main conversation.
-      const item = t.th ? t.th.item : V.item === 'chief:' ? '' : V.item || (V.sec === 'needs' && nowCard()?.item) || '', name = t.th ? t.th.t : item ? nextThread : '';
+      const item = t.th ? t.th.item : V.item === 'chief:' ? '' : V.item || (V.sec === 'needs' && nowCard()?.item) || (V.p && viewItem()), name = t.th ? t.th.t : item ? nextThread : '';
       await post('/api/ask', { text, about: t.about, item: item || V.item, t: name }); i.value = aim = ''; grow(); if (name) { await inThread('c:' + name); i.focus(); } else if (!V.item) go({ item: 'chief:' });
     }
   } catch (e) { note = e.message; }
@@ -615,16 +640,16 @@ function draw() {
   const title = s => s[0] === 'today' && V.p ? s[2] : s[1], s = SECTIONS.find(x => x[0] === V.sec);
   $('#tabs').innerHTML = tabsFor(V.p).map(x => `<button data-go="${x[0]}" ${x === s ? 'aria-current="page"' : ''}>${title(x)}${x[0] === 'needs' && waiting().length ? `<i>${waiting().length}</i>` : x[0] === 'agents' && D.atWork ? `<i class="go2">${D.atWork}</i>` : ''}</button>`).join('');
   $('#menu').innerHTML = `<button data-p="" ${V.p ? '' : 'aria-current="true"'}>Chief of staff</button><hr>` + menu();
-  $('#where').innerHTML = `<span>${V.p ? esc(pn(V.p)) : 'Chief of staff'}</span><span>/</span><b>${title(s)}</b>`;
+  $('#where').innerHTML = `<span>${V.p ? esc(pn(V.p)) : 'Chief of staff'}</span><span>/</span><b>${title(s)}</b>${viewItem() && V.sec !== 'needs' ? `<span class="askbar">${askBar(viewItem())}</span>` : ''}`;
   document.body.classList.toggle('queue', V.sec === 'needs'); document.body.classList.toggle('crew', V.sec === 'agents'); document.body.classList.toggle('calm', ['needs', 'agents', 'today', 'direction', 'work', 'system', 'product', 'knowledge'].includes(V.sec));
   document.body.classList.toggle('full', V.sec === 'system' || V.sec === 'product');
   document.title = `${title(s)}, ${V.p ? pn(V.p) : 'Chief of staff'}`;
   pg.innerHTML = '<nav id="toc" aria-label="On this page"></nav><div id="body">' + D.problems.map(x => `<p class="warn">${esc(x.source)} could not be read: ${esc(x.text)}</p>`).join('') + PAGE[V.sec]() + '</div>';
   const n = V.item.indexOf(':'), it = V.item && ITEM[V.item.slice(0, n)]?.(V.item.slice(n + 1));
   const tk = V.big && it && (V.item.startsWith('chat:') ? D.chats.find(c => c.id === V.item.slice(5)) : sess(SID()) && leadChat(sess(SID()))), who = tk && (sess(SID()) ? `${sess(SID()).name} lead` : tk.name); if (tk) it[1] = talk(tk, who);
-  if (it && V.item !== 'chief:' && !/^(thread|trace):/.test(V.item)) it[1] += `<div class="talkabout"><h3>Threads with the chief of staff about this</h3>${chiefChips(V.item)}</div>`;
+  if (it && V.item !== 'chief:' && !/^(thread|trace):/.test(V.item)) it[1] += `<div class="talkabout"><h3>Threads with the chief of staff about this</h3>${chiefChips(V.item)}</div>`; const askTop = it && V.item !== 'chief:' && !/^(thread|trace):/.test(V.item) ? askBar(V.item) : '';
   sd.hidden = !it; document.body.classList.toggle('open', !!it && !isFocus()); document.body.classList.toggle('big', !!it && V.big); document.body.classList.toggle('steps', !!it && V.item.startsWith('guide:'));
-  sd.innerHTML = it ? `<header><span>${esc(it[0])}</span><span class="acts">${chatOf(V.item) ? `<button class="btn" data-termchat="${esc(chatOf(V.item).id)}" data-name="${esc(chatOf(V.item).name)}">Terminal</button>` : ''}${tk ? `<em class="pill ${TONE[tk.state] || ''}">${tk.state}</em>` : ''}${isFocus() ? (L => { const i = L.indexOf(V.item); return L.length > 1 && i >= 0 ? `<span class="steps2"><button class="btn" data-step="-1" aria-label="Previous" ${i ? '' : 'disabled'}>‹</button>${i + 1} of ${L.length}<button class="btn" data-step="1" aria-label="Next" ${i < L.length - 1 ? '' : 'disabled'}>›</button></span>` : ''; })(neighbours()) : `<button class="btn" data-big="${V.big ? '' : 1}">${V.big ? 'Back to the side' : 'Full width'}</button>`}<button class="btn" data-shut>${isFocus() ? 'Back <kbd>Esc</kbd>' : 'Close'}</button></span></header><nav class="toc2" aria-label="In this item"></nav><div id="inside">${it[1]}</div>` : '';
+  sd.innerHTML = it ? `<header><span>${esc(it[0])}</span><span class="acts">${askTop}${chatOf(V.item) ? `<button class="btn" data-termchat="${esc(chatOf(V.item).id)}" data-name="${esc(chatOf(V.item).name)}">Terminal</button>` : ''}${tk ? `<em class="pill ${TONE[tk.state] || ''}">${tk.state}</em>` : ''}${isFocus() ? (L => { const i = L.indexOf(V.item); return L.length > 1 && i >= 0 ? `<span class="steps2"><button class="btn" data-step="-1" aria-label="Previous" ${i ? '' : 'disabled'}>‹</button>${i + 1} of ${L.length}<button class="btn" data-step="1" aria-label="Next" ${i < L.length - 1 ? '' : 'disabled'}>›</button></span>` : ''; })(neighbours()) : `<button class="btn" data-big="${V.big ? '' : 1}">${V.big ? 'Back to the side' : 'Full width'}</button>`}<button class="btn" data-shut>${isFocus() ? 'Back <kbd>Esc</kbd>' : 'Close'}</button></span></header><nav class="toc2" aria-label="In this item"></nav><div id="inside">${it[1]}</div>` : '';
   const w = way(), first = [w, ...(function* () { for (let u = w.up; u; u = u.up) yield u; })()].at(-1).from; onScreen = { trail: w.trail, from: w.from };
   $('#trail').hidden = !(it && isFocus()); $('#trail').innerHTML = it && isFocus() ? [{ title: `${V.p ? pn(V.p) : 'Chief of staff'} / ${title(s)}`, sub: first }, ...w.trail].map((x, i, L) => `<button data-edge="${i - 1}" data-deep="${Math.min(L.length - i, 4)}"><i>↩</i><b>${esc(x.title)}</b>${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</button>`).join('') : '';
   if (V.sec === 'needs') { $('#toc').hidden = false; $('#toc').setAttribute('aria-label', 'What needs you'); $('#toc').innerHTML = queue(); } else toc($('#toc'), $('#body')); if (it && (V.big || V.item !== 'chief:')) { const nav = sd.querySelector('nav'); if (V.item.startsWith('thread:')) { nav.hidden = false; nav.setAttribute('aria-label', 'Threads'); nav.innerHTML = threadNav(V.item.slice(7)); } else toc(nav, sd); } here();
