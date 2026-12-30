@@ -650,21 +650,13 @@ function why(x, y, by) {
   ring(`<span>Moved ${by < 0 ? 'up' : 'down'}. Why?</span>${A && B && A !== B ? `<button class="btn" data-learn="${esc(`${A} matters more than ${B}.`)}">${esc(A)} matters more</button>` : ''}<button class="btn" data-learn="${esc(`Things like "${T}" come before things like "${U}".`)}">This kind comes first</button><button class="btn" data-learn="">Just this once</button>`, 12000);
 }
 async function openTerm(url, data, b, name) { b.disabled = true; try { const t = await post(url, data); version = ''; await refresh(); term.show(t, name); } catch (e) { note = e.message; drawAsk(); $('#note').textContent = note; } b.disabled = false; }
-// A site you act on opens beside the steps, in your own browser with your own sign-in. The ADE cannot see into that window.
-const besideOff = () => { document.body.classList.remove('beside'); document.body.style.removeProperty('--gone'); $('#unbeside').hidden = true; };
-function openBeside(url) {
-  const s = screen, w = Math.round(s.availWidth * .56), left = (s.availLeft || 0) + s.availWidth - w;
-  window.open(url, '_blank', `popup,noopener,noreferrer,width=${w},height=${s.availHeight},left=${left},top=${s.availTop || 0}`);
-  const over = screenX + outerWidth - left; if (over > 0 && outerWidth - over > 380) { document.body.style.setProperty('--gone', over + 'px'); document.body.classList.add('beside'); $('#unbeside').hidden = false; }
-}
 document.addEventListener('click', e => {
-  const a = e.target.closest('.guide a[href^="https://"]'), c = e.target.closest('.guide code');
-  if (a && innerWidth > 900 && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); openBeside(a.href); }
-  else if (c && !a && getSelection().isCollapsed) navigator.clipboard.writeText(c.textContent).then(() => ring('<span>Copied</span>', 1500));
+  const c = e.target.closest('.guide code');
+  if (c && !c.closest('a') && getSelection().isCollapsed) navigator.clipboard.writeText(c.textContent).then(() => ring('<span>Copied</span>', 1500));
 });
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (b.id === 'find') find(); else if (b.id === 'unbeside') besideOff();
+  if (b.id === 'find') find();
   else if ('item' in d) { shut(); openItem(d.item, b); }
   else if ('card' in d) { shut(); go({ sec: 'needs', p: '', item: '', f: encodeURIComponent(d.card) }); }
   else if ('reply' in d) reply(d.reply === '' ? -1 : +d.reply);
