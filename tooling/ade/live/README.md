@@ -88,7 +88,11 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 
 **Why**, on a part of a diagram, says why it is there or was done that way, with the words it comes from and a link to that decision or chat. Parts with a known reason carry a small mark. Claude reads each diagram against the records once, when you first open it, and again only when they change. A reason whose quote is not really in the record is thrown away, and a part with nothing on record says so (`why.mjs`).
 
-**Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom of a product's pages. On the chief of staff's own pages, that goes to the main conversation.
+**Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom.
+
+**Your threads** are the chief of staff's page. There is no main conversation: every message starts a thread, unless you write inside one. Each thread has its own memory, up to three can answer at once, and the chief of staff can search the others. **Mark done** puts a thread away without deleting it.
+
+**How it all connects** is a map for understanding and debugging, opened from your threads or from any one of them (`map.mjs`). It shows products, sessions and threads, and the topics they covered. Choosing one shows only what it touches, what it remembers, and what each answer looked up or changed. Every line comes from a record, not a guess.
 
 **Threads** keep questions off the page of the thing they are about. A step, a pull request, a decision or anything else you open shows its threads as small buttons, and each opens on its own page with the related ones beside it.
 

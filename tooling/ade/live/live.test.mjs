@@ -15,6 +15,7 @@ import { makeInbox, checked, waits } from './inbox.mjs';
 import { bars, doing, makeAgents } from './agents.mjs';
 import { answers, makeLive, newest, publicUrl } from './live.mjs';
 import { checked as backed, holds, makeWhy, records } from './why.mjs';
+import { connect, productOf } from './map.mjs';
 import { watch, makeTraces } from './trace.mjs';
 import { written, filesIn, lastWords, question, owner, productModel, makeSources } from './sources.mjs';
 import { makeServer } from './server.mjs';
@@ -319,10 +320,13 @@ test('each thread has its own memory, with the step helper and with the chief of
   await G.ask('g', 's', 'One', 1, 'a'); await G.ask('g', 's', 'Two', 1, 'b'); await assert.rejects(G.ask('g', 's', 'Too soon', 1, 'a'), /Still answering/); await until(() => asks().every(q => !q.busy)); // two threads run side by side
   await G.ask('g', 's', 'Three', 1, 'a'); await G.ask('g', 's', 'Four', 1); await until(() => asks().every(q => !q.busy)); const at = w => said().find(x => x.s.endsWith('now: ' + w)).s;
   assert.match(at('Three'), /Earlier question: One/); assert.doesNotMatch(at('Three'), /Two|From before/); assert.match(at('Four'), /From before/); assert.doesNotMatch(at('Four'), /One/);
-  fs.writeFileSync(path.join(data, 'chief.json'), JSON.stringify({ session: 'main', messages: [{ id: 'm0', at: 1, ask: 'Old one', text: 'Old answer', item: 'pr:a|1', actions: [] }], actions: [] }));
+  fs.writeFileSync(path.join(data, 'chief.json'), JSON.stringify({ session: 'main', messages: [{ id: 'm0', at: 1, ask: 'Old one', text: 'Old answer', item: 'pr:a|1', actions: [] }, { id: 'abcdefgh-1', at: 2, ask: 'Main one', text: 'Main answer', actions: [] }], actions: [] }));
   const C = makeChief(c, { state: async () => ({}) }, {}, {}, { tools: () => ({}) }, () => G, T), tell = async (...x) => { C.ask(...x); await until(() => !C.view().messages.some(m => m.busy)); return said().at(-1); };
-  assert.equal((await tell('Hi', '', 1)).resumed, 'main'); const first = await tell('About it', 'PR', 1, 'pr:a|1', 'i:pr:a|1'); assert.equal(first.resumed, ''); assert.match(first.s, /Old one[\s\S]*Old answer/); // an older talk about an item goes on in its thread
-  const again = await tell('More', 'PR', 1, 'pr:a|1', 'i:pr:a|1'); assert.ok(again.resumed && again.resumed !== 'main'); assert.doesNotMatch(again.s, /Old one/); assert.equal((await tell('New', 'PR', 1, 'pr:a|1', 'x1')).resumed, ''); assert.equal((await tell('Back', '', 1)).resumed, 'main');
+  assert.deepEqual(C.threads().map(t => t.t), ['i:pr:a|1', 'abcdefgh']); // what was one long conversation is now threads
+  const hi = await tell('Hi', '', 1); assert.equal(hi.resumed, ''); assert.doesNotMatch(hi.s, /Main one/); assert.match((await tell('Go on', '', 1, '', 'abcdefgh')).s, /Main one[\s\S]*Main answer/); const first = await tell('About it', 'PR', 1, 'pr:a|1', 'i:pr:a|1'); assert.equal(first.resumed, ''); assert.match(first.s, /Old one[\s\S]*Old answer/); // an older talk about an item goes on in its thread
+  const again = await tell('More', 'PR', 1, 'pr:a|1', 'i:pr:a|1'); assert.ok(again.resumed && again.resumed !== 'main'); assert.doesNotMatch(again.s, /Old one/); assert.equal((await tell('New', 'PR', 1, 'pr:a|1', 'x1')).resumed, ''); assert.equal((await tell('Back', '', 1)).resumed, '');
+  for (const t of ['p1', 'p2', 'p3']) C.ask('At once', '', 1, '', t); assert.throws(() => C.ask('Again', '', 1, '', 'p1'), /still answering/); assert.throws(() => C.ask('Fourth', '', 1, '', 'p4'), /three threads/); await until(() => !C.view().messages.some(m => m.busy)); assert.equal(new Set(C.threads().filter(t => /^p\d/.test(t.t)).map(t => t.memory)).size, 3);
+  C.close('p1', true); assert.ok(C.view().closed.p1); await tell('Back to it', '', 1, '', 'p1'); assert.equal(C.view().closed.p1, undefined); assert.equal(C.knows('nonsense'), false); // a new message reopens a thread
 });
 
 test('what is running is looked up, and a failed check is unknown, never off', async () => {
@@ -354,4 +358,13 @@ test('a part of a diagram gets a reason only when a record really says it', asyn
   const box1 = { id: 'b1', type: 'rectangle', x: 0, y: 0, width: 100, height: 50 }, word = { id: 'w', type: 'text', containerId: 'b1', text: 'Database', x: 10, y: 10, width: 50, height: 20 }, data = fs.mkdtempSync(path.join(box, 'why-')); let n = 0;
   const W = makeWhy({ data }, { drawing: async (p, f) => f === 'd' ? [box1, word] : null, state: async () => s }, async () => { n++; return out; });
   assert.equal(await W.look('c/a', 'nope'), null); assert.equal((await W.look('c/a', 'd')).looking, true); await new Promise(r => setTimeout(r, 20)); const w = await W.look('c/a', 'd'); assert.deepEqual([n, w.looking, w.parts.b1.why], [1, false, 'It is free.']);
+});
+
+test('the map joins sessions, threads and topics only where a record does', () => {
+  const now = 10 * 864e5, s = { now, products: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], companies: {}, chats: [{ id: 'c1', p: 'a', name: 'Chat one', at: now, state: 'Idle' }, { id: 'c2', p: 'b', name: 'Chat two', at: now, state: 'Working' }], decisions: [], topics: [{ id: 't1', chat: 'c1', p: 'a', name: 'Login', outcome: '', at: now }, { id: 't2', chat: 'gone', chatName: 'Past', p: 'a', name: 'Codes', outcome: '', at: now }, { id: 't3', chat: 'mem', p: '', name: 'From a thread', outcome: '', at: now }, { id: 't4', chat: 'old', p: 'a', name: 'Old', outcome: '', at: 1 }] };
+  const threads = [{ id: 'c:x', by: 'Chief of staff', p: 'a', item: 'pr:a|1', title: 'Why', memory: 'mem', turns: [{ at: now, ask: 'Why', trace: 'T', actions: [{ kind: 'reply', chat: 'c2', title: 'Chat two', state: 'waiting' }] }] }], trace = () => ({ ms: 5, steps: [{ tool: 'read_chat', asked: '{"chat":"c1"}' }, { tool: 'find', asked: '{"words":"login"}' }, { tool: 'read_product', asked: 'not json' }] });
+  const know = { 'know:a': { subjects: [{ name: 'Sign-in', topics: ['t1', 't2'] }] } }, M = connect({ s, threads, talks: [{ from: 'c1', to: 'c2', at: now }], know, trace }), has = (a, b, k) => M.links.some(l => l.from === a && l.to === b && l.kind === k);
+  assert.ok(has('t:c:x', 'c:c1', 'read') && has('t:c:x', 'c:c2', 'drafted') && has('c:c1', 'c:c2', 'wrote') && has('p:a', 't:c:x', 'in')); assert.ok(has('c:c1', 'o:a|Sign-in', 'covered') && has('c:gone', 'o:a|Sign-in', 'covered')); // two sessions meet at one topic
+  assert.ok(has('t:c:x', 'o:|Not sorted yet', 'covered')); assert.ok(!M.nodes.some(n => n.id === 'c:mem' || n.id === 'c:old')); // a thread's own session is the thread, and old ones stay out
+  assert.deepEqual(M.nodes.find(n => n.id === 't:c:x').turns[0].looked.map(x => x.what), ['Chat one', 'login', '']); assert.ok(!connect({ s, threads: [], know }, 'b').nodes.some(n => n.p === 'a')); assert.equal(productOf('pr:a|1', s), 'a'); assert.equal(productOf('', s), '');
 });
