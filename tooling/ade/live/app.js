@@ -25,6 +25,7 @@ const titleNow = () => ($('#side h1')?.textContent || $('#side header span')?.te
 function openItem(item, b) {
   if (item.startsWith('view:')) { const [p, r] = [item.slice(5, item.indexOf('|')), item.slice(item.indexOf('|') + 1)], n = r.indexOf('|'); return go({ p, sec: r.slice(0, n), f: r.slice(n + 1), item: '' }); } // a page, not a thing on one
   if (item === V.item) return draw(); if (item === 'chief:') return go({ item, big: false });
+  if ([item, V.item].every(x => x.startsWith('map:'))) { const at = $('#side').scrollTop; go({ item, big: true }, history.state, true); if (!mapAt(item.slice(4)).node) $('#side').scrollTop = at; return; }
   if ([item, V.item].every(x => x.startsWith('thread:'))) return go({ item, big: true }, history.state, true); // threads sit side by side, not on top of each other
   const w = way(), at = w.trail.findIndex(x => x.item === item); if (at >= 0) return backTo(at);
   const box = b?.closest('.panel, #inside, #body'), like = item.split(':')[0] + ':', list = b && like !== 'thread:' && !b.closest('#trail') ? [...new Set([...(box?.querySelectorAll('[data-item]') || [])].map(x => x.dataset.item).filter(x => x.startsWith(like)))].slice(0, 200) : [];
@@ -396,8 +397,8 @@ async function readTrace(id) { if (traces[id]) return; traces[id] = 'reading'; c
 // ---------- threads. Each is one small conversation about one thing, kept off the page of the thing itself.
 // Its ID says where it lives: s:checklist|step|thread for the helper of a step, or c:thread for the chief of staff.
 const sayStep = (g, s, q, k) => `<p class="you">${esc(q.q)}</p>${q.busy ? '<p class="busy">Working on it</p>' : md(q.a)}${changes(q.changes)}${traceBtn(q.trace)}${q.message ? q.sent ? `<div class="act"><b>Sent to the agent</b><p class="said">${esc(q.message)}</p></div>` : `<div class="act waiting"><b>Message to the agent</b><textarea rows="4" data-draft="${s.id}:m${k}" aria-label="Message to the agent">${esc(q.message)}</textarea><button class="btn main" data-id="${g.id}" data-n="${s.id}" data-sendstep="${k}">Send it</button></div>` : ''}`;
-const chiefThread = m => m.t || (m.item && m.item !== 'chief:' ? 'i:' + m.item : ''), group = (L, by) => { const M = new Map(); for (const x of L) { const k = by(x); M.has(k) ? M.get(k).push(x) : M.set(k, [x]); } return [...M]; };
-const ofItem = item => { const [k, id] = [item.slice(0, item.indexOf(':')), item.slice(item.indexOf(':') + 1)]; return k === 'guide' ? D.guides.find(g => g.id === id)?.p : k === 'chat' ? D.chats.find(c => c.id === id)?.p : k === 'run' ? D.drive.runs.find(x => x.id === id)?.p : k === 'session' ? sess(id)?.p : id.includes('|') ? id.slice(0, id.indexOf('|')) : [...D.topics, ...D.decisions].find(x => x.id === id)?.p; };
+const chiefThread = m => m.t, group = (L, by) => { const M = new Map(); for (const x of L) { const k = by(x); M.has(k) ? M.get(k).push(x) : M.set(k, [x]); } return [...M]; };
+const ofItem = item => { if (!item) return ''; const [k, id] = [item.slice(0, item.indexOf(':')), item.slice(item.indexOf(':') + 1)]; return k === 'guide' ? D.guides.find(g => g.id === id)?.p : k === 'chat' ? D.chats.find(c => c.id === id)?.p : k === 'run' ? D.drive.runs.find(x => x.id === id)?.p : k === 'session' ? sess(id)?.p : id.includes('|') ? id.slice(0, id.indexOf('|')) : [...D.topics, ...D.decisions].find(x => x.id === id)?.p; };
 function threads() {
   return [...D.guides.flatMap(g => g.steps.flatMap(s => group(s.asks, q => q.t || '').map(([t, L]) => ({ id: `s:${g.id}|${s.id}|${t}`, item: 'guide:' + g.id, step: s.id, p: g.p, title: L[0].q, about: s.title, n: L.length, at: L.at(-1).at, busy: L.at(-1).busy, send: L.some(q => q.message && !q.sent) })))),
     ...group(D.chief.messages.filter(chiefThread), chiefThread).map(([t, L]) => ({ id: 'c:' + t, item: L[0].item, p: ofItem(L[0].item) || '', title: L[0].ask, about: L[0].about, n: L.length, at: L.at(-1).at, busy: L.at(-1).busy, send: L.some(m => (m.actions || []).some(id => D.chief.actions.find(a => a.id === id)?.state === 'waiting')) }))].sort((a, b) => b.at - a.at);
@@ -420,21 +421,59 @@ function threadAt(id) {
 function threadNav(id) {
   const x = threadAt(id); if (!x) return ''; const A = threads(), here = A.filter(t => t.item === x.item && (t.step || '') === (x.step?.id || '')), rest = A.filter(t => t.item === x.item && !here.includes(t)), else1 = A.filter(t => x.p && t.p === x.p && t.item !== x.item).slice(0, 6), C = x.p ? D.chats.filter(c => c.p === x.p && 'chat:' + c.id !== x.item).slice(0, 5) : [];
   const b = t => `<button ${open('thread', t.id)} ${t.id === id ? 'aria-current="true"' : ''}><span>${named(t)}</span><small>${t.busy || t.send ? how(t) : when(t.at)}</small></button>`, part = (name, L) => L.length ? `<h3>${name}</h3>${L.join('')}` : '', start = 'new:' + (x.step ? `s:${x.g.id}|${x.step.id}` : 'c:' + x.item);
-  return part(x.step ? 'This step' : 'About this', [...here.map(b), `<button class="new" ${open('thread', start)} ${id === start ? 'aria-current="true"' : ''}><span>+ New thread</span></button>`]) + part(x.step ? 'The rest of this checklist' : 'More about this', rest.map(b)) + part(`Elsewhere in ${esc(pn(x.p))}`, [...else1.map(b), ...C.map(c => `<button ${open('chat', c.id)}><span>${esc(c.name)}</span><small>${c.state === 'Asks you' ? 'Waiting for you' : c.state === 'Working' ? 'Working now' : 'Open chat'}</small></button>`)]);
+  return part(x.step ? 'This step' : x.item ? 'About this' : 'Not about one thing', [...here.map(b), `<button class="new" ${open('thread', start)} ${id === start ? 'aria-current="true"' : ''}><span>+ New thread</span></button>`]) + part(x.step ? 'The rest of this checklist' : 'More about this', rest.map(b)) + part(`Elsewhere in ${esc(pn(x.p))}`, [...else1.map(b), ...C.map(c => `<button ${open('chat', c.id)}><span>${esc(c.name)}</span><small>${c.state === 'Asks you' ? 'Waiting for you' : c.state === 'Working' ? 'Working now' : 'Open chat'}</small></button>`)]);
 }
 /** The page on screen as a thing a thread can be about, or '' where the main conversation is the right place. */
 const plainUrl = f => { try { return decodeURIComponent(f); } catch { return f; } };
 const viewItem = () => { const x = V.sec === 'system' && !V.f && shown('system'); return V.sec === 'today' && !V.p ? '' : `view:${V.p}|${V.sec}|${x ? encodeURIComponent(x.p + '|' + x.file) : V.f}`; };
 const pageThreads = item => { const at = item.split('|').slice(0, 2).join('|'); return threads().filter(t => t.id.startsWith('c:') && (item.startsWith('view:') ? t.item?.split('|').slice(0, 2).join('|') === at : t.item === item)); };
+const threadBar = id => { const t = id.startsWith('c:') && id.slice(2), done = t && D.chief.closed[t]; return `<button class="btn" ${open('map', mapOf(threadAt(id)?.p, 30, 't:' + id))}>See what it connects to</button>${t ? `<button class="btn" data-closethread="${esc(t)}" data-done="${done ? '' : 1}">${done ? 'Reopen' : 'Mark done'}</button>` : ''}`; };
 const askBar = item => { const L = pageThreads(item); return `${L.length ? `<button class="btn" ${open('thread', L[0].id)}>${many(L.length, 'thread')}</button>` : ''}<button class="btn" ${open('thread', 'new:c:' + item)}>Ask about this</button>`; };
+// ---------- the map: which sessions and threads there are, what each covered, looked at and changed
+const maps = {}, mapOf = (p = '', days = 3, node = '') => [p || 'all', days, node].join('|'), mapAt = id => { const [p, days, ...n] = id.split('|'); return { p: p === 'all' ? '' : p, days: +days || 3, node: n.join('|') }; };
+async function readMap(p, days) {
+  const k = p + '|' + days, x = maps[k] ||= {}; if (x.busy || x.at > Date.now() - 15_000) return; x.busy = true; const r = await fetch(`/api/map?p=${encodeURIComponent(p)}&days=${days}`).then(r => r.ok ? r.json() : null).catch(() => null), was = JSON.stringify(x.now);
+  x.busy = false; x.at = Date.now(); x.lost = !r; if (r) x.now = r; if (V.item.startsWith('map:') && (!r || JSON.stringify(r) !== was) && getSelection().isCollapsed) draw();
+}
+const SES = { thread: x => x.by, chat: x => x.state === 'Asks you' ? 'Open chat, waiting for you' : x.state === 'Working' ? 'Open chat, working' : 'Open chat', closed: () => 'Closed chat', cloud: () => 'Cloud agent' };
+const TIE = { covered: ['Talked about', 'Came up in'], read: ['Looked at', 'Was read by'], wrote: ['Wrote to', 'Got a message from'], drafted: ['Drafted something for', 'Has a draft from'], about: ['Is about', 'Has a thread about it'], in: ['Has', 'Belongs to'] };
+function mapPage(id) {
+  const { p, days, node } = mapAt(id); readMap(p, days); const x = maps[p + '|' + days], all = x.now, at = (q, d, n) => open('map', mapOf(q, d, n)), chip = (on, a, t) => `<button ${a} ${on ? 'aria-pressed="true"' : ''}>${t}</button>`;
+  const bar = `<div class="mbar"><div class="chips">${chip(!p, at('', days), 'Every product')}${D.products.filter(q => q.id === p || (maps['|' + days]?.now?.nodes || []).some(n => n.p === q.id)).map(q => chip(q.id === p, at(q.id, days), esc(q.name))).join('')}</div><div class="chips">${[[1, 'Last day'], [3, '3 days'], [7, 'Week'], [30, 'Month']].map(([d, t]) => chip(d === days, at(p, d), t)).join('')}</div></div>`;
+  if (p) readMap('', days); // which products have anything
+  if (!all) return bar + `<p class="m">${x.lost ? 'The map could not be read.' : 'Reading...'}</p>`; if (!all.nodes.length) return bar + none('Nothing happened in that time.');
+  // Choosing one thing leaves only what it touches, so it fits above its details
+  const N = new Map(all.nodes.map(n => [n.id, n])), sel = N.get(node), near = new Set(sel ? [node, ...all.links.flatMap(l => l.from === node ? [l.to] : l.to === node ? [l.from] : [])] : []), M = sel ? { nodes: all.nodes.filter(n => near.has(n.id)), links: all.links.filter(l => l.from === node || l.to === node) } : all;
+  const home = n => n.p || '~', last = {}; for (const n of M.nodes) if (n.at) last[home(n)] = Math.max(last[home(n)] || 0, n.at); const rank = Object.keys(last).sort((a, b) => (a === '~') - (b === '~') || last[b] - last[a]), byHome = (a, b) => rank.indexOf(home(a)) - rank.indexOf(home(b));
+  const S = M.nodes.filter(n => !['product', 'topic'].includes(n.kind)).sort((a, b) => byHome(a, b) || b.at - a.at), P = M.nodes.filter(n => n.kind === 'product').sort((a, b) => (rank.indexOf(a.p) + 99) % 99 - (rank.indexOf(b.p) + 99) % 99), T = M.nodes.filter(n => n.kind === 'topic');
+  const W = Math.max(940, Math.min(1240, innerWidth - 330)), PW = 170, SW = 330, TW = 250, SX = (W - SW) / 2 - 20, TX = W - TW, pos = new Map(), step = 58, gap = 18; let y = 34, was = null;
+  for (const n of S) { if (was !== null && was !== home(n)) y += gap; was = home(n); pos.set(n.id, { x: SX, y, w: SW, h: 48 }); y += step; }
+  // Products and topics sit level with the sessions they belong to, pushed apart where they would overlap
+  const settle = (L, x, w, h, room) => { const want = L.map(n => { const Y = M.links.filter(l => l.from === n.id || l.to === n.id).map(l => pos.get(l.from === n.id ? l.to : l.from)?.y).filter(v => v !== undefined); return [n, Y.length ? Y.reduce((a, b) => a + b, 0) / Y.length : 0]; }).sort((a, b) => a[1] - b[1]); let top = 34; const over = Math.max(0, 34 + L.length * room - Math.max(y, 34 + L.length * room)); want.forEach(([n, v], i) => { const max = Math.max(y, 34 + L.length * room) - (L.length - i) * room; const at = Math.max(top, Math.min(v, max)) - over; pos.set(n.id, { x, y: at, w, h }); top = at + room; }); };
+  settle(P, 0, PW, 40, 50); settle(T, TX, TW, 40, 48); const H = Math.max(...[...pos.values()].map(q => q.y + q.h)) + 20;
+  const lines = M.links.map(l => { const a = pos.get(l.from), b = pos.get(l.to), same = a.x === b.x, [q, r] = a.x <= b.x ? [a, b] : [b, a], y1 = q.y + q.h / 2, y2 = r.y + r.h / 2, x1 = q.x + q.w, x2 = same ? r.x + r.w : r.x, d = same ? 26 + Math.min(70, Math.abs(y2 - y1) / 5) : (x2 - x1) / 2; return `<path class="k-${l.kind}" d="M${x1} ${y1}C${x1 + d} ${y1} ${same ? x2 + d : x2 - d} ${y2} ${x2} ${y2}"/>`; }).join('');
+  const box = n => { const q = pos.get(n.id), k = n.kind; return `<button class="mn m-${k} ${n.id === node ? 'sel' : ''} ${n.state === 'Working' || n.state === 'Answering' ? 'live' : n.state === 'Asks you' ? 'mine' : ''}" ${at(p, days, n.id === node ? '' : n.id)} aria-pressed="${n.id === node}" style="left:${q.x}px;top:${q.y}px;width:${q.w}px;height:${q.h}px">${k === 'product' ? tile(n.p) : ''}<span><b>${esc(n.title)}</b>${k === 'product' ? '' : `<small>${k === 'topic' ? `${p ? '' : esc(pn(n.p) || 'No product') + ', '}${many(n.topics.length, 'topic')}` : `${SES[k](n)}, ${low(when(n.at))}`}</small>`}</span></button>`; };
+  const used = new Set(M.links.map(l => l.kind)), key = [['covered', 'Talked about'], ['read', 'Looked at for an answer'], ['wrote', 'Wrote to'], ['drafted', 'Drafted for'], ['about', 'Is about']].filter(k => used.has(k[0]));
+  const head = [[0, PW, 'Products'], [SX, SW, 'Sessions and threads'], [TX, TW, 'Topics']].map(([x, w, t]) => `<h3 style="left:${x}px;width:${w}px">${t}</h3>`).join('');
+  return `${node && !sel ? '<p class="warn">The one you came from is older than this map shows, or nothing about it is on record.</p>' : ''}${sel ? `<p><button class="btn" ${at(p, days)}>Show everything</button> <span class="m">Only what this connects to, ${{ 1: 'last day', 3: 'last 3 days', 7: 'last week', 30: 'last month' }[days]}</span></p>` : `${bar}<p class="m">Click anything to see what it connects to and what it was based on.${all.more ? ` ${many(all.more, 'older session')} not shown.` : ''}</p>`}<div class="gkey">${key.map(([k, t]) => `<span><svg width="30" height="8" aria-hidden="true"><path class="k-${k}" d="M0 4H30"/></svg>${t}</span>`).join('')}</div><div class="gwrap"><div class="graph map2" style="width:${W}px;height:${H}px"><svg width="${W}" height="${H}" aria-hidden="true">${lines}</svg>${head}${M.nodes.map(box).join('')}</div></div>${sel ? mapCard(sel, M, N, at, p, days) : ''}`;
+}
+/** What is known about the chosen thing: its memory, what each answer looked at, and everything it touches. */
+function mapCard(n, M, N, at, p, days) {
+  const ties = Object.entries(TIE).flatMap(([k, w]) => [1, 0].map(out => [w[out ? 0 : 1], M.links.filter(l => l.kind === k && (out ? l.from : l.to) === n.id).map(l => N.get(out ? l.to : l.from))])).filter(([, L]) => L.length).map(([t, L]) => `<div class="fact"><span class="m">${t}</span><span class="tags">${L.map(q => `<button ${at(p, days, q.id)}>${esc(q.title)}</button>`).join('')}</span></div>`).join('');
+  const mem = n.kind === 'thread' ? `<div class="fact"><span class="m">Memory</span><span>${n.memory ? `Its own, over ${many(n.turns.length, 'message')}. It does not carry over to other threads.` : n.by === 'Step helper' ? 'Its own earlier questions, the checklist, and the last few messages of the chat that made it.' : 'None kept yet. The next message starts from what was said in this thread.'}</span></div>` : '';
+  const turns = n.turns?.map(q => `<div class="mturn"><p><b>${esc(q.ask)}</b><small>${when(q.at)}${q.ms ? ', ' + secs(q.ms) : ''}</small></p>${q.looked.length ? `<ol>${q.looked.map(z => `<li>${esc(TOOL[z.tool] || z.tool)}${z.what ? `: ${esc(z.what)}` : ''}${z.failed ? ' <em class="pill w">Did not work</em>' : ''}</li>`).join('')}</ol>` : `<p class="m">${q.trace ? 'It looked nothing up, and answered from what it was given.' : 'No record was kept of how this was answered.'}</p>`}${q.made.map(a => `<p>Drafted ${{ reply: 'a reply to', work: 'work for', goal: 'a goal for' }[a.kind]} ${esc(a.title)}: ${{ waiting: 'waiting for you', sent: 'sent', dropped: 'dropped', failed: 'not sent', sending: 'sending' }[a.state] || ''}</p>`).join('')}${q.changed ? `<p>Changed ${many(q.changed, 'thing')}</p>` : ''}${traceBtn(q.trace)}</div>`).join('') || '';
+  const topics = n.topics?.length ? `<div class="fact"><span class="m">${n.kind === 'topic' ? 'What was said' : 'Topics'}</span><span>${n.topics.slice(0, 12).map(t => line1(open('topic', t.id), `<b>${esc(t.name)}</b><small>${esc(t.outcome)}</small>`, '')).join('')}${n.topics.length > 12 ? `<p class="m">and ${n.topics.length - 12} more</p>` : ''}</span></div>` : '';
+  return `<section class="mcard"><header><div><h2>${esc(n.title)}</h2><p class="m">${n.kind === 'product' ? 'Product' : n.kind === 'topic' ? `Topic${n.p ? ' in ' + esc(pn(n.p)) : ''}` : `${SES[n.kind](n)}, ${low(when(n.at))}${n.about ? `, about ${esc(n.about)}` : ''}`}</p></div><span>${n.open ? `<button class="btn main" ${open(...n.open.split(/:(.*)/s))}>Open it</button>` : n.url ? `<a class="btn main" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">Open it</a>` : n.kind === 'product' ? `<button class="btn main" data-go="today" data-p="${esc(n.p)}">Open it</button>` : ''}</span></header>${mem}${turns}${ties}${topics}</section>`;
+}
 const ITEM = {
+  map(id) { return ['How it all connects', mapPage(id)]; },
   view(id) {
     const [p, sec, f = ''] = [id.slice(0, id.indexOf('|')), ...id.slice(id.indexOf('|') + 1).split(/\|(.*)/s)], s = SECTIONS.find(x => x[0] === sec), d = plainUrl(f), x = f && [...(D.products.find(q => q.id === p)?.drawings || []), ...(D.companyDrawings[p] || [])].find(y => d.endsWith('|' + y.file));
     return s && [`${p ? pn(p) : 'Chief of staff'}, ${s[0] === 'today' && p ? s[2] : s[1]}`, x ? `<h1>${esc(x.name)}</h1>` : ''];
   },
   thread(id) {
     const x = threadAt(id); if (!x) return ['Thread', '<h1>This thread is gone</h1>'];
-    const about = `<p class="tabout"><span>${x.step ? 'About this step:' : 'About:'} <b>${esc(x.about)}</b></span><button class="a" ${open(...x.item.split(/:(.*)/s))}>${x.step ? 'Back to the step' : x.item.startsWith('view:') ? 'Go to that page' : 'Open it'}</button></p>`;
+    const about = !x.item ? '' : `<p class="tabout"><span>${x.step ? 'About this step:' : 'About:'} <b>${esc(x.about)}</b></span><button class="a" ${open(...x.item.split(/:(.*)/s))}>${x.step ? 'Back to the step' : x.item.startsWith('view:') ? 'Go to that page' : 'Open it'}</button></p>`;
     return [`Thread with the ${x.step ? 'step helper' : 'chief of staff'}`, about + (x.fresh ? `<h1>What do you want to know?</h1><p class="m">Ask below, or say what to change. This starts a thread of its own, so it does not mix with the others.</p><p class="quick">${(x.step ? ['Show me exactly how', 'What does it cost?', 'Why is this needed?'] : ['Explain this simply', 'What should I do about it?']).map(q => `<button data-say="${q}">${q}</button>`).join('')}</p>`
       : x.L.map(y => `<section class="turn">${x.step ? sayStep(x.g, x.step, y.q, y.k) : chiefTurn({ ...y, about: '' })}</section>`).join(''))];
   },
@@ -468,8 +507,9 @@ ${g.made ? '' : `<section class="gs fin"><span class="tick">✉</span><div><h2>T
 ${g.next.length ? `<h2>What the agent does next</h2><ol class="after">${g.next.map(x => `<li>${rich(x)}</li>`).join('')}</ol>` : ''}${g.source ? `<h2>The agent's original message</h2><div class="paper small">${md(g.source)}</div>` : `<p class="m">Made for you by "${esc(g.name)}".</p>`}<p><button class="a" data-dropsteps="${id}">Remove this checklist</button></p></div>`];
   },
   chief() {
-    const M = D.chief.messages.filter(m => !chiefThread(m));
-    return ['Chief of staff', M.length ? M.map(m => `<div class="turn" id="m-${m.id}">${chiefTurn(m)}</div>`).join('') : '<h1>What should we move forward?</h1><p class="m">I can see every product, open chat and past decision here. I can write replies and tasks for you, and nothing goes out until you press Send.</p><br><button class="btn" data-say="What needs me first today, and what would you do about it?">What needs me first today?</button><button class="btn" data-say="What is stuck or spread too thin, and what should I stop?">What should I stop?</button>'];
+    const L = threads().filter(t => t.id.startsWith('c:')), off = t => D.chief.closed[t.id.slice(2)], day0 = new Date().setHours(0, 0, 0, 0), live = t => !off(t) && (t.busy || t.send);
+    const row1 = t => { const last = D.chief.messages.findLast(m => 'c:' + m.t === t.id); return `<button class="thr" ${open('thread', t.id)}><b>${named(t)}</b><i class="${t.busy ? 'on' : t.send ? 'w' : ''}">${t.busy || t.send ? how(t) : when(t.at)}</i><small>${esc(t.busy ? last.step + '...' : short(last.text).replace(/[*#`>|]/g, '').replace(/\s+/g, ' ').trim().replace(/^(.{140}\S*)\s.*$/, '$1…'))}</small>${t.about ? `<em>About ${esc(t.about)}</em>` : ''}</button>`; }, part = (name, X) => X.length ? `<h2>${name}</h2>${X.map(row1).join('')}` : '';
+    return ['Chief of staff', `<h1>${L.length ? 'Your threads' : 'What should we move forward?'}</h1><p class="m">Type below to start a new thread. Open one to go on with it. Each keeps to itself, but I can look things up in the others.</p><p><button class="btn" ${open('map', mapOf())}>See how it all connects</button><button class="btn" data-say="What needs me first today, and what would you do about it?">What needs me first today?</button><button class="btn" data-say="What is stuck or spread too thin, and what should I stop?">What should I stop?</button></p>${part('Going on now', L.filter(live))}${part('Today', L.filter(t => !live(t) && !off(t) && t.at >= day0))}${part('Earlier', L.filter(t => !live(t) && !off(t) && t.at < day0))}${part('Done', L.filter(off))}`];
   },
   chat(id) {
     const c = D.chats.find(x => x.id === id); if (!c) return ['Chat', '<h1>This chat has closed</h1>'];
@@ -587,7 +627,7 @@ $('#page').addEventListener('scroll', here, { passive: true });
 
 // ---------- one box, always at the bottom, that says who it goes to
 function target() {
-  const q = V.sec === 'needs' && !V.item ? nowCard() : null, at = q ? q.item : V.item, id = at.slice(at.indexOf(':') + 1), c = at.startsWith('chat:') && D.chats.find(x => x.id === id), run = at.startsWith('run:') && D.drive.runs.find(x => x.id === id && x.terminal && !['merged', 'closed'].includes(x.state)), p = one(), about = q ? `Needs you: ${q.title}` : V.item && V.item !== 'chief:' ? `${$('#side header span')?.textContent}: ${$('#side h1')?.textContent}` : viewItem() ? thingName(viewItem()) : '';
+  const q = V.sec === 'needs' && !V.item ? nowCard() : null, at = q ? q.item : V.item, id = at.slice(at.indexOf(':') + 1), c = at.startsWith('chat:') && D.chats.find(x => x.id === id), run = at.startsWith('run:') && D.drive.runs.find(x => x.id === id && x.terminal && !['merged', 'closed'].includes(x.state)), p = one(), about = q ? `Needs you: ${q.title}` : /^(chief|map):/.test(V.item) ? '' : V.item ? `${$('#side header span')?.textContent}: ${$('#side h1')?.textContent}` : viewItem() ? thingName(viewItem()) : '';
   const th = V.item.startsWith('thread:') && threadAt(V.item.slice(7)); if (th) return { about: th.about, other: null, th, use: th.step ? { to: `Step helper, about ${th.about}`, url: '/api/step/ask', data: { id: th.g.id, n: th.step.id, t: th.t } } : null };
   const other = c ? { to: c.name, url: '/api/reply', data: { chat: c.id, seenAt: c.at } } : run ? { to: `the agent on "${run.title}"`, url: '/api/tell', data: { id: run.id } } : sess(SID())?.lead ? { to: `the ${sess(SID()).strategy ? 'strategy' : sess(SID()).name} lead`, url: '/api/lead/ask', data: { p: SID() } } : null;
   return { about, other, use: other && !aside ? other : null };
@@ -596,10 +636,10 @@ let aside = false, note = '';
 function grow() { const i = $('#ask textarea'); i.style.height = 'auto'; i.style.height = Math.min(i.scrollHeight + 2, innerHeight * .4) + 'px'; }
 $('#ask textarea').addEventListener('input', grow);
 /** The chief of staff is answering in the conversation on screen, so the button stops that answer and no other. */
-const busyHere = t => { const m = D.chief.messages.find(x => x.busy); return !!m && (t.th ? !t.th.fresh && chiefThread(m) === t.th.t : (!V.item || V.item === 'chief:') && !chiefThread(m)); };
+const busyHere = t => { const m = D.chief.messages.find(x => x.busy && x.t === t.th?.t); return !!m && (t.th ? !t.th.fresh && chiefThread(m) === t.th.t : false); };
 function drawAsk() {
   const t = target(), busy = busyHere(t), i = $('#ask textarea');
-  $('#to').textContent = t.use ? `To: ${t.use.to}` : `To: Chief of staff${t.th || V.item === 'chief:' || !t.about || !V.item && !V.p && V.sec !== 'needs' ? '' : ', in a new thread'}${t.about ? ', about ' + t.about : ''}`; $('#to').className = t.use && !t.th ? 'chat' : '';
+  $('#to').textContent = t.use ? `To: ${t.use.to}` : `To: Chief of staff${t.th && !t.th.fresh ? '' : ', in a new thread'}${t.about ? ', about ' + t.about : ''}`; $('#to').className = t.use && !t.th ? 'chat' : '';
   $('#swap').hidden = !t.other; $('#swap').textContent = t.use ? 'Ask the chief of staff instead' : `Send to ${t.other?.to} instead`;
   i.placeholder = t.th ? t.th.fresh ? 'Ask, or say what to change' : 'Reply in this thread' : t.use ? 'This goes straight to that agent' : 'Ask, change direction, or hand out work';
   $('#ask .go').textContent = busy && !t.use ? 'Stop' : 'Send'; $('#note').textContent = note;
@@ -613,13 +653,13 @@ async function inThread(id) { nextThread = crypto.randomUUID().slice(0, 8); vers
 async function submit() {
   const i = $('#ask textarea'), t = target(), text = i.value.trim(); note = '';
   try {
-    if (!t.use && busyHere(t)) await post('/api/stop', {});
+    if (!t.use && busyHere(t)) await post('/api/stop', { t: t.th.t });
     else if (!text) return;
     else if (aim && aim !== aimed()) { aim = aimed(); note = t.use ? `Check who this goes to: ${t.use.to}. Press Send again.` : 'This now goes to the chief of staff. Press Send again.'; return drawAsk(); }
     else if (t.use) { note = 'Sending...'; drawAsk(); const { url, data } = t.use; const r = await post(url, { ...data, text }); note = t.th ? '' : r; i.value = aim = ''; grow(); if (t.th) await inThread(`s:${t.th.g.id}|${t.th.step.id}|${t.th.t}`); if (t.th) i.focus(); }
-    else { // about one thing: a thread of its own. Anywhere else: the main conversation.
-      const item = t.th ? t.th.item : V.item === 'chief:' ? '' : V.item || (V.sec === 'needs' && nowCard()?.item) || (V.p && viewItem()), name = t.th ? t.th.t : item ? nextThread : '';
-      await post('/api/ask', { text, about: t.about, item: item || V.item, t: name }); i.value = aim = ''; grow(); if (name) { await inThread('c:' + name); i.focus(); } else if (!V.item) go({ item: 'chief:' });
+    else { // always a thread: the one on screen, or a new one about what is on screen
+      const item = t.th ? t.th.item : /^(chief|map):/.test(V.item) ? '' : V.item || (V.sec === 'needs' && nowCard()?.item) || viewItem(), name = t.th ? t.th.t : nextThread;
+      await post('/api/ask', { text, about: t.about, item, t: name }); i.value = aim = ''; grow(); await inThread('c:' + name); i.focus();
     }
   } catch (e) { note = e.message; }
   await refresh(); drawAsk();
@@ -647,8 +687,8 @@ function draw() {
   pg.innerHTML = '<nav id="toc" aria-label="On this page"></nav><div id="body">' + D.problems.map(x => `<p class="warn">${esc(x.source)} could not be read: ${esc(x.text)}</p>`).join('') + PAGE[V.sec]() + '</div>';
   const n = V.item.indexOf(':'), it = V.item && ITEM[V.item.slice(0, n)]?.(V.item.slice(n + 1));
   const tk = V.big && it && (V.item.startsWith('chat:') ? D.chats.find(c => c.id === V.item.slice(5)) : sess(SID()) && leadChat(sess(SID()))), who = tk && (sess(SID()) ? `${sess(SID()).name} lead` : tk.name); if (tk) it[1] = talk(tk, who);
-  if (it && V.item !== 'chief:' && !/^(thread|trace):/.test(V.item)) it[1] += `<div class="talkabout"><h3>Threads with the chief of staff about this</h3>${chiefChips(V.item)}</div>`; const askTop = it && V.item !== 'chief:' && !/^(thread|trace):/.test(V.item) ? askBar(V.item) : '';
-  sd.hidden = !it; document.body.classList.toggle('open', !!it && !isFocus()); document.body.classList.toggle('big', !!it && V.big); document.body.classList.toggle('steps', !!it && V.item.startsWith('guide:'));
+  if (it && !/^(chief|thread|trace|map):/.test(V.item)) it[1] += `<div class="talkabout"><h3>Threads with the chief of staff about this</h3>${chiefChips(V.item)}</div>`; const askTop = it && !/^(chief|thread|trace|map):/.test(V.item) ? askBar(V.item) : it && /^thread:[cs]:/.test(V.item) ? threadBar(V.item.slice(7)) : '';
+  sd.hidden = !it; document.body.classList.toggle('open', !!it && !isFocus()); document.body.classList.toggle('big', !!it && V.big); document.body.classList.toggle('steps', !!it && V.item.startsWith('guide:')); document.body.classList.toggle('mapped', !!it && V.item.startsWith('map:'));
   sd.innerHTML = it ? `<header><span>${esc(it[0])}</span><span class="acts">${askTop}${chatOf(V.item) ? `<button class="btn" data-termchat="${esc(chatOf(V.item).id)}" data-name="${esc(chatOf(V.item).name)}">Terminal</button>` : ''}${tk ? `<em class="pill ${TONE[tk.state] || ''}">${tk.state}</em>` : ''}${isFocus() ? (L => { const i = L.indexOf(V.item); return L.length > 1 && i >= 0 ? `<span class="steps2"><button class="btn" data-step="-1" aria-label="Previous" ${i ? '' : 'disabled'}>‹</button>${i + 1} of ${L.length}<button class="btn" data-step="1" aria-label="Next" ${i < L.length - 1 ? '' : 'disabled'}>›</button></span>` : ''; })(neighbours()) : `<button class="btn" data-big="${V.big ? '' : 1}">${V.big ? 'Back to the side' : 'Full width'}</button>`}<button class="btn" data-shut>${isFocus() ? 'Back <kbd>Esc</kbd>' : 'Close'}</button></span></header><nav class="toc2" aria-label="In this item"></nav><div id="inside">${it[1]}</div>` : '';
   const w = way(), first = [w, ...(function* () { for (let u = w.up; u; u = u.up) yield u; })()].at(-1).from; onScreen = { trail: w.trail, from: w.from };
   $('#trail').hidden = !(it && isFocus()); $('#trail').innerHTML = it && isFocus() ? [{ title: `${V.p ? pn(V.p) : 'Chief of staff'} / ${title(s)}`, sub: first }, ...w.trail].map((x, i, L) => `<button data-edge="${i - 1}" data-deep="${Math.min(L.length - i, 4)}"><i>↩</i><b>${esc(x.title)}</b>${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</button>`).join('') : '';
@@ -720,6 +760,7 @@ document.addEventListener('click', async e => {
   else if ('f' in d) go({ f: d.f });
   else if ('ms' in d) { openMs[d.ms] = !d.o; draw(); }
   else if ('more' in d) { more++; draw(); }
+  else if ('closethread' in d) { await act('/api/thread', { t: d.closethread, done: !!d.done }, b); if (d.done && !note) leave(); }
   else if ('say' in d) { $('#ask textarea').value = d.say; aside = true; submit(); }
   else if ('act' in d || 'drop' in d) { const id = d.act || d.drop; b.disabled = true; try { await post('/api/act', { id, send: !!d.act, text: $(`[data-draft="${id}"]`)?.value }); } catch (x) { note = x.message; } delete drafts[id]; await refresh(); }
   else if ('edittool' in d) { await act('/api/edit', { tool: d.edittool, args: JSON.parse(d.args) }, b); if (note) return; if ('close' in d) leave(); else if ('next' in d) document.querySelector('.gs:not(.done)')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); toast(); }
@@ -772,7 +813,7 @@ document.addEventListener('click', async e => {
 
 // ---------- find anything
 let hits = [], pick = 0;
-const things = () => [...D.products.map(p => ['', p.name, 'Product', p.about, p.id]), ['chief:', 'Your chat with the chief of staff', 'Chat', D.chief.messages.map(m => m.ask + ' ' + m.text).join(' '), ''], ...threads().map(t => ['thread:' + t.id, t.title, 'Thread, ' + day(t.at), t.about, t.p]), ...D.chats.map(c => ['chat:' + c.id, c.name, 'Open chat', c.asked + ' ' + c.said, c.p]), ...D.topics.map(t => ['topic:' + t.id, t.name, 'Topic, ' + day(t.at), t.outcome + ' ' + (past?.topics.get(t.id)?.threads || []).map(h => h.title + ' ' + h.summary + ' ' + h.points.join(' ')).join(' '), t.p]), ...D.decisions.map(x => ['decision:' + x.id, x.text, `Decision, ${day(x.at)}`, '', x.p]), ...D.products.flatMap(p => (p.choices || []).map((c, i) => [`choice:${p.id}|${i}`, c.title, 'Decision in the repo', c.text, p.id])), ...D.products.flatMap(p => p.milestones.flatMap(m => m.cases.map(c => [`case:${p.id}|${c.id}`, c.title, 'Feature', c.statement, p.id])))];
+const things = () => [...D.products.map(p => ['', p.name, 'Product', p.about, p.id]), ['chief:', 'Your threads with the chief of staff', 'Chat', D.chief.messages.map(m => m.ask + ' ' + m.text).join(' '), ''], ['map:' + mapOf(), 'How sessions, threads and topics connect', 'Map', 'graph map debug', ''], ...threads().map(t => ['thread:' + t.id, t.title, 'Thread, ' + day(t.at), t.about, t.p]), ...D.chats.map(c => ['chat:' + c.id, c.name, 'Open chat', c.asked + ' ' + c.said, c.p]), ...D.topics.map(t => ['topic:' + t.id, t.name, 'Topic, ' + day(t.at), t.outcome + ' ' + (past?.topics.get(t.id)?.threads || []).map(h => h.title + ' ' + h.summary + ' ' + h.points.join(' ')).join(' '), t.p]), ...D.decisions.map(x => ['decision:' + x.id, x.text, `Decision, ${day(x.at)}`, '', x.p]), ...D.products.flatMap(p => (p.choices || []).map((c, i) => [`choice:${p.id}|${i}`, c.title, 'Decision in the repo', c.text, p.id])), ...D.products.flatMap(p => p.milestones.flatMap(m => m.cases.map(c => [`case:${p.id}|${c.id}`, c.title, 'Feature', c.statement, p.id])))];
 const shut = () => { $('#finder').hidden = true; };
 function find() { if (!D) return; needPast(); $('#finder').hidden = false; $('#finder').innerHTML = '<div role="dialog" aria-label="Find anything"><input aria-label="Find anything" placeholder="Find a chat, topic, decision or feature"><ul></ul></div>'; $('#finder input').focus(); look(''); }
 function look(q) {
@@ -805,7 +846,7 @@ const drafts = {}, redraft = () => document.querySelectorAll('[data-draft]').for
 document.addEventListener('change', e => { const t = e.target; if (t.dataset.value) { const [n, k] = t.dataset.value.split(':'); post('/api/step/value', { id: t.dataset.id, n, k: +k, v: t.value }).catch(() => {}); } });
 document.addEventListener('input', e => { if (e.target.dataset.draft) drafts[e.target.dataset.draft] = e.target.value; });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && e.target.matches('#ask textarea, .askstep textarea') && !e.isComposing) { e.preventDefault(); e.target.closest('.askstep') ? e.target.nextElementSibling.click() : submit(); } });
-let timer = 0, lastAsk = '';
+let timer = 0;
 async function refresh() {
   clearTimeout(timer);
   try {
@@ -819,12 +860,12 @@ async function refresh() {
         const lost = D && Object.entries(next.inbox.going).find(([id, g]) => g.error && !D.inbox.going[id]?.error);
         D = next; version = D.version; if (lost) toast(`Your answer to ${D.chats.find(c => 'chat:' + c.id === lost[0])?.name || 'a chat'} was not sent. ${lost[1].error}`); if (first && !location.hash) { V.item = 'chief:'; history.replaceState(null, '', urlOf(V)); }
         draw(); redraft();
-        const m = D.chief.messages.findLast(x => !chiefThread(x)), k = m && m.id + m.busy; if (V.item === 'chief:' && m && k !== lastAsk) $('#m-' + m.id)?.scrollIntoView({ block: 'start' }); lastAsk = k;
       }
     } else if (r.status !== 304) throw new Error(await r.text());
     $('#gone')?.remove();
   } catch (e) { if (!$('#gone')) $('#page').insertAdjacentHTML('afterbegin', '<p class="warn" id="gone">The app is not answering, so this page may be out of date.</p>'); }
   if (V.sec === 'agents' && !document.hidden) await readCrew(); if (V.sec === 'system' && !document.hidden && one()) running(scope()[0]);
+  if (V.item.startsWith('map:') && !document.hidden) { const m = mapAt(V.item.slice(4)); readMap(m.p, m.days); }
   drawFloat(); timer = setTimeout(refresh, V.sec === 'agents' ? 4000 : Object.values(D?.inbox.going || {}).some(g => g.state === 'soon' || g.state === 'sending') || D?.chief.messages.some(m => m.busy) || D?.guides.some(g => g.steps.some(s => s.asks.some(q => q.busy))) ? 1200 : 10_000);
 }
 readUrl(); refresh();

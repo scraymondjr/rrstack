@@ -16,6 +16,7 @@ import { makeTraces } from './trace.mjs';
 import { makeAgents } from './agents.mjs';
 import { makeLive } from './live.mjs';
 import { makeWhy } from './why.mjs';
+import { connect, productOf } from './map.mjs';
 import { makeInbox } from './inbox.mjs';
 import { makeEdits } from './edits.mjs';
 import { makeTerminals } from './terminals.mjs';
@@ -48,7 +49,8 @@ export function makeServer(cfg = loadConfig()) {
   };
   const POST = {
     '/api/ask': (b, port) => chief.ask(text(b), typeof b.about === 'string' ? b.about : '', port, typeof b.item === 'string' ? b.item : '', typeof b.t === 'string' ? b.t.slice(0, 320) : ''),
-    '/api/stop': () => chief.stop(),
+    '/api/stop': b => chief.stop(String(b.t || '')),
+    '/api/thread': b => chief.close(String(b.t || ''), b.done === true),
     '/api/act': b => chief.act(b.id, b.send === true, b.text),
     '/api/set': b => drive.set(b.p, b),
     '/api/next': async b => { await drive.next(b.p, b.fromGitHub === true); },
@@ -109,8 +111,8 @@ export function makeServer(cfg = loadConfig()) {
       }
       if (at === '/mcp') {
         const key = String(req.headers.authorization || '').replace(/^Bearer /, ''), helper = guides.knows(key), open = !req.headers.authorization; // any agent on this computer; a web page always sends an origin
-        if (origin || site && site !== 'none' || !helper && !open && !same(req.headers.authorization, `Bearer ${chief.key}`)) return send(401, 'text/plain', 'Not allowed.');
-        try { const m = await body(req), r = await (helper ? guides.mcp(key, m) : open ? speak(outside.tools(m.method === 'tools/call' ? await outside.caller(req.socket.program ||= await programAt(req.socket.remotePort, port)) : { id: '', name: '', chat: null }), m) : chief.mcp(m)); if (r) return json(r); res.writeHead(202, HEADERS); return res.end(); } catch (e) { return send(400, 'text/plain', e.message); }
+        if (origin || site && site !== 'none' || !helper && !open && !chief.knows(key)) return send(401, 'text/plain', 'Not allowed.');
+        try { const m = await body(req), r = await (helper ? guides.mcp(key, m) : open ? speak(outside.tools(m.method === 'tools/call' ? await outside.caller(req.socket.program ||= await programAt(req.socket.remotePort, port)) : { id: '', name: '', chat: null }), m) : chief.mcp(key, m)); if (r) return json(r); res.writeHead(202, HEADERS); return res.end(); } catch (e) { return send(400, 'text/plain', e.message); }
       }
       if (origin !== `http://${req.headers.host}` || !same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
       if (!Object.hasOwn(POST, at)) return send(404, 'text/plain', 'No such action.');
@@ -128,6 +130,11 @@ export function makeServer(cfg = loadConfig()) {
         return send(200, 'application/json; charset=utf-8', JSON.stringify({ now, version, ...rest }));
       }
       if (url.pathname === '/api/live') { const p = (await sources.state()).products.find(x => x.id === url.searchParams.get('p')); return p ? send(200, 'application/json; charset=utf-8', JSON.stringify(await live.look(p))) : send(404, 'text/plain', 'No such product.'); }
+      if (url.pathname === '/api/map') {
+        const s = await sources.state(), runs = drive.view(s.products).runs, view = await atWork(), list = guides.view(), only = url.searchParams.get('p') || '', days = Math.min(30, Math.max(1, +url.searchParams.get('days') || 3)), of = item => productOf(item, s, list, runs);
+        const threads = [...chief.threads().map(t => ({ ...t, id: 'c:' + t.t, by: 'Chief of staff', p: of(t.item) })), ...list.flatMap(g => g.steps.flatMap(x => [...new Set(x.asks.map(q => q.t || ''))].map(t => { const L = x.asks.filter(q => (q.t || '') === t); return { id: `s:${g.id}|${x.id}|${t}`, by: 'Step helper', p: g.p, item: 'chat:' + g.chat, about: x.title, title: L[0].q, memory: '', turns: L.map(q => ({ at: q.at, ask: q.q, busy: q.busy, trace: q.trace, changes: q.changes })) }; })))];
+        return send(200, 'application/json; charset=utf-8', JSON.stringify(connect({ s, threads, talks: view.talks, runs: view.runs, know: digest.view(), trace: id => traces.read(id) }, only, days)));
+      }
       if (url.pathname === '/api/agents') return send(200, 'application/json; charset=utf-8', JSON.stringify(await atWork()));
       if (url.pathname === '/api/past') { const s = await sources.state(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ topics: s.topics, decisions: s.decisions })); }
       if (url.pathname === '/term') { // everything a terminal shows, so it needs this page's token like an action does

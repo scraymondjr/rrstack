@@ -88,13 +88,16 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 
 **Why**, on a part of a diagram, says why it is there or was done that way, with the words it comes from and a link to that decision or chat. Parts with a known reason carry a small mark. Claude reads each diagram against the records once, when you first open it, and again only when they change. A reason whose quote is not really in the record is thrown away, and a part with nothing on record says so (`why.mjs`).
 
-**Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom of a product's pages. On the chief of staff's own pages, that goes to the main conversation.
+**Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom.
+
+**Your threads** are the chief of staff's page. There is no main conversation: every message starts a thread, unless you write inside one. Each thread has its own memory, up to three can answer at once, and the chief of staff can search the others. **Mark done** puts a thread away without deleting it.
+
+**How it all connects** is a map for understanding and debugging, opened from your threads or from any one of them (`map.mjs`). It shows products, sessions and threads, and the topics they covered. Choosing one shows only what it touches, what it remembers, and what each answer looked up or changed. Every line comes from a record, not a guess.
 
 **Threads** keep questions off the page of the thing they are about. A step, a pull request, a decision or anything else you open shows its threads as small buttons, and each opens on its own page with the related ones beside it.
 
-- **Each has its own memory,** so two threads about one step do not mix. Step helpers can answer several at once. The chief of staff answers one message at a time.
+- **Each has its own memory,** so two threads about one step do not mix. Step helpers can answer several at once. The chief of staff can answer three.
 - **Finding one:** the Threads panel on the Overview and Chat pages, or ⌘K.
-- **The main chat** with the chief of staff holds only what is not about one thing.
 
 **What happened**, under an answer from the chief of staff or a step's helper, shows what it was given, what it looked up or changed, its model, and how long it took. The newest 300 are kept, on this computer only.
 
@@ -104,7 +107,7 @@ A link in a step opens in a new tab of your own browser, with your own sign-in. 
 
 What you click becomes the page: its row grows into a sheet, and the page it came from folds into a labelled edge above it. Going deeper adds another edge. Press an edge, **Back**, Esc, or the browser's Back to return to the same row, at the same place. The arrows, on screen or on the keyboard, step through the list you opened it from. For a picture, they go through all of the product's pictures. **Maximize** shows a picture or diagram over the whole window. **Open source** opens the editable file it was made from in its Mac app, or the picture itself if there is none.
 
-When the app is updated, an open page reloads itself, but never while you are typing. The chief of staff's chat is the one thing that opens beside the page. Browsers without view transitions, and people who ask for less motion, get the same without the animation.
+When the app is updated, an open page reloads itself, but never while you are typing. The list of your threads is the one thing that opens beside the page. Browsers without view transitions, and people who ask for less motion, get the same without the animation.
 
 ## Use it from your other agents
 
