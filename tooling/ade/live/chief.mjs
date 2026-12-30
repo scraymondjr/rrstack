@@ -93,7 +93,7 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces, li
     }],
     find: ['Search past topics and decisions across all products, by words.', obj({ words: str('A few words') }), async ({ words }) => {
       const s = await sources.state(), w = words.toLowerCase().split(/\W+/).filter(x => x.length > 2);
-      const all = [...s.topics.map(t => ({ at: t.at, p: t.p, kind: 'Topic', text: `${t.name}: ${t.outcome} ${t.threads.map(h => `${h.title}: ${h.summary} ${h.points.join('; ')}`).join(' ')}` })), ...s.decisions.map(d => ({ at: d.at, p: d.p, kind: `Decision ${d.id} by ${d.by}${d.state ? `, no longer true${d.editedBy ? ` according to ${d.editedBy}` : ''}` : ''}`, text: d.text }))];
+      const all = [...s.products.flatMap(p => (p.choices || []).map(c => ({ at: p.last || 0, p: p.id, kind: 'Decision written in the repo', text: `${c.title}: ${c.text}` }))), ...s.topics.map(t => ({ at: t.at, p: t.p, kind: 'Topic', text: `${t.name}: ${t.outcome} ${t.threads.map(h => `${h.title}: ${h.summary} ${h.points.join('; ')}`).join(' ')}` })), ...s.decisions.map(d => ({ at: d.at, p: d.p, kind: `Decision ${d.id} by ${d.by}${d.state ? `, no longer true${d.editedBy ? ` according to ${d.editedBy}` : ''}` : ''}`, text: d.text }))];
       return all.map(x => ({ ...x, n: w.filter(y => x.text.toLowerCase().includes(y)).length })).filter(x => x.n).sort((a, b) => b.n - a.n || b.at - a.at).slice(0, 25).map(x => `${day(x.at)}, ${x.p || 'no product'}, ${x.kind}: ${cut(x.text, 400)}`).join('\n') || 'Nothing found.';
     }],
     propose_reply: ['Prepare a reply to an open chat. The person must press Send.', obj({ chat: str('Chat ID'), text: str('The full reply') }), async ({ chat, text }) => {

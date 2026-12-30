@@ -172,3 +172,8 @@ body.big:has(#trail:not([hidden])){background:#dfe5ec;grid-template-rows:48px au
 .big .toc2 h3{font-size:12.5px;color:var(--mut);margin:18px 0 4px 10px;font-weight:600}.big .toc2 h3:first-child{margin-top:0}.big .toc2 small{display:block;font-size:12px}.big .toc2 [aria-current]{color:var(--ink);font-weight:600;border-color:var(--acc)}.big .toc2 .new{color:var(--acc)}
 /* one step, in a small window on top of the site it is about */
 body.float{display:block;height:auto;overflow:auto;padding:14px 18px}.float h2{font-size:1.15em;margin:2px 0 10px}.float .guide{font-size:14.5px}.float code{background:#eef1f5;border-radius:5px;padding:2px 6px;overflow-wrap:anywhere}.float .cmd code{background:none}.float code.got{background:#cfeedd}
+/* why a part of a diagram is there, and asking from anywhere */
+#stage .why,#max .why{cursor:pointer}.why circle{fill:var(--acc);stroke:#fff;stroke-width:2}.why text{fill:#fff;font-weight:700}#stage .why circle:hover{stroke:#fff;stroke-width:2;fill:#17202b}
+.cite{display:block;width:100%;text-align:left;border-left:3px solid var(--acc);background:#f4f7fc;border-radius:0 8px 8px 0;padding:10px 14px;margin:10px 0}.cite:hover{background:#e6eefb}.cite q{display:block;font-size:14.5px;line-height:1.45}.cite small{display:block;color:var(--mut);margin-top:5px}
+#where .askbar{margin-left:auto;display:flex}#where .askbar .btn{font-size:14px;padding:4px 12px;margin:0 0 0 8px;color:var(--ink)}
+.because{font-size:1.1em;line-height:1.5;margin:4px 0 12px}
