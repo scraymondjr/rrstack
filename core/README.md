@@ -33,6 +33,7 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/catch-me-up/` | Catch the user up after time away: what was done, decided, and left open, checked against live state |
 | `skills/decision-tree/` | Decide what to do and how much design effort to spend, starting from the risks, with go/no-go checkpoints for high-risk work |
 | `skills/keep-focus/` | Hold a session to one main goal the owner sets, park side ideas, and name drift. `scripts/focus.py` stores the goal per session and is also the hook |
+| `skills/learn-80-20/` | Teach the few ideas that explain most of a new topic, with a picture first, what to skip, common traps, and where to go next |
 | `skills/layered-architecture/` | Put every package in a numbered layer. `scripts/layer-check.py` fails on upward dependencies, package cycles, and unassigned packages |
 | `skills/problem-lenses/` | Think a problem through with five frameworks, then merge the findings into one page sorted by known or unknown and by risk |
 | `skills/deep-prompt/` | Check the goal and assumptions, ask for deeper work, and for high stakes run a blind critique. Tiered by stakes |
