@@ -29,15 +29,15 @@ export const Diagram = (() => {
   }
 
   /** Draws into a stage. Drag to move, pinch or Ctrl and scroll to zoom. Plain scrolling still moves the page. */
-  async function show(stage, url, picked, onBox) {
+  async function show(stage, url, picked, onBox, known = {}) {
     if (!cache.has(url)) { const r = await fetch(url); if (!r.ok) { stage.textContent = 'This diagram could not be read.'; return; } cache.set(url, await r.json()); }
     if (!stage.isConnected) return;
     const E = cache.get(url), X = E.flatMap(e => e.points ? e.points.map(p => e.x + p[0]) : [e.x, e.x + e.width]), Y = E.flatMap(e => e.points ? e.points.map(p => e.y + p[1]) : [e.y, e.y + e.height]);
     if (!E.length) { stage.textContent = 'This diagram is empty.'; return; }
     const B = { x: Math.min(...X) - 16, y: Math.min(...Y) - 16 }; B.w = Math.max(...X) + 16 - B.x; B.h = Math.max(...Y) + 16 - B.y;
-    const W = stage.clientWidth, tall = Math.min(Math.max(B.h * Math.min(1, W / B.w), 260), innerHeight - 300), fit = Math.min(1, W / B.w, tall / B.h);
+    const W = stage.clientWidth, full = 'full' in stage.dataset, tall = full ? stage.clientHeight : Math.min(Math.max(B.h * Math.min(1, W / B.w), 260), innerHeight - 300), fit = Math.min(full ? 2 : 1, W / B.w, tall / B.h);
     // Boxes under lines under words, so a frame never covers what is in it
-    const svg = el('svg', { width: W, height: tall, role: 'group' }), g = el('g', {}, E.map(e => shape(e, E, picked)).filter(Boolean)); svg.append(g); stage.replaceChildren(svg);
+    const svg = el('svg', { width: W, height: tall, role: 'group' }), g = el('g', {}, E.map(e => shape(e, E, picked)).filter(Boolean)), badge = e => el('g', { class: 'why', 'data-box': e.id, transform: `translate(${e.x + e.width - 3} ${e.y + 3})` }, [el('circle', { r: 10, 'data-box': e.id }), el('text', { 'text-anchor': 'middle', y: 4.5, 'font-size': 13 }, ['?']), el('title', {}, ['Why it is this way'])]); g.append(...E.filter(e => Object.hasOwn(known, e.id)).map(badge)); svg.append(g); stage.replaceChildren(svg);
     let v = spot.get(url) || { k: fit, x: (W - B.w * fit) / 2 - B.x * fit, y: (tall - B.h * fit) / 2 - B.y * fit };
     const put = () => { g.setAttribute('transform', `translate(${v.x} ${v.y}) scale(${v.k})`); };
     const keep = () => { put(); spot.set(url, v); };
@@ -54,7 +54,9 @@ export const Diagram = (() => {
     svg.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const r = svg.getBoundingClientRect(); zoom(Math.exp(-e.deltaY / 200), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
     return { zoom, reset() { spot.delete(url); v = { k: fit, x: (W - B.w * fit) / 2 - B.x * fit, y: (tall - B.h * fit) / 2 - B.y * fit }; put(); } };
   }
+  /** Every part that can be opened, with its words. */
+  const boxes = E => E.filter(e => opens(e, E)).map(e => ({ id: e.id, words: inBox(e, E) }));
   const words = (url, id) => { const E = cache.get(url), b = E?.find(e => e.id === id); return b ? inBox(b, E) : null; };
   const ready = async url => { if (!cache.has(url)) { const r = await fetch(url); if (r.ok) cache.set(url, await r.json()); } };
-  return { show, words, ready };
+  return { show, words, ready, boxes };
 })();

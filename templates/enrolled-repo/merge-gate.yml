@@ -1,0 +1,22 @@
+name: merge-gate
+# Managed by bin/enroll-repos in scraymondjr/rrstack. Change it there, then enroll again.
+#
+# Squash-merges a documentation-only pull request once every CI workflow below and the
+# Claude review have passed on its head commit. Everything else waits for the owner.
+on:
+  workflow_run:
+    workflows: ["CI_NAMES", claude-review]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  gate:
+    # The most any job in the called workflow gets. Each job there takes less.
+    permissions:
+      contents: write
+      pull-requests: read
+      actions: write
+    uses: scraymondjr/rrstack/.github/workflows/merge-gate.yml@main
+    with:
+      ci_workflows: CI_PATHS

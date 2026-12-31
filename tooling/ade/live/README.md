@@ -30,6 +30,7 @@ To add another agent, add a line to `HARNESS` in `harness.mjs`.
 | Products | Git repos in `~/Code` with commits in the last 45 days. A repo listed in `companies` is not a product: each folder in its `products/` is one. |
 | Open chats, and what they ask you | `claude agents --json`, and the end of each chat's file |
 | Topics and decisions | An optional SQLite file of past chats (`topicsDb`) |
+| Name, one line, direction and written decisions | `product/product.yaml` and `product/direction.md` in each repo. See [the product-model format](../../../core/skills/product-model/reference/format.md) |
 | Milestones and features | `product/` in each repo, as the product-model skill writes it |
 | Knowledge subjects and map areas | Worked out by a small Claude model from the records above. A map made without a feature list says it is a draft. |
 | Pull requests | `gh` |
@@ -55,3 +56,71 @@ The app is an MCP server for its own assistants (`/mcp`), with a new key for eac
 - **At once, with Undo:** these change only what the ADE keeps, so they happen right away and are written down.
 - **Needs your Send:** anything that reaches an agent.
 - **Kept apart:** a step's helper can change only its own checklist. A command it suggests can be copied but has no Run button. A corrected decision stays corrected here, and the chat it came from is left as it was.
+
+## Steps an agent builds
+
+An agent that needs you to do something can build the step itself, from pieces the app draws (`blocks.mjs`): text, picture, before and after, QR code, link, command to copy, checklist, choice with a recommended option, answer box and status. Any agent can use `ask_owner`, `change_asked`, `remove_asked` and `read_answers`. A project's lead runs `ade.mjs blocks` to see the pieces, then `ade.mjs ask <file.json>`.
+
+- **Answers go back as data:** pressing **Send my answers** sends them to the chat that asked, as soon as it stops working. They never go to another chat. An agent that is not an open Claude Code chat reads the answers itself.
+- **Pieces, not pages:** an agent never sends HTML or script. Links must be `https`, files must be pictures, and commands can only be copied.
+- **One-time codes:** a step marked private loses its pictures, links and codes when it is done. A link that seems to hold a code is refused without that mark.
+- **Limits:** an agent or lead can have five lists open. These tools reach only the lists it built.
+
+## Pictures in steps
+
+A step shows the pictures and documents it depends on, such as a QR code the agent sent, even when an earlier message named them. The app keeps its own copy until the checklist is removed, because agents often save them in folders that get cleared. A link meant for a phone is shown as a QR code, drawn on this Mac. A link that seems to carry a secret stays a plain link.
+
+## Opening something
+
+**Needs you**, on the chief of staff, holds everything that waits for you, one decision at a time, in one order (`inbox.mjs`). Claude sorts it, puts each question in words that make sense without the chat, and says what waits on it. It sorts again when something new waits, at most every 3 minutes, and only while the app is open.
+
+- **Answering:** press an answer, a number key, or Enter for the recommended one. The words on the button are the words sent to the chat, and the card shows the question in the agent's own words above them. A new sort never rewrites a card you have seen. You have 6 seconds to undo.
+- **Order:** move an item with its arrows, and say why if you want it remembered. What it learned is under Knowledge, where you can remove it.
+- **Not for you now:** items it thinks are settled, repeated, or waiting for an agent stay in sight with the reason. You can put them back. It never answers, merges or removes anything itself.
+
+**Agents**, on the chief of staff, shows what every agent is doing now (`agents.mjs`), read from the records Claude Code keeps of each chat.
+
+- **Timeline:** the last 3 hours of each open chat, with the helpers it started under it.
+- **Graph:** you in the middle, chats around you, helpers and cloud agents further out. A purple line joins two chats that wrote to each other through Herdr.
+- **Cloud agents** show when they started. The ADE cannot see their steps.
+
+**Running now**, on a product's System page, shows its latest build and whether its addresses answer (`live.mjs`). It checks when you open the page and needs no hosting key. A product lists what to check as `live`, `stays_off` and `builds` in `product/product.yaml`. A check that fails says "Unknown", never "off". Agents get the same from `read_product`.
+
+**Why**, on a part of a diagram, says why it is there or was done that way, with the words it comes from and a link to that decision or chat. Parts with a known reason carry a small mark. Claude reads each diagram against the records once, when you first open it, and again only when they change. A reason whose quote is not really in the record is thrown away, and a part with nothing on record says so (`why.mjs`).
+
+**Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom.
+
+**Your threads** are the chief of staff's page. There is no main conversation: every message starts a thread, unless you write inside one. Each thread has its own memory, up to three can answer at once, and the chief of staff can search the others. **Mark done** puts a thread away without deleting it.
+
+**How it all connects** is a map for understanding and debugging, opened from your threads or from any one of them (`map.mjs`). It shows products, sessions and threads, and the topics they covered. Choosing one shows only what it touches, what it remembers, and what each answer looked up or changed. Every line comes from a record, not a guess.
+
+**Threads** keep questions off the page of the thing they are about. A step, a pull request, a decision or anything else you open shows its threads as small buttons, and each opens on its own page with the related ones beside it.
+
+- **Each has its own memory,** so two threads about one step do not mix. Step helpers can answer several at once. The chief of staff can answer three.
+- **Finding one:** the Threads panel on the Overview and Chat pages, or ⌘K.
+
+**What happened**, under an answer from the chief of staff or a step's helper, shows what it was given, what it looked up or changed, its model, and how long it took. The newest 300 are kept, on this computer only.
+
+A link in a step opens in a new tab of your own browser, with your own sign-in. The ADE cannot see into it. In Chrome and Edge the step stays in a small window on top, where you can copy its values and mark it done. Other browsers open only the tab.
+
+**⌘K** opens on what is waiting for you, across every product. Start typing to find anything else. With nothing waiting, it opens on everything.
+
+What you click becomes the page: its row grows into a sheet, and the page it came from folds into a labelled edge above it. Going deeper adds another edge. Press an edge, **Back**, Esc, or the browser's Back to return to the same row, at the same place. The arrows, on screen or on the keyboard, step through the list you opened it from. For a picture, they go through all of the product's pictures. **Maximize** shows a picture or diagram over the whole window. **Open source** opens the editable file it was made from in its Mac app, or the picture itself if there is none.
+
+When the app is updated, an open page reloads itself, but never while you are typing. The list of your threads is the one thing that opens beside the page. Browsers without view transitions, and people who ask for less motion, get the same without the animation.
+
+## Use it from your other agents
+
+Any agent on this Mac can use the ADE's tools at `http://127.0.0.1:4750/mcp`. There is no key and nothing to approve (`outside.mjs`). Add it once for each program, then start a new session:
+
+```sh
+claude mcp add --scope user --transport http ade http://127.0.0.1:4750/mcp
+codex mcp add ade --url http://127.0.0.1:4750/mcp
+```
+
+- **They can:** look across every product, open chats and past decisions; add projects and set goals; start the next step; list work started elsewhere; build steps for you; and change steps and decisions, with Undo.
+- **Still buttons in the app:** merging, approving, publishing, Keep going, terminals, and letting a waiting feature start.
+- **Who did what:** the app sees which open chat a call comes from, so changes carry its name and your answers go back to it. This is shown under System. For other programs it knows only the program's name.
+- **Limits:** the daily limit and the at-once limit apply to work they start. A goal an agent writes reaches other agents marked as not written by you.
+- **Waiting for the owner:** a feature marked this way, and what comes after it in its milestone, is not started by a session or by Keep going until you press **I checked it, allow**. A project's lead is told about it, but runs its own work, so for a lead this is an instruction and not a lock.
+- **Web pages cannot use it:** a request that comes from a website is refused. Any program running on this Mac can use it, so do not make the port public.
