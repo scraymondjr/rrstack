@@ -7,7 +7,7 @@ Read this when you build a task. Your brief has the same rules in short form. If
 1. Check out the branch the brief names, in the worktree it names. For a resumed task, that branch already has work on it. Do the recorded next step first.
 2. Read the files the brief lists. Do not explore beyond them unless the task cannot be done without it.
 3. Implement the task's acceptance bullets and nothing else. Stay inside `Touches`.
-4. Run every `Verify` command. Keep the output.
+4. Run every `Verify` command. Keep the output. Then go through the outcome, acceptance bullets, and constraints line by line, and use the result to check that each one really works. Passing checks can still miss a requirement. Do not document or claim anything you did not build.
 5. Fill in the proof block. Open a pull request with the proof in it. If you have the [pr-description](../../pr-description/SKILL.md) skill, use it for the text above the proof. Report the pull request URL to the orchestrator. Stop.
 6. If you must stop early, follow [Stopping early](#stopping-early).
 
