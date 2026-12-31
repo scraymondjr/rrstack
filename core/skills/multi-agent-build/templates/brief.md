@@ -39,7 +39,7 @@ Delete this comment. Leave the Rules section as it is.
 3. Do not edit the queue file or anything under `product/`. Do not merge.
 4. Do not change a check that existed before you started. Keep a failing check failing until the behavior is real.
 5. If a product decision is missing, do not guess. Report the question and stop.
-6. Run every Verify command and keep the output.
-7. Commit, push, and open a pull request. Put a proof block in it: for each acceptance bullet, pass or fail and the evidence; what you ran; what failed; and what the task added to or removed from the product (screens, tools, entities, workflows, policies).
+6. Run every Verify command and keep the output. Passing is not enough: go through the outcome, acceptance bullets, and constraints line by line, and use the result to check that each one really works.
+7. Commit, push, and open a pull request. Put a proof block in it: for each acceptance bullet, pass or fail and the evidence; what you ran; what failed; and what the task added to or removed from the product (screens, tools, entities, workflows, policies). Do not document or claim anything you did not build.
 8. If you must stop early: commit and push the work in progress, with `State:` and `Next step:` lines in the commit message, and leave the pull request as a draft.
 9. End with one message: the pull request URL, or the question, or the State and Next step lines.
