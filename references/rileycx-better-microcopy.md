@@ -1,6 +1,6 @@
 ---
 title: better-microcopy
-url: https://github.com/rileycx/better-microcopy/tree/main/skills/better-microcopy
+url: https://github.com/rileycx/better-microcopy
 commit: f9b2acd00367720aee73ebc77cc2619f1fd75f0e
 license: https://github.com/rileycx/better-microcopy/blob/f9b2acd00367720aee73ebc77cc2619f1fd75f0e/LICENSE
 author: Riley Hennigh (rileycx)

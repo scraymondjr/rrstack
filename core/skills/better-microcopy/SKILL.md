@@ -11,7 +11,7 @@ description: >
 
 Write in-product text so people can predict what happens next. A shorter version fails if it changes what they decide.
 
-This skill covers the words inside a product. For the surrounding layout and for cutting text the user does not need, use [`ui-craft`](../ui-craft/SKILL.md); for a review of the whole experience, use [`ux-review`](../ux-review/SKILL.md). For an agent's chat messages to a human, use `clear-chat`.
+This skill covers the words inside a product. For the surrounding layout and for cutting text the user does not need, use [`ui-craft`](../ui-craft/SKILL.md); for a review of the whole experience, use [`ux-review`](../ux-review/SKILL.md). For an agent's chat messages to a human, use [`clear-chat`](../clear-chat/SKILL.md).
 
 ## Check what actually happens
 
@@ -32,7 +32,7 @@ Use only the checks that apply to this screen.
 - **Scope.** Name the affected object, account, or count. In a table, distinguish selected rows, the current page, all matches, and the whole workspace. If the action covers more than the selection, say what it actually covers. For exports, keep the file format, any unexpected fields, the recipient, the delivery method, and the expiry.
 - **Access.** Keep role, seat cost, and sign-in status separate. Say who gets which rights, what stays restricted, and when sharing starts. Split the wording when permissions change at some point, and combine periods when they stay the same. Keep any noun whose removal would make access sound broader.
 - **Commitment.** For a cancellation, check when access ends, whether renewal stops, what is refunded, and what is still owed. State each known outcome with its dates and amounts. Distinguish removing something, moving it to trash, and losing it permanently, and say who can recover it and until when. Show anything surprising before the user commits.
-- **State.** Distinguish first use, no matches, loading, and failure. For errors, offer only next steps that exist, and say what data or progress survived when you know it. Match notifications and feedback to the real state: pending, sent, or delivered. If there is an undo window, say how long it lasts. Never invent a retry, a timer, or a control.
+- **State.** Distinguish first use, no matches, loading, and failure. For errors, name what failed, what data or progress survived when you know it, and how to recover. Offer only next steps that exist. Match notifications and feedback to the real state: pending, sent, or delivered. If there is an undo window, say how long it lasts. Never invent a retry, a timer, or a control.
 
 ## Return the work
 
