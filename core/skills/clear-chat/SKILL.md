@@ -1,16 +1,16 @@
 ---
 name: clear-chat
 description: >
-  Use when writing any chat message, status update, or reply to a human,
-  in any chat app or coding agent. Makes the message clear, easy to read,
-  and to the point, and says what the reader can do next.
+  Use when drafting a message a person will read later or act on: a status
+  update, a handoff, a request for a decision, or a failure report. Makes it
+  clear, short, and explicit about what the reader can do next.
 ---
 
 # Clear chat messages to humans
 
 Write so the reader gets the point at a glance and knows what to do next.
 
-[visual-first](../visual-first/SKILL.md) picks the medium. This skill governs the words in every medium, including labels and text around a visual.
+[visual-first](../visual-first/SKILL.md) picks the medium. This skill covers the sentences of the message itself.
 
 ## Rules
 
