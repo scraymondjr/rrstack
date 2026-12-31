@@ -62,6 +62,7 @@ One line on what we do with this in rrstack.
 | [mcp-server-cleanup-prompt.md](mcp-server-cleanup-prompt.md) | MCP Server Cleanup Prompt | mcp, tool-design, context-engineering |
 | [motion-ui-november-recap-delightful-ux.md](motion-ui-november-recap-delightful-ux.md) | November recap 🍂 Used @motiondotdev | delightful-ux, motion, interaction-design, ui-reference |
 | [nurijanian-prompt-stack.md](nurijanian-prompt-stack.md) | A three-prompt stack for deeper work | prompting, prompt-engineering, reasoning, critique |
+| [rileycx-better-microcopy.md](rileycx-better-microcopy.md) | better-microcopy | ux, ui-writing, microcopy, agent-skill |
 | [visual-explainer.md](visual-explainer.md) | visual-explainer | diagrams, html, agent-skill |
 | [yashsehgaldev-clear-agent-responses.md](yashsehgaldev-clear-agent-responses.md) | Agent responses that are easy to read and act on | communication, chat, writing, ux |
 

@@ -52,6 +52,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 | --- | --- |
 | [multi-agent-build](core/skills/multi-agent-build/SKILL.md) | Runs several agents on one repo: a lead owns the product model, writes specs, and builds what fits in one session. Larger work goes to workers on a cheaper model, one task each, and the lead's checks or a fresh reviewer accept each result. Ships an eval suite. |
 | [ui-craft](core/skills/ui-craft/SKILL.md) | A build-time routine for clean UI: start from what exists, cut what the user does not need, arrange, settle the states, then check the rendered screen. |
+| [better-microcopy](core/skills/better-microcopy/SKILL.md) | Writes and reviews the text inside a product: buttons, labels, errors, empty states, confirmations, and notifications. Adapted from rileycx/better-microcopy (0BSD). |
 | [deep-prompt](core/skills/deep-prompt/SKILL.md) | Aims and deepens a costly-to-get-wrong task before running it: check the goal and unstated assumptions, ask for deeper work, and for high stakes add a blind critique. |
 | [prompt-breakdown](core/skills/prompt-breakdown/SKILL.md) | Breaks down a larger coding prompt: intent before coding, then the outcome, decisions, and talking points. Needs [one line in your agent instructions](#prompt-breakdown). |
 | [mcp-server-design](core/skills/mcp-server-design/SKILL.md) | Builds or audits an MCP server's tools: measure the live tool list, check that a model picks the right tool, then apply the design checklist. |
@@ -95,6 +96,7 @@ Also in `core/`: the [rrstack](core/skills/rrstack/SKILL.md) skill for working i
 - `agent-history` is inspired by [Atel](https://github.com/grahamhelton/atel/tree/33cec48b66efe43659087c74a75d5e0455596f25) and does not include Atel's code.
 - `review-lenses` is inspired by [a post by @cto_junior](https://x.com/cto_junior/status/2136894779598450762). Its wording and examples are our own.
 - `learn-80-20` is inspired by [a post by @suraj_sharma14](https://x.com/suraj_sharma14/status/2137031714115600591).
+- `better-microcopy` is adapted from Riley Hennigh's [better-microcopy](https://github.com/rileycx/better-microcopy/tree/f9b2acd00367720aee73ebc77cc2619f1fd75f0e) ([0BSD](https://github.com/rileycx/better-microcopy/blob/f9b2acd00367720aee73ebc77cc2619f1fd75f0e/LICENSE)).
 
 Each imported folder carries its license.
 

@@ -38,6 +38,7 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/problem-lenses/` | Think a problem through with five frameworks, then merge the findings into one page sorted by known or unknown and by risk |
 | `skills/deep-prompt/` | Check the goal and assumptions, ask for deeper work, and for high stakes run a blind critique. Tiered by stakes |
 | `skills/ui-craft/` | Build-time UI routine: start from what exists, cut, arrange, settle the states, check the rendered screen. `ux-review` is the post-build companion |
+| `skills/better-microcopy/` | Write and review the text inside a product. Adapted from rileycx/better-microcopy (0BSD) |
 | `commands/` | Claude Code slash commands. `open.md` opens the most recently mentioned PR, issue, file, or URL (macOS). `next-uc.md` and `update-model.md` are symlinks into the product-model skill templates |
 | `agents/` | Subagents for keeping a product model and for writing skills |
 | `hooks/hooks.json` | Claude Code hooks the plugin installs: `keep-focus` repeats the session goal on each prompt and after compaction. Not installed by `bin/sync` |
