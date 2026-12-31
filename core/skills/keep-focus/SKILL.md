@@ -32,7 +32,7 @@ FOCUS
 | `park` | A side idea comes up. One line on stdin. You may do this without asking. Run one at a time |
 | `decide` | You made a choice alone. The decision, then `Why:` and `Undo:` lines |
 | `waiting` | You need the owner. The reason on stdin. Their next prompt ends the wait |
-| `done` | "Done when" is met and checked. The goal stays until the owner clears it |
+| `done` | "Done when" is met and checked. The goal stays until the owner clears it. If they say it is not done, run `set` again with their words |
 | `show` | The owner asks for the focus, what is parked, or what you decided |
 | `clear` | The owner asks, or agrees that the goal is done. Prints the parked items and decisions first |
 
@@ -47,7 +47,8 @@ FOCUS
 `Keep going: yes` means the owner said yes once to the whole goal. Propose it with a "Done when" when they want fewer interruptions, and store it only after they confirm. The yes covers the routine steps to "Done when", inside the permissions they already gave. It never widens them and never overrides a stricter repo or owner rule.
 
 - **Decide, record, carry on.** Rate each choice with [decision-tree](../decision-tree/SKILL.md). Easily undone, small blast radius, cheap if wrong: decide, run `decide`, continue. Otherwise split the work into low-risk chunks and stop only at the step that cannot be undone.
-- **Always stop for:** going live, spending past the limit, deletes that cannot be recovered, private data going somewhere new, sign-ins only the owner can do, and product choices that are hard to undo. Run `waiting`, then carry on with other work on the goal.
+- **Always stop for:** going live, spending past the limit, deletes that cannot be recovered, private data going somewhere new, messages or posts to other people that they did not ask for, sign-ins only the owner can do, and product choices that are hard to undo. Run `waiting`, then carry on with other work on the goal.
+- **Main agent only.** Subagents share this record. They never run `focus.py`; they report back and you record it.
 - **Batch questions:** one message, each question with your recommended answer.
 - **Before you say done:** a fresh reviewer that did not do the work checks the result against "Done when". Then run `done` and send one summary: the result, each decision you made alone and how to undo it, and what is unverified.
 
@@ -81,7 +82,7 @@ Finishing side work never finishes the goal.
 
 ## What enforces it
 
-In Claude Code, a hook repeats the focus on every prompt and after compaction. With `Keep going: yes` and a "Done when", it also pushes back once when you stop before the goal is done or waiting, and logs each push-back. Every other session stops as usual. The rrstack plugin installs it. With `bin/sync` or a copied folder, the owner adds it to `~/.claude/settings.json` once. Merge it into any `hooks` already there:
+In Claude Code, a hook repeats the focus on every prompt and after compaction. With `Keep going: yes` and a "Done when", it also pushes back when you stop before the goal is done or waiting, at most once per owner prompt, and logs it. It stays quiet while background work or a scheduled wake-up is pending. Every other session stops as usual. The rrstack plugin installs it. With `bin/sync` or a copied folder, the owner adds it to `~/.claude/settings.json` once. Merge it into any `hooks` already there:
 
 ```json
 {

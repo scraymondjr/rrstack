@@ -3,6 +3,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parents[1]
@@ -172,7 +173,7 @@ class FocusTest(unittest.TestCase):
         self.assertIsNone(self.stop())
         self.focus("set", "Old style goal\nDone when: shipped")
         self.assertIsNone(self.stop())
-        self.assertNotIn("The owner approved this goal once", self.hook())
+        self.assertNotIn("Keep going is recorded as approved", self.hook())
         self.focus("set", "Goal\nKeep going: yes")  # No "Done when", nothing to check against.
         self.assertIsNone(self.stop())
         for value in ("no", "on hold", "yes, unless it gets hard"):
@@ -183,7 +184,7 @@ class FocusTest(unittest.TestCase):
 
     def test_stop_pushes_back_once_then_lets_go(self):
         self.set_opted_in()
-        self.assertIn("The owner approved this goal once", self.hook())
+        self.assertIn("Keep going is recorded as approved", self.hook())
         self.assertIn("Done when: all tests pass", self.stop())
         self.assertIsNone(self.stop())
         self.assertIsNone(self.stop(active=True))
@@ -242,6 +243,46 @@ class FocusTest(unittest.TestCase):
         self.focus("set", "Done when: never\n", code=1)
         self.focus("set", "Goal", session="", code=1)
         self.assertEqual(self.hook(), "")
+
+    WOKEN = ("<task-notification>\n<task-id>x</task-id>", '<agent-message from="helper">done</agent-message>')
+
+    def event(self, event, **fields):
+        return self.hook(event=event, stdin=json.dumps({"session_id": "one", "hook_event_name": event, **fields}))
+
+    def test_background_wake_does_not_end_waiting_or_rearm(self):
+        self.focus("set", "Ship it\nDone when: it works\nKeep going: yes\n")
+        self.assertIn("block", self.event("Stop"))
+        self.focus("waiting", "approval to go live")
+        for prompt in self.WOKEN:
+            shown = self.event("UserPromptSubmit", prompt=prompt)
+            self.assertIn("waiting on the owner: approval to go live", shown)
+            self.assertNotIn("Always stop for", shown)
+        self.assertTrue(json.loads(self.record().read_text())["pushed_back"])
+        self.assertEqual(self.event("Stop"), "")
+        self.assertNotIn("waiting on the owner", self.event("UserPromptSubmit", prompt="go ahead"))
+        self.assertIn("block", self.event("Stop"))
+
+    def test_stop_is_quiet_while_background_work_runs(self):
+        self.focus("set", "Ship it\nDone when: it works\nKeep going: yes\n")
+        self.assertEqual(self.event("Stop", background_tasks=[{"id": "x"}]), "")
+        self.assertEqual(self.event("Stop", session_crons=[{"id": "x"}]), "")
+        self.assertIn("block", self.event("Stop", background_tasks=[], session_crons=[]))
+
+    def test_done_survives_the_owners_next_prompt(self):
+        self.focus("set", "Ship it\nDone when: it works\nKeep going: yes\n")
+        self.assertIn("block", self.event("Stop"))
+        self.focus("done")
+        self.event("UserPromptSubmit", prompt="thanks")
+        self.assertEqual(self.event("Stop"), "")
+
+    def test_parallel_writes_are_all_kept(self):
+        self.focus("set", "Ship it")
+        with ThreadPoolExecutor(20) as pool:
+            list(pool.map(lambda i: self.focus("park", f"idea {i}"), range(20)))
+        self.assertEqual(len(json.loads(self.record().read_text())["parked"]), 20)
+
+    def test_unclear_keep_going_says_it_is_off(self):
+        self.assertIn("push-back on stopping is off", self.focus("set", "Ship it\nKeep going: yes, but ask before pushing"))
 
 
 if __name__ == "__main__":
