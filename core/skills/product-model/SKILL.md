@@ -19,6 +19,8 @@ Read `reference/format.md` when writing or editing files, `reference/agentic.md`
 
 The companion skill is [product-discovery](../product-discovery/SKILL.md). It checks whether this is the right thing to build, and whether what is being built still matches, before the first spec, during the build, and after launch. Its notes live in `product/discovery/`.
 
+For a use case whose failure would matter (sign-in, money, data, sync, integrations, background jobs, agents), use [diagnosability](../diagnosability/SKILL.md) when writing its spec and again before calling it `verified`. Its failure table goes in the spec under `## Diagnosis`.
+
 ## The model
 
 **What it is** (`product/product.yaml` and `product/direction.md`): the name, one sentence, and where the product is going. `product.yaml` can point at a vision or decision documents the repo already has, so nothing has to move. See `reference/format.md`.

@@ -9,6 +9,7 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/idea-teardown/` | How a link works, who it is for, and what ideas it suggests |
 | `skills/product-model/` | Product-model skill, imported intact (templates, examples, `scripts/status.py`) |
 | `skills/product-discovery/` | Companion to product-model. Checks that the app is the right thing to build, and that the build still matches. Templates for `product/discovery/` live in the skill folder |
+| `skills/diagnosability/` | How each failure of a feature is noticed and its causes told apart: failure table for the spec, build criteria, and a review drill |
 | `skills/multi-agent-build/` | Lead, worker, and reviewer handoffs, with an optional coordinator and orchestrator split. The lead owns the discovery notes. Queue, brief, proof, and `AGENTS.md` templates and an eval suite live in the skill folder |
 | `skills/visual-explainer/` | HTML diagrams and visual explanations, copied from Nico Bailon's visual-explainer (MIT) |
 | `skills/prompt-breakdown/` | For larger coding prompts: state the intent before coding, then report outcome, decisions, and talking points |
