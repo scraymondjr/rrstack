@@ -41,7 +41,7 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/better-microcopy/` | Write and review the text inside a product. Adapted from rileycx/better-microcopy (0BSD) |
 | `commands/` | Claude Code slash commands. `open.md` opens the most recently mentioned PR, issue, file, or URL (macOS). `next-uc.md` and `update-model.md` are symlinks into the product-model skill templates |
 | `agents/` | Subagents for keeping a product model and for writing skills |
-| `hooks/hooks.json` | Claude Code hooks the plugin installs: `keep-focus` repeats the session goal on each prompt and after compaction. Not installed by `bin/sync` |
+| `hooks/hooks.json` | Claude Code hooks the plugin installs: `keep-focus` repeats the session goal on each prompt and after compaction, and on Stop pushes back once if an opted-in goal is not done. Not installed by `bin/sync` |
 | `mcp/` | Example MCP configs. Not installed by `bin/sync` and not loaded by the plugin |
 | `.claude-plugin/plugin.json` | Claude Code plugin manifest. The plugin root is this directory |
 

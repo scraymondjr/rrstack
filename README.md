@@ -59,7 +59,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 | [eval-skill](core/skills/eval-skill/SKILL.md) | Evaluates a skill or a change to one with blind runs, an A/A noise floor, swapped-order A/B, and a held-out set. |
 | [agent-history](core/skills/agent-history/SKILL.md) | Ingests Claude Code and Codex session logs into SQLite, redacts secrets, and reports repeated commands, token cost, and runaway sessions. [Details](#agent-session-history). |
 | [artifact-source-map](core/skills/artifact-source-map/SKILL.md) | Records where each extracted field in an artifact came from. |
-| [keep-focus](core/skills/keep-focus/SKILL.md) | Holds a session to one main goal you set, parks side ideas, and names drift. In Claude Code a hook repeats the goal on every prompt. [Turn on the hook](#keep-focus). |
+| [keep-focus](core/skills/keep-focus/SKILL.md) | Holds a session to one main goal you set, parks side ideas, and names drift. Approve a goal once and the agent carries it to "Done when", stopping only for your decisions. In Claude Code a hook repeats the goal on every prompt. [Turn on the hook](#keep-focus). |
 | [layered-architecture](core/skills/layered-architecture/SKILL.md) | Puts every package in a numbered layer and fails on upward dependencies, package cycles, and unassigned packages, checked against the real import graph. |
 
 ### Review and verify
@@ -110,7 +110,7 @@ Before coding a prompt that adds a feature or has several requirements, load the
 
 ### keep-focus
 
-`/keep-focus design the general framework` sets the goal for this session (`/rrstack:keep-focus` if another command has the short name). With no text, the agent proposes a goal and you confirm it.
+`/keep-focus design the general framework` sets the goal for this session (`/rrstack:keep-focus` if another command has the short name). With no text, the agent proposes a goal and you confirm it. Add `Keep going: yes` and a "Done when" to approve the routine steps once: the agent logs its own decisions and stops only for yours.
 
 The plugin installs the hook that repeats the goal. `bin/sync` links files and does not edit your settings, so add the hook once from [What enforces it](core/skills/keep-focus/SKILL.md#what-enforces-it). Without the hook, including in Codex, Cursor, and Gemini CLI, the skill works by instruction only and is not enforced.
 
