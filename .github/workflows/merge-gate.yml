@@ -6,10 +6,20 @@ name: merge-gate
 # workflow_run always uses this file and bin/merge-gate from the default branch,
 # so a pull request cannot change its own gate. It runs after either workflow, so
 # the order they finish in does not matter, and running twice is harmless.
+#
+# Other repos call this file through workflow_call. bin/enroll-repos adds their caller
+# files. There, github.* and the token belong to the calling repo, and
+# job.workflow_sha is the rrstack commit of this file.
 on:
   workflow_run:
     workflows: [ci, claude-review]
     types: [completed]
+  workflow_call:
+    inputs:
+      ci_workflows:
+        description: Paths of the CI workflows that must pass, separated by spaces.
+        type: string
+        required: true
 
 permissions: {}
 
@@ -31,12 +41,20 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Get bin/merge-gate from the rrstack commit that holds this workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RRSTACK_SHA: ${{ job.workflow_sha }}
+        run: |
+          gh api "repos/scraymondjr/rrstack/contents/bin/merge-gate?ref=${RRSTACK_SHA:?}" -H "Accept: application/vnd.github.raw+json" > "$RUNNER_TEMP/merge-gate"
       - name: Merge if every rule holds
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
-        run: python3 bin/merge-gate merge
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          CI_WORKFLOWS: ${{ inputs.ci_workflows || '.github/workflows/ci.yml' }}
+        run: python3 "$RUNNER_TEMP/merge-gate" merge
 
   # A merge made with GITHUB_TOKEN does not start the push run on main.
   # workflow_dispatch is an exception to that rule, so start ci that way.
@@ -48,7 +66,16 @@ jobs:
     permissions:
       actions: write
     steps:
-      - name: Start ci on main
+      - name: Start ci on the default branch
+        # Another repo's ci may not have workflow_dispatch. The merge is already done.
+        continue-on-error: ${{ github.repository != 'scraymondjr/rrstack' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/dispatches" -f ref=main
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          CI_WORKFLOWS: ${{ inputs.ci_workflows || '.github/workflows/ci.yml' }}
+        run: |
+          status=0
+          for path in $CI_WORKFLOWS; do
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/${path##*/}/dispatches" -f ref="$DEFAULT_BRANCH" || status=1
+          done
+          exit "$status"

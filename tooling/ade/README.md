@@ -1,5 +1,7 @@
 # ADE
 
+**The app in daily use is in [`live/`](live/README.md).** It shows every project, runs agents, and has steps, chats and terminals. The rest of this page is about the older single-project app.
+
 ADE is the project workbench: a local page for following one project, asking questions, and recording decisions. The working app is the single-project Node server in this folder. The target is a chief of staff that works across every project, shown in [`DESIGN.md`](DESIGN.md).
 
 Read [`AGENTS.md`](AGENTS.md) before changing the app. Design decisions live in [`DESIGN.md`](DESIGN.md).

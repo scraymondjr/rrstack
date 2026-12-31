@@ -1,0 +1,6 @@
+# actionlint 1.7 does not know this property yet. GitHub documents it:
+# https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context
+paths:
+  .github/workflows/*.yml:
+    ignore:
+      - 'property "workflow_sha" is not defined'
