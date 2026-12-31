@@ -4,7 +4,7 @@ This file may be named `AGENTS.md` or copied as `CLAUDE.md`. It is the source of
 
 ## Before you write code
 
-1. Read `product/` first: `milestones.md`, the current milestone's use cases, their specs, and the technical files those use cases point at (`data.md`, `interface.md`, `workflow.md`, and `policy.md` if it exists).
+1. Read `product/` first: `product.yaml` and the direction it names, `milestones.md`, the current milestone's use cases, their specs, and the technical files those use cases point at (`data.md`, `interface.md`, `workflow.md`, and `policy.md` if it exists).
 2. Run `python scripts/status.py` (or `python scripts/status.py --next`) and start from the **next unverified use case in the current milestone**. Do not start a planned use case in a later milestone while the current one is still open, unless the human explicitly redirects you.
 3. Stay at the "what exists" level in every `product/` file. Describe entities, screens or tools, workflows, and outcomes. Do not put frameworks, table names, component names, queue libraries, prompt text, or folder paths into the model.
 

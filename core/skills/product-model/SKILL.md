@@ -21,6 +21,8 @@ The companion skill is [product-discovery](../product-discovery/SKILL.md). It ch
 
 ## The model
 
+**What it is** (`product/product.yaml` and `product/direction.md`): the name, one sentence, and where the product is going. `product.yaml` can point at a vision or decision documents the repo already has, so nothing has to move. See `reference/format.md`.
+
 **Technical** (Markdown in `product/technical/`):
 
 - **Data** — entities, fields, relationships, ownership and visibility. For an agent: memory and state it may read or write.
@@ -63,17 +65,18 @@ The script is in this skill at `scripts/status.py` (Python 3.10+, stdlib only). 
 1. Copy `templates/product/` to the repo's `product/` for a classic app. For an agentic product, copy `templates/agentic/` to `product/` instead (policy included). For a mixed app (screens plus an operator agent), start from `templates/product/`, keep `policy.md`, and add tools and channels to `interface.md` — one `product/` tree, not two models.
 2. Copy `templates/AGENTS.md` and `templates/CLAUDE.md` to the repo root. Copy `scripts/status.py` to the repo's `scripts/status.py`.
 3. Optionally copy `templates/claude-commands/` into `.claude/commands/` so `/next-uc` and `/update-model` are available in Claude Code.
-4. Fill data, interface, and workflow (and policy if an agent can act). Write use cases and specs, assign a first milestone, leave the rest on the backlog.
+4. Fill `product.yaml` and `direction.md` from what the human told you. Fill data, interface, and workflow (and policy if an agent can act). Write use cases and specs, assign a first milestone, leave the rest on the backlog.
 5. Run `python scripts/status.py --check`. A brand-new scaffold with no use cases yet should pass and tell you to add one.
 
 ### B. Model an existing idea or codebase
 
 1. Read the existing docs and code. Do not invent product decisions. If something is unspecified or sources disagree, record it as an **open question** in the relevant technical or milestone file (and in the use case `notes` if it blocks that UC).
-2. Draft the technical files from what actually exists or is explicitly specified. Stay at "what exists."
-3. Write use cases, specs, and flows that cover the stated jobs. Give each a traceability block.
-4. Set statuses **honestly**. A mock, a canvas, a marketing page, or an illustrative screenshot is not `verified`, and is not `done` for the real product. If only a prototype of a slice exists, `building` or a noted prototype-level `done` may be fair; say so in `notes`. Prefer `planned` when nothing runnable exists.
-5. Group use cases into milestones with exit tests taken from the sources, or drafted as open questions if no exit test was written.
-6. Run `python scripts/status.py --check` and fix warnings. Report the next unverified use case, the open questions, and any contradictions you found.
+2. Write `product.yaml`. If the repo already has a vision, roadmap or decision documents, point at them. Write `direction.md` only when there is none, and only from what the sources say.
+3. Draft the technical files from what actually exists or is explicitly specified. Stay at "what exists."
+4. Write use cases, specs, and flows that cover the stated jobs. Give each a traceability block.
+5. Set statuses **honestly**. A mock, a canvas, a marketing page, or an illustrative screenshot is not `verified`, and is not `done` for the real product. If only a prototype of a slice exists, `building` or a noted prototype-level `done` may be fair; say so in `notes`. Prefer `planned` when nothing runnable exists.
+6. Group use cases into milestones with exit tests taken from the sources, or drafted as open questions if no exit test was written.
+7. Run `python scripts/status.py --check` and fix warnings. Report the next unverified use case, the open questions, and any contradictions you found.
 
 ### C. Session start
 
