@@ -214,6 +214,9 @@ def hook() -> None:
 
 def run(command: str) -> None:
     path = record_path(os.environ.get("CLAUDE_CODE_SESSION_ID"))
+    if command != "set" and not path.exists():
+        print("No focus is set for this session.")
+        return
     text = sys.stdin.read() if command in {"set", "park", "decide", "waiting"} else ""  # Before the lock, so it is held briefly.
     with locked(path):
         apply(command, path, text)
