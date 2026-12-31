@@ -18,7 +18,7 @@ Written 2026-12-24 for Stephen. Planning only: nothing was bought, deployed, com
 | AppModel JSON schema is UC-01, built before anything runs | A small typed resource definition per app; full schema only at the Door B gate |
 | Pillar 2 (agent-to-agent) at M4, after public launch | Thinnest pillar 2 proof (chore swap) inside the first slice |
 | 14 Core checklist items block from the first app | 12 block for v0.1, the A2A card joins at the swap step, webhooks carry a recorded exception |
-| 24 infrastructure components behind ports | One concrete default stack, portability held at four seams |
+| 24 logical components behind ports | One concrete default stack, portability held at four seams |
 | 43 use cases planned | About 8 active as kit capabilities; the rest parked with a named trigger |
 
 **Top decisions for Stephen** (details and defaults in section 5)
@@ -208,7 +208,7 @@ The goal is to stay portable. The chore chart's code already says Supabase (`aut
 | Identity | Agents must not care who issues tokens | Standard OAuth and OIDC tokens verified from published keys; no vendor claim names outside `adapter-supabase` |
 | The agent surface | This is the product | MCP, OpenAPI, A2A, RFC 9457 are standards by definition |
 
-Everywhere else, **pick the default and move on**: Supabase for Postgres, human sign-in and the agent OAuth server; one Cloudflare Worker for REST, MCP, A2A, discovery files and static assets. Reasons: the stack gate already scored it (`chore-chart/docs/decisions/stack-gate.md`), listkit already uses it, and it runs locally. Writing 24 ports up front (`product/technical/infrastructure.md` section 2) is cost with no buyer. A second adapter is written only when a real trigger fires.
+Everywhere else, **pick the default and move on**: Supabase for Postgres, human sign-in and the agent OAuth server; one Cloudflare Worker for REST, MCP, A2A, discovery files and static assets. Reasons: the stack gate already scored it (`chore-chart/docs/decisions/stack-gate.md`), listkit already uses it, and it runs locally. Writing 24 ports up front (`product/technical/components.md`) is cost with no buyer. A second adapter is written only when a real trigger fires.
 
 **Traps and where each is handled**
 
@@ -454,7 +454,7 @@ Six decisions unblock everything through Phase 1. Each except decision 3 has a d
 | 5 | **The old M1 is 13 use cases with a two-week live exit test, a signed A2A card, webhooks and a conformance runner.** The model itself says "if it proves too big, split it" | `milestones.md` M1 | Replaced by 1a, 1b, 1c with a gate after each |
 | 6 | **Pillar 2 is called core but scheduled fourth**, after a public launch with strangers | D16 versus D11 | A two-agent chore swap proves the mechanism in week 5 with no counterparty, no email bridge, no legal exposure |
 | 7 | **Dispute-grade hash-chained logs, counterparty trust levels, an email bridge and AP2 mapping are specified for a product with no users** | UC-34, UC-38, UC-39, UC-42; data entities `DisputeCase`, `HumanChannelMessage` | Parked. An append-only audit table is enough until a real outside counterparty exists |
-| 8 | **24 logical components, each behind a port** | `technical/infrastructure.md` section 2 | Four seams (2.6). An adapter is written when its trigger fires |
+| 8 | **24 logical components, each behind a port** | `technical/components.md` | Four seams (2.6). An adapter is written when its trigger fires |
 | 9 | **Two meanings of A3.** In the app model A3 is "forbidden on every channel". In the deploy thinking A3 is "human-only" | `technical/policy.md` autonomy ladder; the VPS deploy design, section 2 | One ladder everywhere: A3 = agents are always refused, and a human may do it. Things nobody may do (edit an audit row) are not a tier, they are invariants the database enforces |
 | 10 | **Checklist items I could not confirm against the current specs**, for example MCP `server/discover` with `ttlMs` and `cacheScope`, the authenticated extended card, and a required card signature | `technical/agent-ready.md` AR-01, AR-05 | **Unverified.** Each conformance check is written from the standard's current docs at build time, and the checklist is corrected to match |
 | 11 | **A small defect that shows the model was not re-read:** chore chart `AGENTS.md` says the stack is unchosen after D18 chose it | `chore-chart/AGENTS.md` | Fix in Phase 0 row 0.5. Also a signal: `status.py --check` passing does not mean the model is coherent |

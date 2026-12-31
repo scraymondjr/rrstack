@@ -13,6 +13,11 @@ A verdict counts only as an artifact of a claude-review.yml run. That
 workflow has only triggers that run the file on main, so a pull request
 cannot supply its own version. Comments are never read as verdicts.
 
+Other repos run this script too. bin/enroll-repos gives them caller files with
+the same names, and those call the workflows here. A run then still has the
+path, title, event, and branch of the caller file in its own repo, so the same
+checks apply. DEFAULT_BRANCH and CI_WORKFLOWS come from the workflow.
+
 Pull request code is fetched as git objects to list changed paths. It is
 never checked out or run. Text from a pull request is data: it reaches this
 script through the API or the environment, never through a shell command.
@@ -33,11 +38,12 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
 OWNER = "scraymondjr"
-BASE = "main"
+HOME_REPO = "scraymondjr/rrstack"
+BASE = os.environ.get("DEFAULT_BRANCH", "main")
 OPT_OUT_LABEL = "no-automerge"
-CI_WORKFLOW = ".github/workflows/ci.yml"
+# Paths separated by spaces. Every one must pass.
+CI_WORKFLOWS = os.environ.get("CI_WORKFLOWS", ".github/workflows/ci.yml").split()
 REVIEW_WORKFLOW = ".github/workflows/claude-review.yml"
 # Both events always run the workflow file on the default branch.
 REVIEW_EVENTS = {"workflow_run", "issue_comment"}
@@ -51,6 +57,15 @@ LOW_PATH = re.compile(r"(?:.*/)?readme\.md|(?:brain|references|docs)/.+|(?:core|
 # Never low, even inside an allowed folder.
 PROTECTED_DIR = re.compile(r"\..*|bin|(?:.*-)?(?:agents|commands|hooks|mcp)", re.I)
 PROTECTED_NAME = re.compile(r"(?:agents|claude|gemini)(?:\.[a-z]+)?\.md|review\.md|contributing\.md|\..*", re.I)
+# Other repos have their own layouts, so they get a shorter allowlist and more protected names.
+ENROLLED_LOW_PATH = re.compile(r"(?:.*/)?readme\.md|docs?/.+", re.I)
+# Anywhere in a folder or file name, because agents name these many ways: `my_skills`, `SystemPrompt.md`.
+# Rules and scripts must be whole words, so that `typescript.md` is still documentation.
+ENROLLED_PROTECTED_WORD = re.compile(
+    r"agent|claude|codex|command|conventions|copilot|cursor|gemini|hook|instruction|issue_template|mcp|plugin|prompt"
+    r"|pull_request_template|security|skill|warp|workflow|(?:^|[-_.])(?:rules?|scripts?)(?=$|[-_.])",
+    re.I,
+)
 LICENSE_PART = re.compile(r"licen[sc]e|copying|copyright|notice|attribution|credits|authors|third[-_]party", re.I)
 FILE_MODES = {"000000", "100644"}
 
@@ -66,18 +81,20 @@ VERDICT_RE = re.compile(
 )
 
 
-def path_problem(path: str) -> str | None:
+def path_problem(path: str, repo: str) -> str | None:
     """Why this path is not low risk, or None when it is."""
     if not SAFE_PATH.fullmatch(path):
         return "has unusual characters"
     *dirs, name = path.split("/")
     if any(PROTECTED_DIR.fullmatch(part) for part in dirs) or PROTECTED_NAME.fullmatch(name):
         return "is a protected path"
+    if repo != HOME_REPO and any(ENROLLED_PROTECTED_WORD.search(part) for part in [*dirs, name]):
+        return "is a protected path"
     if any(LICENSE_PART.search(part) for part in [*dirs, name]):
         return "is a license or attribution file"
     if not name.lower().endswith(".md"):
         return "is not Markdown"
-    if not LOW_PATH.fullmatch(path):
+    if not (LOW_PATH if repo == HOME_REPO else ENROLLED_LOW_PATH).fullmatch(path):
         return "is not on the low-risk list"
     return None
 
@@ -92,10 +109,10 @@ def parse_changes(raw: str) -> list[tuple[str, str, str]]:
     return changes
 
 
-def change_problems(changes: list[tuple[str, str, str]]) -> list[str]:
-    problems = [] if changes else ["no changed files, or no single merge base with main"]
+def change_problems(changes: list[tuple[str, str, str]], repo: str) -> list[str]:
+    problems = [] if changes else ["no changed files, or no single merge base with the default branch"]
     for old_mode, new_mode, path in changes:
-        problem = path_problem(path)
+        problem = path_problem(path, repo)
         # Anything but a plain file: symlink, submodule, executable, or a mode change.
         if problem is None and not {old_mode, new_mode} <= FILE_MODES:
             problem = "is not a plain file or changes its file mode"
@@ -120,31 +137,35 @@ def verdict_problem(text: str | None) -> str | None:
     return None
 
 
-def ci_problem(runs: list[dict], sha: str, repo: str) -> str | None:
-    """Why ci has not passed on this commit, or None when it has.
+def ci_problem(runs: list[dict], sha: str, repo: str, workflows: list[str] = CI_WORKFLOWS) -> str | None:
+    """Why ci has not passed on this commit, or None when every ci workflow has.
 
     The push run is required because it runs the ci.yml in the commit itself.
     A pull_request run can use a ci.yml from whatever base branch was set then.
     Runs from forks are ignored: a fork can hold the same commit.
     """
-    newest: dict[str, dict] = {}
-    for run in runs:
-        from_here = (run["head_repository"] or {}).get("full_name") == repo
-        if from_here and run["head_sha"] == sha and run["path"] == CI_WORKFLOW:
-            if run["event"] not in newest or run["id"] > newest[run["event"]]["id"]:
-                newest[run["event"]] = run
-    if "push" not in newest:
-        return "ci has no push run on this commit"
-    for event, run in sorted(newest.items()):
-        if run["status"] != "completed":
-            return f"ci ({event}) is still running"
-        if run["conclusion"] != "success":
-            return f"ci ({event}) did not pass"
+    if not workflows:
+        return "no ci workflow is set"
+    for path in workflows:
+        ci = Path(path).stem
+        newest: dict[str, dict] = {}
+        for run in runs:
+            from_here = (run["head_repository"] or {}).get("full_name") == repo
+            if from_here and run["head_sha"] == sha and run["path"] == path:
+                if run["event"] not in newest or run["id"] > newest[run["event"]]["id"]:
+                    newest[run["event"]] = run
+        if "push" not in newest:
+            return f"{ci} has no push run on this commit"
+        for event, run in sorted(newest.items()):
+            if run["status"] != "completed":
+                return f"{ci} ({event}) is still running"
+            if run["conclusion"] != "success":
+                return f"{ci} ({event}) did not pass"
     return None
 
 
 def is_review_run(run: dict, repo: str) -> bool:
-    """True when the run used main's claude-review.yml in this repository."""
+    """True when the run used the default branch's claude-review.yml in this repository."""
     return (
         run["path"] == REVIEW_WORKFLOW
         and run["event"] in REVIEW_EVENTS
@@ -206,7 +227,7 @@ def merge_problems(
     if any(label["name"].lower() == OPT_OUT_LABEL for label in pr["labels"]):
         problems.append(f"it has the `{OPT_OUT_LABEL}` label")
     problems += [problem for problem in (ci_problem(ci_runs, sha, repo), verdict_problem(review)) if problem]
-    return problems + change_problems(changes)
+    return problems + change_problems(changes, repo)
 
 
 # GitHub and git access. Everything above is pure and covered by --self-test.
@@ -233,7 +254,9 @@ def get_all(path: str, key: str | None = None) -> list[dict]:
 
 
 def git(*args: str) -> str:
-    result = subprocess.run(["git", *args], cwd=REPO_ROOT, check=True, stdout=subprocess.PIPE)
+    # Runs in the checkout of the repo being gated. gh supplies GH_TOKEN if a private repo asks for it.
+    login = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential")
+    result = subprocess.run(["git", *login, *args], check=True, stdout=subprocess.PIPE)
     return os.fsdecode(result.stdout)
 
 
@@ -324,7 +347,7 @@ def review_target() -> int:
         print("::notice title=Claude review skipped::The CLAUDE_CODE_OAUTH_TOKEN secret is not set.")
         summarize(
             f"No review of #{pr['number']}: the `CLAUDE_CODE_OAUTH_TOKEN` secret is not set. "
-            "This is not an approval. CONTRIBUTING.md has the setup steps."
+            "This is not an approval. CONTRIBUTING.md in rrstack has the setup steps."
         )
         return 0
     append_env_file("GITHUB_OUTPUT", f"number={pr['number']}\nsha={pr['head']['sha']}")
@@ -344,7 +367,7 @@ def merge(repo: str, number: int, sha: str) -> bool:
 def run_gate() -> int:
     repo = os.environ["GITHUB_REPOSITORY"]
     run = get(f"repos/{repo}/actions/runs/{int(os.environ['RUN_ID'])}")
-    if run["path"] == CI_WORKFLOW:
+    if run["path"] in CI_WORKFLOWS:
         shas = {run["head_sha"]}
     elif is_review_run(run, repo):
         names = [item["name"] for item in get_all(f"repos/{repo}/actions/runs/{run['id']}/artifacts", "artifacts")]
@@ -359,7 +382,11 @@ def run_gate() -> int:
         for number in [pr["number"] for pr in open_pulls(repo, sha)]:
             found = True
             changes = list_changes(sha)
-            ci_runs = get_all(f"repos/{repo}/actions/workflows/ci.yml/runs?head_sha={sha}", "workflow_runs")
+            ci_runs = [
+                ci_run
+                for path in CI_WORKFLOWS
+                for ci_run in get_all(f"repos/{repo}/actions/workflows/{Path(path).name}/runs?head_sha={sha}", "workflow_runs")
+            ]
             approved, review = find_review(repo, sha)
             newer = newer_review_problem(review_runs_since(repo, approved), repo, number, sha, approved) if review else None
             # Read the pull request last, so labels and state are as fresh as possible.
@@ -386,7 +413,8 @@ def run_gate() -> int:
 
 def self_test() -> int:
     failures: list[str] = []
-    repo, sha, other = "octo/demo", "a" * 64, "b" * 64
+    repo, sha, other = HOME_REPO, "a" * 64, "b" * 64
+    ci_path = CI_WORKFLOWS[0]
 
     def pull(**changes: object) -> dict:
         pr = {
@@ -397,7 +425,7 @@ def self_test() -> int:
 
     def run(event: str, conclusion: str | None = "success", **changes: object) -> dict:
         status = "completed" if conclusion else "in_progress"
-        base = {"id": 1, "path": CI_WORKFLOW, "event": event, "head_sha": sha, "head_repository": {"full_name": repo}}
+        base = {"id": 1, "path": ci_path, "event": event, "head_sha": sha, "head_repository": {"full_name": repo}}
         return {**base, "status": status, "conclusion": conclusion, **changes}
 
     def review(verdict: str = "approve", risk: str = "low", findings: str = "- none") -> str:
@@ -478,6 +506,47 @@ def self_test() -> int:
     expect(False, "mergeable not known", pr=pull(mergeable=None))
     expect(False, "wrong base", pr=pull(base={"ref": "other"}))
 
+    # Other repos: same rules, other low-risk paths, and usually 40-character SHA-1 commit ids.
+    theirs, sha1 = "octo/demo", "c" * 40
+    their_ci = [run("push", head_sha=sha1, head_repository={"full_name": theirs})]
+    enrolled = {"repo": theirs, "sha": sha1, "ci_runs": their_ci}
+    enrolled["pr"] = pull(head={"sha": sha1, "repo": {"full_name": theirs}})
+    their_docs = [edit("README.md"), edit("docs/guide/setup.md", "000000"), edit("packages/a/README.md"), edit("docs/agenda.md"), edit("docs/typescript.md")]
+    expect(True, "docs in another repo", **enrolled, changes=their_docs)
+    for path in (
+        "src/app.py", "docs/build.py", "docs/page.mdx", ".github/workflows/ci.yml", "scripts/README.md",
+        "AGENTS.md", "docs/CLAUDE.md", "REVIEW.md", "docs/REVIEW.md", "LICENSE.md", "docs/licenses/a.md",
+        "skills/a/README.md", "docs/SKILL.md", "docs/commands/a.md", "docs/hooks/a.md", ".claude/README.md",
+        "docs/prompts/a.md", "docs/style.instructions.md", "notes/a.md", "brain/a.md", "references/a.md",
+        "core/skills/x/SKILL.md", "content/post.md",
+        "docs/my_skills/a.md", "docs/cursor_rules/a.md", "docs/subagents/x.md", "docs/claude/commands.md",
+        "docs/system-prompt.md", "docs/pull_request_template.md", "docs/SECURITY.md", "docs/ISSUE_TEMPLATE/bug.md",
+        "docs/SystemPrompt.md", "docs/agentRules.md", "docs/prompts2/x.md", "myskills/README.md", "docs/CONVENTIONS.md",
+    ):  # fmt: skip
+        expect(False, f"path in another repo {path!r}", **enrolled, changes=[*their_docs, edit(path)])
+    for value, ok in ((sha, True), (sha1, True), ("a" * 41, False), ("a" * 63, False), ("A" * 40, False)):
+        if bool(SHA_RE.fullmatch(value)) != ok:
+            failures.append(f"commit id of length {len(value)}: expected {ok}")
+    raw = parse_changes(f":100644 100644 {sha1} {'d' * 40} M\0README.md\0")
+    if raw != [("100644", "100644", "README.md")]:
+        failures.append(f"raw diff parser with SHA-1 ids: {raw}")
+
+    two = [ci_path, ".github/workflows/lint.yml"]
+    lint = run("push", path=two[1])
+    for label, ok, runs, workflows in (
+        ("both passed", True, [run("push"), lint], two),
+        ("one never ran", False, [run("push")], two),
+        ("one failed", False, [run("push"), {**lint, "conclusion": "failure"}], two),
+        ("none set", False, [run("push")], []),
+    ):
+        if (ci_problem(runs, sha, repo, workflows) is None) != ok:
+            failures.append(f"several ci workflows, {label}: expected passed={ok}")
+
+    # The rubric for other repos repeats the verdict format, so check that it still parses.
+    rubric = (Path(__file__).resolve().parent.parent / "templates/enrolled-repo/REVIEW.md").read_text(encoding="utf-8")
+    if verdict_problem(rubric):
+        failures.append(f"templates/enrolled-repo/REVIEW.md: {verdict_problem(rubric)}")
+
     here = {"full_name": repo}
     trusted = run("workflow_run", path=REVIEW_WORKFLOW, head_branch=BASE, repository=here, head_repository=here)
     for label, ok, changes in (
@@ -486,7 +555,7 @@ def self_test() -> int:
         ("pull request's own workflow", False, {"event": "pull_request"}),
         ("push run", False, {"event": "push"}),
         ("another branch", False, {"head_branch": "evil"}),
-        ("another workflow", False, {"path": CI_WORKFLOW}),
+        ("another workflow", False, {"path": ci_path}),
         ("a fork", False, {"head_repository": {"full_name": "someone/demo"}}),
     ):
         if is_review_run({**trusted, **changes}, repo) != ok:
