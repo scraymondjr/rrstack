@@ -200,6 +200,7 @@ bin/sync --gemini                  # also link Gemini CLI and Antigravity
 RRSTACK_GEMINI=1 bin/sync
 bin/sync --uninstall               # remove symlinks that point into the selected layers
 bin/sync --gemini --uninstall      # include the Gemini links
+bin/sync --no-claude               # skip ~/.claude, when Claude Code has the plugin
 bin/sync --uninstall --dry-run
 # Links created from an extra checkout are removed only if you pass that checkout again:
 bin/sync --from ~/src/employer-agents --layers work --uninstall

@@ -1,0 +1,1163 @@
+#!/usr/bin/env python3
+"""Set up this machine to work with AI agents the rrstack way.
+
+    bin/setup                 ask, step by step, and change only what you approve
+    bin/setup --dry-run       print every change and make none
+    bin/setup --skills plugin --instructions add --secrets later
+                              choose without prompts (also works without a terminal)
+    bin/setup --undo          remove what bin/setup added
+    bin/setup --self-test     check this script offline, in a temporary HOME
+
+Steps: check tools, install skills (bin/sync or the Claude Code plugin), choose
+how secrets are handled, add a marked rrstack block to your global agent
+instructions, then print what is done and what is left.
+
+Answers are kept in $XDG_CONFIG_HOME/rrstack/setup.json (default ~/.config),
+outside the repo. That file holds names and IDs, never a secret. Secrets go to
+the vault's own UI or to the macOS `security` prompt, never through this script.
+
+macOS first. On Linux everything works except the login service and the
+approval dialog, so bin/vault-run refuses there. No Windows support.
+
+docs/secrets.md explains the secrets choices and their limits.
+"""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import secrets as random_source
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.request
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SYNC = REPO_ROOT / "bin" / "sync"
+VAULT_RUN = REPO_ROOT / "bin" / "vault-run"
+MACOS = sys.platform == "darwin"
+
+BEGIN = "<!-- rrstack:begin. Managed by rrstack bin/setup; text between these markers is replaced. -->"
+END = "<!-- rrstack:end -->"
+PROMPT_BREAKDOWN = (
+    "Before coding a prompt that adds a feature or has several requirements, "
+    "load the prompt-breakdown skill. Skip it for questions, small fixes, and follow-ups."
+)
+SECRET_RULES = {
+    "proxy": (
+        "Never ask for, print, or write down a secret. When a command needs a key, run it as "
+        "`{vault_run} --bundle <name> -- <command>`: the owner approves each run and the proxy adds the key. "
+        "If no bundle covers the service, ask the owner to add the key to the vault, never to paste it."
+    ),
+    "proxy-linux": (
+        "Never ask for, print, or write down a secret. When a command needs a key, ask the owner to run it "
+        "through the Agent Vault proxy in their own terminal (`infisical agent-vault run`). "
+        "Never ask the owner to paste a key."
+    ),
+    "inject": (
+        "Never ask for, print, or write down a secret. A key reaches a command only through a "
+        "per-command injector the owner set up, such as `op run` or `infisical run`. "
+        "Do not read, echo, or save the injected value."
+    ),
+    "later": (
+        "Never ask for a secret in chat, print one, or write one to a file. "
+        "If a task needs a key, stop and ask the owner how to provide it."
+    ),
+}
+SECRET_CHOICES = [
+    ("proxy", "Proxy (recommended)",
+     "A local proxy adds the key to each request, so the agent and its commands never hold it.\n"
+     "Does not protect: what an approved command does with the service, or an agent running as\n"
+     "you that reads the proxy's local files or keychain items (see docs/secrets.md)."),
+    ("inject", "Per-command injection",
+     "One named command gets the key in its environment, e.g. `op run` or `infisical run`; no plaintext files.\n"
+     "Does not protect: that command, and any agent that runs it, can read the key."),
+    ("later", "Decide later",
+     "Changes nothing now. Run `bin/setup --secrets proxy` (or inject) when you are ready."),
+]
+SKILL_CHOICES = [
+    ("plugin", "Claude Code plugin (recommended)",
+     "Claude Code gets core skills from the plugin and updates with `claude plugin update`.\n"
+     "Other clients get symlinks from `bin/sync --no-claude`. Personal skills do not reach Claude Code."),
+    ("sync", "Symlinks from bin/sync",
+     "Every client, Claude Code included, links to this checkout. Updates with `git pull`."),
+    ("skip", "Skip", "Install nothing now."),
+]
+
+
+class SetupError(Exception):
+    """A step failed. The message says what failed."""
+
+
+# ---------------------------------------------------------------- utilities
+
+
+def load_file_module(name: str, path: Path):
+    """Import a bin/ script that has no .py suffix."""
+    loader = importlib.machinery.SourceFileLoader(name, str(path))
+    spec = importlib.util.spec_from_loader(name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def home() -> Path:
+    return Path(os.environ["HOME"]).expanduser()
+
+
+def config_path() -> Path:
+    base = Path(os.environ.get("XDG_CONFIG_HOME", ""))
+    if not base.is_absolute():  # A relative path would put the file in the current repo.
+        base = home() / ".config"
+    path = base / "rrstack" / "setup.json"
+    try:
+        path.resolve().relative_to(REPO_ROOT)
+    except ValueError:
+        return path
+    raise SetupError(f"config path {path} is inside the repo; set XDG_CONFIG_HOME elsewhere")
+
+
+def load_config() -> dict:
+    path = config_path()
+    if not path.is_file():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SetupError(f"cannot read {path}: {exc}") from exc
+
+
+def run(cmd: list[str], **kwargs) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, text=True, **kwargs)
+
+
+def quiet(cmd: list[str]) -> subprocess.CompletedProcess | None:
+    """Run a read-only probe. None if the program is missing."""
+    try:
+        return run(cmd, capture_output=True, timeout=60, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+class Session:
+    """Prompts, the dry-run switch, and the record of what changed."""
+
+    def __init__(self, dry_run: bool, interactive: bool):
+        self.dry_run = dry_run
+        self.interactive = interactive
+        self.changed: list[str] = []
+        self.done: list[str] = []
+        self.todo: list[str] = []
+        self.config = load_config()
+        self.clients = detected_clients()  # before bin/sync creates client directories
+
+    def say(self, text: str = "") -> None:
+        print(text)
+
+    def heading(self, text: str) -> None:
+        print(f"\n== {text}")
+
+    def ask(self, question: str, choices: list[tuple[str, str, str]], default: str) -> str | None:
+        if not self.interactive:
+            return None
+        print(question)
+        for n, (key, label, detail) in enumerate(choices, 1):
+            print(f"  {n}. {label}{'  [Enter]' if key == default else ''}")
+            for line in detail.splitlines():
+                print(f"       {line}")
+        keys = [key for key, _, _ in choices]
+        while True:
+            answer = input("> ").strip().lower()
+            if not answer:
+                return default
+            if answer.isdigit() and 1 <= int(answer) <= len(keys):
+                return keys[int(answer) - 1]
+            if answer in keys:
+                return answer
+            print(f"Type 1 to {len(keys)}, or press Enter.")
+
+    def confirm(self, question: str, approved: bool = False) -> bool:
+        """approved: the user already chose this with a flag."""
+        if approved:
+            return True
+        if not self.interactive:
+            return False
+        return input(f"{question} [y/N] ").strip().lower() in {"y", "yes"}
+
+    def text(self, question: str, current: str | None = None, pattern: str = r"\S+") -> str | None:
+        """A plain value such as an ID. Never use this for a secret."""
+        if not self.interactive:
+            return current
+        hint = f" [Enter keeps {current}]" if current else ""
+        while True:
+            answer = input(f"{question}{hint}: ").strip()
+            if not answer and current:
+                return current
+            if not answer:
+                return None
+            if re.fullmatch(pattern, answer):
+                return answer
+            print("That does not look right; try again, or press Enter to stop.")
+
+    def change(self, description: str, action) -> bool:
+        """Apply one change, or print it in a dry run."""
+        if self.dry_run:
+            print(f"  would {description}")
+            return False
+        print(f"  {description}")
+        action()
+        self.changed.append(description)
+        return True
+
+    def save_config(self) -> None:
+        path = config_path()
+        data = json.dumps(self.config, indent=2, sort_keys=True) + "\n"
+        if path.is_file() and path.read_text(encoding="utf-8") == data:
+            return
+
+        def write():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(data, encoding="utf-8")
+            path.chmod(0o600)
+
+        self.change(f"save answers to {path}", write)
+
+
+# ---------------------------------------------------------------- 1. tools
+
+CLIENTS = {
+    # name: (commands, directories that also count as installed, install hint)
+    "Claude Code": (("claude",), (".claude",), "curl -fsSL https://claude.ai/install.sh | bash"),
+    "Codex": (("codex",), (".codex",), "npm install -g @openai/codex"),
+    "Cursor": (("cursor", "cursor-agent"), (".cursor",), "download from https://cursor.com"),
+}
+
+
+def detected_clients() -> set[str]:
+    found = set()
+    for name, (commands, dirs, _) in CLIENTS.items():
+        if any(shutil.which(c) for c in commands) or any((home() / d).is_dir() for d in dirs):
+            found.add(name)
+    return found
+
+
+def step_tools(s: Session) -> None:
+    s.heading("1. Tools")
+    required = {
+        "git": "xcode-select --install" if MACOS else "sudo apt-get install -y git",
+        "python3": "xcode-select --install" if MACOS else "sudo apt-get install -y python3",
+    }
+    for tool, hint in required.items():
+        if shutil.which(tool):
+            s.say(f"  ok       {tool}")
+            continue
+        s.say(f"  missing  {tool}   install: {hint}")
+        if s.confirm(f"  Run `{hint}` now?"):
+            s.change(f"install {tool}", lambda h=hint: run(["sh", "-c", h], check=True))
+        else:
+            s.todo.append(f"Install {tool}: `{hint}`")
+    for name, (_, _, hint) in CLIENTS.items():
+        if name in s.clients:
+            s.say(f"  ok       {name}")
+        else:
+            s.say(f"  absent   {name}   optional, install: {hint}")
+    if not s.clients:
+        s.todo.append("Install an agent client, then run bin/setup again")
+
+
+# ---------------------------------------------------------------- 2. skills
+
+PLUGIN = "rrstack@rrstack"
+
+
+def plugin_installed() -> bool | None:
+    if not shutil.which("claude"):
+        return None
+    result = quiet(["claude", "plugin", "list", "--json"])
+    return bool(result and result.returncode == 0 and PLUGIN in result.stdout)
+
+
+def sync_pending(args: list[str]) -> bool:
+    result = run([sys.executable, str(SYNC), "--dry-run", *args], capture_output=True)
+    if result.returncode != 0:
+        raise SetupError(f"bin/sync --dry-run failed:\n{result.stderr.strip()}")
+    return bool(re.search(r"^(link|update|backup) ", result.stdout, re.MULTILINE))
+
+
+def claude_has_sync_links() -> bool:
+    skills = home() / ".claude" / "skills"
+    if not skills.is_dir():
+        return False
+    for child in skills.iterdir():
+        if child.is_symlink():
+            try:
+                Path(os.readlink(child)).resolve().relative_to(REPO_ROOT)
+                return True
+            except ValueError:
+                continue
+    return False
+
+
+def run_sync(s: Session, args: list[str]) -> None:
+    label = " ".join(["bin/sync", *args])
+    if not sync_pending(args):
+        s.say(f"  {label}: already done")
+        s.done.append(f"Skills linked ({label})")
+        return
+    if s.dry_run:
+        run([sys.executable, str(SYNC), "--dry-run", *args], check=True)
+        return
+    s.change(f"run {label}", lambda: run([sys.executable, str(SYNC), *args], check=True))
+    s.done.append(f"Skills linked ({label})")
+
+
+def step_skills(s: Session, flag: str | None) -> None:
+    s.heading("2. Skills")
+    has_claude = shutil.which("claude") is not None
+    choice = flag
+    if not flag and s.interactive:
+        if has_claude:
+            choice = s.ask("Install skills how? Pick one so Claude Code does not load them twice.",
+                           SKILL_CHOICES, s.config.get("skills", "plugin"))
+        else:
+            choice = s.ask("Install skills with bin/sync?", SKILL_CHOICES[1:], "sync")
+    if choice is None:
+        s.say("  no terminal and no --skills flag: skipped")
+        return
+    if choice == "skip":
+        s.say("  skipped")
+        return
+    if choice == "plugin" and not has_claude:
+        raise SetupError("--skills plugin needs the `claude` command; install Claude Code or use --skills sync")
+    s.config["skills"] = choice
+
+    if choice == "sync":
+        if plugin_installed():
+            s.say(f"  warning: the {PLUGIN} plugin is also installed, so Claude Code loads each skill twice")
+            s.todo.append(f"Remove the plugin: `claude plugin uninstall {PLUGIN}`")
+        run_sync(s, [])
+        return
+
+    # Plugin for Claude Code. Symlinks only for the other clients.
+    if plugin_installed():
+        s.say(f"  {PLUGIN} plugin: already installed")
+        s.done.append(f"Claude Code plugin {PLUGIN}")
+    else:
+        def install():
+            run(["claude", "plugin", "marketplace", "add", "scraymondjr/rrstack"], check=True)
+            run(["claude", "plugin", "install", PLUGIN], check=True)
+
+        if s.change(f"install the Claude Code plugin {PLUGIN}", install):
+            s.done.append(f"Claude Code plugin {PLUGIN}")
+    if claude_has_sync_links():
+        s.say("  warning: ~/.claude/skills also has bin/sync links into this repo, so skills load twice")
+        if s.confirm("  Remove the bin/sync links (bin/sync --uninstall), then relink without ~/.claude?"):
+            s.change("run bin/sync --uninstall",
+                     lambda: run([sys.executable, str(SYNC), "--uninstall"], check=True))
+        else:
+            s.todo.append("Remove duplicate links: `bin/sync --uninstall && bin/sync --no-claude`")
+    if s.clients - {"Claude Code"}:
+        run_sync(s, ["--no-claude"])
+
+
+# ---------------------------------------------------------------- 3. secrets
+
+
+def step_secrets(s: Session, flag: str | None) -> None:
+    s.heading("3. Secrets")
+    choice = flag
+    if choice is None:
+        choice = s.ask("How should agents get API keys?", SECRET_CHOICES, s.config.get("secrets", "proxy"))
+    if choice is None:
+        s.say("  no terminal and no --secrets flag: skipped")
+        return
+    s.config["secrets"] = choice
+    if choice == "later":
+        s.say("  nothing changed. Resume with `bin/setup --secrets proxy` or `bin/setup --secrets inject`.")
+        s.todo.append("Choose how secrets are handled: `bin/setup --secrets proxy`")
+    elif choice == "inject":
+        tools = [t for t in ("op", "infisical") if shutil.which(t)]
+        s.say(f"  injectors found: {', '.join(tools) or 'none'}")
+        s.say("  examples (the command, and any agent that runs it, can read the key):")
+        s.say("    op run --env-file=app.env -- npm test       # app.env holds op:// references, not values")
+        s.say("    infisical run --env=dev -- npm test")
+        if not tools:
+            s.todo.append("Install an injector: `brew install 1password-cli` or "
+                          f"`{' '.join(AgentVault.install_command() or ['npm', 'install', '-g', '@infisical/cli'])}`")
+        s.done.append("Secrets: per-command injection (no plaintext files)")
+    else:
+        AgentVault(s).setup()
+
+
+# ------------------------------------------------- the proxy provider
+
+
+class AgentVault:
+    """Infisical Agent Vault: the one proxy provider. Everything specific to it is here.
+
+    Docs read for this (2026-12-31, CLI 0.46.5):
+    https://infisical.com/docs/documentation/platform/agent-vault/how-it-works
+    https://infisical.com/docs/documentation/platform/agent-vault/proxies
+    https://infisical.com/docs/cli/reference#agent-vault-run
+    """
+
+    NAME = "Infisical Agent Vault"
+    DEFAULT_DOMAIN = "https://app.infisical.com"
+    PROXY = "127.0.0.1:17323"
+    ACCOUNT = "rrstack"
+    PROXY_TOKEN_ITEM = "rrstack-agent-vault-proxy-token"
+    CLIENT_SECRET_ITEM = "rrstack-agent-vault-client-secret"
+    TEST_BUNDLE = "rrstack-echo-test"
+    ECHO_HOST = "postman-echo.com"
+    ECHO_URL = "https://postman-echo.com/headers"
+    LABEL = "com.rrstack.agent-vault-proxy"
+
+    def __init__(self, s: Session):
+        self.s = s
+        self.cfg = s.config.setdefault("agent_vault", {})
+
+    # -- paths and commands
+
+    @staticmethod
+    def install_command() -> list[str] | None:
+        if MACOS and shutil.which("brew"):
+            return ["brew", "install", "infisical/get-cli/infisical"]
+        if shutil.which("npm"):
+            return ["npm", "install", "-g", "@infisical/cli"]
+        return None
+
+    @staticmethod
+    def plist_path() -> Path:
+        return home() / "Library" / "LaunchAgents" / f"{AgentVault.LABEL}.plist"
+
+    @staticmethod
+    def wrapper_path() -> Path:
+        return config_path().parent / "agent-vault-proxy.sh"
+
+    def domain_args(self) -> list[str]:
+        domain = self.cfg.get("domain", self.DEFAULT_DOMAIN)
+        return [] if domain == self.DEFAULT_DOMAIN else ["--domain", domain]
+
+    def proxy_command(self, infisical: str) -> list[str]:
+        host, port = self.PROXY.split(":")
+        return [infisical, "agent-vault", "proxy", "--listen-host", host, "--port", port, *self.domain_args()]
+
+    def wrapper_text(self, infisical: str) -> str:
+        read = (f"/usr/bin/security find-generic-password -a {self.ACCOUNT} "
+                f"-s {self.PROXY_TOKEN_ITEM} -w")
+        return (
+            "#!/bin/sh\n"
+            "# Written by rrstack bin/setup. Starts the Agent Vault proxy on 127.0.0.1 only.\n"
+            "# The proxy token stays in the login keychain; it is never written here.\n"
+            f"INFISICAL_AGENT_VAULT_PROXY_TOKEN=$({read}) || exit 1\n"
+            "export INFISICAL_AGENT_VAULT_PROXY_TOKEN\n"
+            f"exec {shlex.join(self.proxy_command(infisical))}\n"
+        )
+
+    def plist_text(self) -> str:
+        log = home() / "Library" / "Logs" / "rrstack-agent-vault-proxy.log"
+        return f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>{self.LABEL}</string>
+  <key>ProgramArguments</key><array><string>/bin/sh</string><string>{self.wrapper_path()}</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardErrorPath</key><string>{log}</string>
+</dict>
+</plist>
+"""
+
+    # -- probes
+
+    @staticmethod
+    def keychain_has(item: str) -> bool:
+        if not MACOS:
+            return False
+        # Without -w this prints the item's attributes, not its value.
+        result = quiet(["security", "find-generic-password", "-a", AgentVault.ACCOUNT, "-s", item])
+        return bool(result and result.returncode == 0)
+
+    @classmethod
+    def proxy_up(cls) -> bool:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(f"http://{cls.PROXY}/_agent-vault/ca", timeout=2) as response:
+                return response.status == 200
+        except OSError:
+            return False
+
+    @classmethod
+    def launch_agent_loaded(cls) -> bool:
+        if not MACOS:
+            return False
+        result = quiet(["launchctl", "print", f"gui/{os.getuid()}/{cls.LABEL}"])
+        return bool(result and result.returncode == 0)
+
+    # -- the steps
+
+    def setup(self) -> None:
+        s = self.s
+        s.say(f"  provider: {self.NAME}. Full walkthrough and limits: docs/secrets.md")
+        if not s.interactive:
+            s.say("  the proxy setup asks for IDs from the dashboard, so it needs a terminal: skipped")
+            s.todo.append("Run `bin/setup --secrets proxy` in a terminal")
+            return
+        infisical = self.ensure_cli()
+        if not infisical:
+            return
+        self.check_cli_login(infisical)
+        if not self.dashboard_values():
+            s.todo.append("Finish the Agent Vault dashboard steps, then run `bin/setup --secrets proxy`")
+            return
+        self.store_secret(self.CLIENT_SECRET_ITEM, "the machine identity's client secret", restricted=True)
+        self.store_secret(self.PROXY_TOKEN_ITEM, "the proxy token", restricted=False)
+        self.start_proxy(infisical)
+        self.wiring_test()
+
+    def ensure_cli(self) -> str | None:
+        s = self.s
+        found = shutil.which("infisical")
+        if found:
+            s.say(f"  ok       infisical CLI ({found})")
+            return found
+        command = self.install_command()
+        if not command:
+            s.say("  missing  infisical CLI. Install it: https://infisical.com/docs/cli/install")
+            s.todo.append("Install the Infisical CLI, then run `bin/setup --secrets proxy`")
+            return None
+        if s.confirm(f"  The infisical CLI is missing. Run `{shlex.join(command)}`?"):
+            s.change("install the infisical CLI", lambda: run(command, check=True))
+        if s.dry_run:
+            return "infisical"
+        found = shutil.which("infisical")
+        if not found:
+            s.todo.append(f"Install the Infisical CLI: `{shlex.join(command)}`")
+        return found
+
+    def check_cli_login(self, infisical: str) -> None:
+        # bin/setup never needs a CLI login. A login left on this machine is usable by any
+        # program running as you, agents included, with all of your rights in Infisical.
+        result = quiet([infisical, "profile", "list"])
+        if result and result.returncode == 0 and "No login profiles" not in result.stdout + result.stderr:
+            self.s.say("  warning: the infisical CLI has a saved login. An agent running as you can use it")
+            self.s.say("           with all of your rights. bin/setup does not need it.")
+            self.s.todo.append("Sign the CLI out when you are not using it: `infisical logout`")
+
+    def dashboard_values(self) -> bool:
+        s, cfg = self.s, self.cfg
+        cfg.setdefault("dummy", "rrstack-dummy-" + random_source.token_hex(8))
+        s.say(f"""
+  Do these in the Infisical dashboard in your browser, signed in as yourself.
+  Docs: https://infisical.com/docs/documentation/platform/agent-vault/quickstart
+
+  a. Create or open an Agent Vault project. Copy its project ID.
+  b. Add an HTTP API service named rrstack-echo for host {self.ECHO_HOST}, Bearer credential.
+     Paste this DUMMY value as the token (it is not a secret): {cfg['dummy']}
+  c. Create an access bundle named {self.TEST_BUNDLE} that holds only rrstack-echo.
+  d. Create a machine identity with Universal Auth. Add it to the project with the
+     Member role (not Admin) and grant it {self.TEST_BUNDLE}, plus later only the bundles
+     you want agents to use. Copy its client ID. Leave the client secret on screen.
+  e. Create a proxy. Traffic policy: Service hosts only. Copy the CA fingerprint.
+     Leave the proxy token on screen.
+""")
+        domain = s.text("Infisical URL", cfg.get("domain", self.DEFAULT_DOMAIN), r"https://[^\s/]+(/\S*)?")
+        project = s.text("Agent Vault project ID", cfg.get("project_id"), r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+        client = s.text("Machine identity client ID", cfg.get("client_id"), r"[A-Za-z0-9-]{8,}")
+        fingerprint = s.text("Proxy CA fingerprint (SHA256:...)", cfg.get("ca_fingerprint"),
+                             r"(SHA256:)?[0-9A-Fa-f:]{32,}")
+        if not (domain and project and client and fingerprint):
+            return False
+        cfg.update(domain=domain.rstrip("/"), project_id=project, client_id=client, ca_fingerprint=fingerprint)
+        s.save_config()
+        return True
+
+    def store_secret(self, item: str, what: str, restricted: bool) -> None:
+        s = self.s
+        if not MACOS:
+            s.say(f"  {what}: not stored on Linux (no login keychain here)")
+            return
+        if self.keychain_has(item):
+            s.say(f"  {what}: already in the login keychain ({item})")
+            return
+        # -w last makes `security` prompt for the value itself, so it never passes through
+        # this script or a command line. -T "" trusts no app: every read asks you first.
+        command = ["security", "add-generic-password", "-a", self.ACCOUNT, "-s", item, "-U"]
+        if restricted:
+            command += ["-T", ""]
+        command += ["-w"]
+        if s.confirm(f"  Store {what} in your login keychain? `security` will prompt you to paste it"):
+            s.change(f"store {what} in the login keychain as {item}",
+                     lambda: run(command, check=True))
+        else:
+            s.todo.append(f"Store {what}: `{shlex.join(command)}`")
+
+    def start_proxy(self, infisical: str) -> None:
+        s = self.s
+        if self.proxy_up():
+            s.say(f"  proxy: answering on {self.PROXY}")
+            s.done.append(f"Agent Vault proxy on {self.PROXY}")
+            return
+        if not MACOS:
+            s.say("  start the proxy yourself, in your own terminal (Linux has no login service here):")
+            s.say("    read -rs INFISICAL_AGENT_VAULT_PROXY_TOKEN && export INFISICAL_AGENT_VAULT_PROXY_TOKEN")
+            s.say(f"    {shlex.join(self.proxy_command(infisical))}")
+            s.todo.append("Start the proxy in a terminal (command above)")
+            return
+        if self.launch_agent_loaded():
+            s.say(f"  login service {self.LABEL} is loaded but the proxy does not answer;")
+            s.say(f"  see ~/Library/Logs/rrstack-agent-vault-proxy.log")
+            s.todo.append("Fix the proxy (see its log), then run `bin/setup --secrets proxy`")
+            return
+        if s.confirm("  Start the proxy now and at every login (a LaunchAgent)?"):
+            def install():
+                self.wrapper_path().parent.mkdir(parents=True, exist_ok=True)
+                self.wrapper_path().write_text(self.wrapper_text(infisical), encoding="utf-8")
+                self.wrapper_path().chmod(0o700)
+                self.plist_path().parent.mkdir(parents=True, exist_ok=True)
+                self.plist_path().write_text(self.plist_text(), encoding="utf-8")
+                run(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(self.plist_path())], check=True)
+
+            s.change(f"install and start the login service {self.LABEL}", install)
+            s.done.append(f"Agent Vault proxy at login ({self.LABEL})")
+        else:
+            read = f"$(security find-generic-password -a {self.ACCOUNT} -s {self.PROXY_TOKEN_ITEM} -w)"
+            s.say("  start it yourself when you need it:")
+            s.say(f"    INFISICAL_AGENT_VAULT_PROXY_TOKEN={read} {shlex.join(self.proxy_command(infisical))}")
+            s.todo.append("Start the proxy (command above)")
+
+    def wiring_test(self) -> None:
+        s = self.s
+        if s.dry_run:
+            s.say(f"  would run the wiring test: {self.TEST_BUNDLE} through the proxy to {self.ECHO_HOST}")
+            return
+        if not MACOS:
+            s.say("  wiring test: needs the macOS approval dialog; on Linux run it with your own login:")
+            s.say(f"    infisical agent-vault run --project-id {self.cfg.get('project_id')} "
+                  f"--access-bundle {self.TEST_BUNDLE} --ttl 5m --proxy {self.PROXY} --no-skills -- "
+                  f"curl -s {self.ECHO_URL}")
+            s.todo.append("Run the Linux wiring test (command above), then `infisical logout`")
+            return
+        import time
+        for _ in range(10):
+            if self.proxy_up():
+                break
+            time.sleep(1)
+        else:
+            s.say("  wiring test: the proxy is not answering yet; skipped")
+            return
+        if not s.confirm(f"  Run the wiring test now? You will see the approval dialog for {self.TEST_BUNDLE}"):
+            s.todo.append("Run the wiring test: `bin/setup --secrets proxy`")
+            return
+        result = run([sys.executable, str(VAULT_RUN), "--bundle", self.TEST_BUNDLE, "--ttl", "5m",
+                      "--", sys.executable, "-c", ECHO_CHILD, self.ECHO_URL], capture_output=True)
+        verdict = check_echo(result, self.cfg["dummy"])
+        for line in verdict:
+            s.say(f"  {line}")
+        if all(line.startswith("ok") for line in verdict):
+            s.done.append("Wiring test: the proxy added the dummy key; the command never had it")
+        else:
+            s.todo.append("Wiring test did not pass; see the lines above and docs/secrets.md")
+
+
+# The command the wiring test runs through the proxy. It reports its own environment and
+# arguments, and a hash of the Authorization header the echo service received.
+ECHO_CHILD = r"""
+import hashlib, json, os, sys, urllib.request
+response = urllib.request.urlopen(sys.argv[1], timeout=30)
+auth = json.load(response).get("headers", {}).get("authorization", "")
+print(json.dumps({"env": dict(os.environ), "argv": sys.argv,
+                  "decision": response.headers.get("X-Agent-Vault-Decision"),
+                  "auth_sha256": hashlib.sha256(auth.encode()).hexdigest()}))
+"""
+
+
+def check_echo(result: subprocess.CompletedProcess, dummy: str) -> list[str]:
+    """Judge the wiring test. Never prints the environment, which holds the session token."""
+    if result.returncode != 0:
+        return [f"FAIL the command exited {result.returncode}: {result.stderr.strip()[-400:]}"]
+    try:
+        report = json.loads(result.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return ["FAIL no report from the command"]
+    expected = {hashlib.sha256(v.encode()).hexdigest() for v in (dummy, f"Bearer {dummy}")}
+    return [
+        ("ok   " if dummy not in json.dumps(report["env"]) else "FAIL ")
+        + "the dummy key is not in the command's environment",
+        ("ok   " if dummy not in json.dumps(report["argv"]) else "FAIL ") + "nor in its arguments",
+        ("ok   " if report["decision"] == "brokered" else "FAIL ")
+        + f"the proxy says it added a credential (X-Agent-Vault-Decision: {report['decision']})",
+        ("ok   " if report["auth_sha256"] in expected else "FAIL ")
+        + "the echo service received the dummy key (compared by hash, not shown)",
+    ]
+
+
+# ---------------------------------------------------------------- vault-run
+
+
+def vault_commands(cfg: dict, bundle: str, ttl: str, command: list[str]) -> tuple[list[str], list[str], list[str]]:
+    """The create, run, and revoke commands. Secrets go in environment variables only."""
+    domain = cfg.get("domain", AgentVault.DEFAULT_DOMAIN)
+    domain_args = [] if domain == AgentVault.DEFAULT_DOMAIN else ["--domain", domain]
+    label = re.sub(r"[^\w .:/-]", "", f"rrstack vault-run: {Path(command[0]).name}")[:128]
+    create = ["infisical", "agent-vault", "sessions", "create", *domain_args, "--silent",
+              "--project-id", cfg["project_id"], "--access-bundle", bundle, "--ttl", ttl, "--label", label]
+    launch = ["infisical", "agent-vault", "run", "--proxy", AgentVault.PROXY, "--no-skills",
+              "--ca-fingerprint", cfg["ca_fingerprint"], "--", *command]
+    revoke = ["infisical", "agent-vault", "sessions", "revoke", *domain_args]
+    return create, launch, revoke
+
+
+def approval_dialog(message: str) -> bool:
+    """A native macOS dialog. Deny is the default and the answer if it times out."""
+    script = [
+        "on run argv",
+        'display dialog (item 1 of argv) with title "rrstack vault-run" buttons {"Deny", "Allow"} '
+        'default button "Deny" cancel button "Deny" with icon caution giving up after 120',
+        "end run",
+    ]
+    command = ["osascript"]
+    for line in script:
+        command += ["-e", line]
+    result = run([*command, message], capture_output=True)
+    return result.returncode == 0 and "button returned:Allow" in result.stdout and "gave up:true" not in result.stdout
+
+
+def clean_env() -> dict[str, str]:
+    """This environment without any Infisical credential."""
+    return {k: v for k, v in os.environ.items()
+            if not re.match(r"INFISICAL_(TOKEN|UNIVERSAL_AUTH_|AGENT_VAULT_(SESSION|PROXY)_TOKEN)", k)}
+
+
+def vault_run(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(
+        prog="bin/vault-run",
+        description="Run one command through the local Agent Vault proxy after the owner approves it. "
+                    "The command never holds the key. See docs/secrets.md.")
+    parser.add_argument("--bundle", required=True, help="access bundle that names the services, e.g. github-read")
+    parser.add_argument("--ttl", default="15m", help="session time limit: 1-480 minutes or 1-8 hours, e.g. 15m")
+    parser.add_argument("command", nargs=argparse.REMAINDER, help="-- then the command")
+    args = parser.parse_args(argv)
+    command = args.command[1:] if args.command[:1] == ["--"] else args.command
+    if not command:
+        parser.error("give the command after --")
+    match = re.fullmatch(r"(\d+)([mh])", args.ttl)
+    if not match or not (1 <= int(match[1]) <= (480 if match[2] == "m" else 8)):
+        parser.error("--ttl must be 1m to 480m or 1h to 8h")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", args.bundle):
+        parser.error("--bundle must be a bundle name")
+
+    if not MACOS or not shutil.which("osascript"):
+        print("vault-run: refused. There is no approval prompt here that an agent cannot answer for you.\n"
+              "Run `infisical agent-vault run` yourself, in your own terminal. See docs/secrets.md.",
+              file=sys.stderr)
+        return 3
+    cfg = load_config().get("agent_vault", {})
+    if not all(cfg.get(k) for k in ("project_id", "client_id", "ca_fingerprint")):
+        print("vault-run: not set up. Run `bin/setup --secrets proxy`.", file=sys.stderr)
+        return 3
+
+    message = (f"An agent asks to run this command with the services in access bundle "
+               f"\"{args.bundle}\" for {args.ttl}:\n\n{shlex.join(command)[:600]}\n\n"
+               f"in {os.getcwd()}\n\nAllow it only if you expect it.")
+    if not approval_dialog(message):
+        print("vault-run: denied.", file=sys.stderr)
+        return 4
+
+    create, launch, revoke = vault_commands(cfg, args.bundle, args.ttl, command)
+    # The keychain asks you before it hands over the client secret (it trusts no app).
+    secret = run(["security", "find-generic-password", "-a", AgentVault.ACCOUNT,
+                  "-s", AgentVault.CLIENT_SECRET_ITEM, "-w"], capture_output=True)
+    if secret.returncode != 0:
+        print("vault-run: could not read the client secret from the keychain.", file=sys.stderr)
+        return 3
+    minting = clean_env() | {"INFISICAL_UNIVERSAL_AUTH_CLIENT_ID": cfg["client_id"],
+                             "INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET": secret.stdout.strip()}
+    created = run(create, capture_output=True, env=minting)
+    del minting, secret
+    token = created.stdout.strip()
+    if created.returncode != 0 or not token:
+        print(f"vault-run: could not create a session: {created.stderr.strip()[-400:]}", file=sys.stderr)
+        return 3
+    # The command gets the session token (it is the proxy password), never the machine identity.
+    session_env = clean_env() | {"INFISICAL_AGENT_VAULT_SESSION_TOKEN": token}
+    try:
+        return run(launch, env=session_env).returncode
+    finally:
+        run(revoke, env=session_env, capture_output=True)
+
+
+# ---------------------------------------------------------------- 4. instructions
+
+
+def instruction_files(clients: set[str]) -> tuple[list[Path], list[str]]:
+    files, notes = [], []
+    if "Claude Code" in clients:
+        files.append(home() / ".claude" / "CLAUDE.md")
+    if "Codex" in clients:
+        files.append(Path(os.environ.get("CODEX_HOME", home() / ".codex")) / "AGENTS.md")
+    if "Cursor" in clients:
+        notes.append("Cursor keeps global rules in Settings > Rules, not a file: paste the block there yourself")
+    return files, notes
+
+
+def block_text(secrets_choice: str) -> str:
+    if secrets_choice == "proxy" and not MACOS:
+        secrets_choice = "proxy-linux"  # bin/vault-run refuses without the macOS dialog
+    rule = SECRET_RULES[secrets_choice].format(vault_run=VAULT_RUN)
+    return f"{BEGIN}\n## rrstack\n\n- {PROMPT_BREAKDOWN}\n- {rule}\n{END}\n"
+
+
+def with_block(text: str, block: str | None) -> str:
+    """text with the rrstack block replaced, added, or (block=None) removed. Nothing else changes."""
+    start, end = text.find(BEGIN), text.find(END)
+    if start != -1 and end != -1 and end > start:
+        stop = end + len(END)
+        if text[stop:stop + 1] == "\n":
+            stop += 1
+        if block is None:
+            before = text[:start]
+            if before.endswith("\n\n"):
+                before = before[:-1]
+            return before + text[stop:]
+        return text[:start] + block + text[stop:]
+    if start != -1 or end != -1:
+        raise SetupError("found only one rrstack marker; fix the file by hand")
+    if block is None:
+        return text
+    if text and not text.endswith("\n"):
+        text += "\n"
+    return text + ("\n" if text else "") + block
+
+
+def imports(path: Path) -> set[Path]:
+    """Files a Claude Code style instruction file pulls in with an @path line."""
+    found = set()
+    if not path.is_file():
+        return found
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = re.fullmatch(r"\s*@(\S+)\s*", line)
+        if match:
+            target = Path(os.path.expanduser(match[1]))
+            if not target.is_absolute():
+                target = path.parent / target
+            found.add(target.resolve())
+    return found
+
+
+def plan_targets(files: list[Path]) -> list[tuple[Path, Path, str | None]]:
+    """(file as named, real file to edit, reason to skip or None). Symlinks resolve; duplicates and importers skip."""
+    real = {f: f.resolve() for f in files}
+    plan, seen = [], set()
+    for f in files:
+        r = real[f]
+        if r in seen:
+            plan.append((f, r, f"same file as another target ({r})"))
+            continue
+        seen.add(r)
+        via = imports(r) & (set(real.values()) - {r})
+        if via:
+            plan.append((f, r, f"imports {sorted(via)[0]}, which gets the block"))
+            continue
+        plan.append((f, r, None))
+    return plan
+
+
+def backup(path: Path) -> Path:
+    sync = load_file_module("rrstack_sync", SYNC)
+    try:
+        rel = path.resolve().relative_to(home().resolve())
+    except ValueError:
+        rel = Path("outside-home") / path.resolve().relative_to("/")
+    target = sync.backup_path(home(), rel)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(path, target)
+    return target
+
+
+def edit_block(s: Session, approved: bool, block: str | None) -> None:
+    files, notes = instruction_files(s.clients)
+    for note in notes:
+        s.say(f"  note: {note}")
+        s.todo.append(note)
+    if not files:
+        s.say("  no agent instruction files to edit")
+    for named, real, skip in plan_targets(files):
+        shown = named if named == real else f"{named} -> {real}"
+        if skip:
+            s.say(f"  {shown}: skipped, {skip}")
+            continue
+        old = real.read_text(encoding="utf-8") if real.is_file() else ""
+        new = with_block(old, block)
+        if new == old:
+            s.say(f"  {shown}: already up to date")
+            if block:
+                s.done.append(f"rrstack block in {named}")
+            continue
+        s.say(f"  {shown}:")
+        sys.stdout.writelines("    " + line for line in difflib.unified_diff(
+            old.splitlines(True), new.splitlines(True), str(real), str(real)))
+        print()
+        if not s.confirm(f"  Apply this change to {real}?", approved):
+            s.say("  left unchanged")
+            continue
+
+        def write(real=real, new=new, old=old):
+            if real.exists():
+                s.say(f"  backed up to {backup(real)}")
+            real.parent.mkdir(parents=True, exist_ok=True)
+            # Write through the symlink, so the link itself stays.
+            real.write_text(new, encoding="utf-8")
+
+        if s.change(f"{'update' if block else 'remove'} the rrstack block in {real}", write) and block:
+            s.done.append(f"rrstack block in {named}")
+
+
+def step_instructions(s: Session, flag: str | None) -> None:
+    s.heading("4. Agent instructions")
+    if flag == "skip" or (flag is None and not s.interactive):
+        s.say("  skipped" + ("" if flag else " (no terminal and no --instructions flag)"))
+        return
+    s.say("  A marked block: the prompt-breakdown line and a secrets rule. Text outside the markers is kept.")
+    edit_block(s, flag == "add", block_text(s.config.get("secrets", "later")))
+
+
+# ---------------------------------------------------------------- undo
+
+
+def undo(s: Session) -> None:
+    s.heading("Undo")
+    s.say("  Removes what bin/setup added on this machine. Backups in ~/.rrstack-backup stay.")
+    approved = not s.interactive  # --undo without a terminal is the choice
+    edit_block(s, approved, None)
+    if AgentVault.launch_agent_loaded() or AgentVault.plist_path().exists():
+        def remove_agent():
+            run(["launchctl", "bootout", f"gui/{os.getuid()}/{AgentVault.LABEL}"], capture_output=True)
+            AgentVault.plist_path().unlink(missing_ok=True)
+
+        if s.confirm(f"  Stop and remove the login service {AgentVault.LABEL}?", approved):
+            s.change(f"remove {AgentVault.plist_path()}", remove_agent)
+    if AgentVault.wrapper_path().exists() and s.confirm("  Remove the proxy start script?", approved):
+        s.change(f"remove {AgentVault.wrapper_path()}", AgentVault.wrapper_path().unlink)
+    for item in (AgentVault.PROXY_TOKEN_ITEM, AgentVault.CLIENT_SECRET_ITEM):
+        if AgentVault.keychain_has(item) and s.confirm(f"  Delete {item} from the login keychain?", approved):
+            s.change(f"delete keychain item {item}", lambda item=item: run(
+                ["security", "delete-generic-password", "-a", AgentVault.ACCOUNT, "-s", item],
+                check=True, capture_output=True))
+    if config_path().exists() and s.confirm(f"  Delete {config_path()}?", approved):
+        s.change(f"delete {config_path()}", config_path().unlink)
+    s.todo += [
+        "Skills: `bin/sync --uninstall`, and `claude plugin uninstall rrstack@rrstack` if you used the plugin",
+        "In Infisical: revoke the proxy and the machine identity's client secret if you no longer use them",
+    ]
+
+
+# ---------------------------------------------------------------- main
+
+
+def summary(s: Session) -> None:
+    s.heading("Summary")
+    for line in s.done:
+        s.say(f"  done   {line}")
+    for line in s.todo:
+        s.say(f"  to do  {line}")
+    if s.dry_run:
+        s.say("  dry run: nothing was changed")
+    s.say("  check: `bin/setup --dry-run` lists anything still to do. Undo: `bin/setup --undo`.")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="bin/setup", description=__doc__.split("\n\n")[0])
+    parser.add_argument("--dry-run", action="store_true", help="print every change and make none")
+    parser.add_argument("--skills", choices=[c for c, _, _ in SKILL_CHOICES])
+    parser.add_argument("--secrets", choices=[c for c, _, _ in SECRET_CHOICES])
+    parser.add_argument("--instructions", choices=["add", "skip"])
+    parser.add_argument("--undo", action="store_true", help="remove what bin/setup added")
+    parser.add_argument("--self-test", action="store_true", help="check this script offline, then exit")
+    args = parser.parse_args(argv)
+    if args.self_test:
+        return self_test()
+    if sys.platform not in {"darwin", "linux"}:
+        print("bin/setup supports macOS and Linux only.", file=sys.stderr)
+        return 2
+    s = Session(args.dry_run, sys.stdin.isatty() and sys.stdout.isatty())
+    if not s.interactive and not any((args.skills, args.secrets, args.instructions, args.undo)):
+        print("No terminal and no choices given, so nothing will change. "
+              "Pass --skills, --secrets, or --instructions (see --help).")
+    step = "start"
+    try:
+        if args.undo:
+            step = "undo"
+            undo(s)
+        else:
+            step = "tools"
+            step_tools(s)
+            for step, fn, flag in (("skills", step_skills, args.skills), ("secrets", step_secrets, args.secrets),
+                                   ("instructions", step_instructions, args.instructions)):
+                fn(s, flag)
+            step = "saving answers"
+            if "skills" in s.config or "secrets" in s.config:
+                s.save_config()
+    except (SetupError, subprocess.CalledProcessError, OSError) as exc:
+        print(f"\nerror in step {step}: {exc}", file=sys.stderr)
+        print("Already changed:" if s.changed else "Nothing was changed.", file=sys.stderr)
+        for line in s.changed:
+            print(f"  {line}", file=sys.stderr)
+        print("Run `bin/setup` again to continue, or `bin/setup --undo` to remove what it added.", file=sys.stderr)
+        return 1
+    except (KeyboardInterrupt, EOFError):
+        print("\nstopped. Already changed: " + ("; ".join(s.changed) or "nothing"), file=sys.stderr)
+        return 130
+    summary(s)
+    return 0
+
+
+# ---------------------------------------------------------------- self-test
+
+
+def self_test() -> int:
+    failures: list[str] = []
+
+    def check(ok: bool, what: str) -> None:
+        if not ok:
+            failures.append(what)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        fake_home = tmp / "home"
+        fake_home.mkdir()
+        tools = tmp / "bin"
+        tools.mkdir()
+        # Only python3 and git on PATH: no agent client, no network tool.
+        (tools / "python3").symlink_to(sys.executable)
+        if shutil.which("git"):
+            (tools / "git").symlink_to(shutil.which("git"))
+        env = {"HOME": str(fake_home), "PATH": str(tools), "LANG": "C.UTF-8"}
+
+        def setup(*args: str) -> subprocess.CompletedProcess:
+            return run([sys.executable, str(Path(__file__).resolve()), *args], env=env,
+                       capture_output=True, stdin=subprocess.DEVNULL)
+
+        def files() -> set[str]:
+            return {str(p.relative_to(fake_home)) for p in fake_home.rglob("*")}
+
+        # No terminal and no flags: nothing changes.
+        result = setup()
+        check(result.returncode == 0 and files() == set(), "no terminal and no flags must change nothing")
+
+        # A dry run with every choice changes nothing either.
+        (fake_home / ".claude").mkdir()
+        result = setup("--dry-run", "--skills", "sync", "--secrets", "later", "--instructions", "add")
+        check(result.returncode == 0, f"dry run failed: {result.stderr}")
+        check(files() == {".claude"}, f"dry run wrote files: {files()}")
+        check("would" in result.stdout, "dry run printed no planned changes")
+
+        # A real run, then a second run that finds everything done.
+        claude_md = fake_home / ".claude" / "CLAUDE.md"
+        claude_md.write_text("# Mine\nkeep this\n", encoding="utf-8")
+        result = setup("--skills", "sync", "--secrets", "later", "--instructions", "add")
+        check(result.returncode == 0, f"run failed: {result.stderr}")
+        check((fake_home / ".claude/skills/product-model").is_symlink(), "bin/sync did not link skills")
+        check("Cursor keeps" not in result.stdout, "a directory bin/sync made was taken for a client")
+        text = claude_md.read_text(encoding="utf-8")
+        check(text.startswith("# Mine\nkeep this\n") and BEGIN in text and PROMPT_BREAKDOWN in text,
+              "block not added after the user's text")
+        check(any((fake_home / ".rrstack-backup").rglob("CLAUDE.md")), "CLAUDE.md was not backed up")
+        cfg = fake_home / ".config/rrstack/setup.json"
+        check(cfg.is_file() and json.loads(cfg.read_text())["secrets"] == "later", "config not saved")
+        again = setup("--skills", "sync", "--secrets", "later", "--instructions", "add")
+        check("already up to date" in again.stdout and "already done" in again.stdout,
+              f"second run was not idempotent: {again.stdout}")
+
+        # Changing the secrets choice replaces the block and nothing else.
+        setup("--secrets", "inject", "--instructions", "add")
+        text = claude_md.read_text(encoding="utf-8")
+        check(text.count(BEGIN) == 1 and "op run" in text and "keep this" in text, "block not replaced in place")
+
+        # Undo removes the block and the config, and restores the user's text exactly.
+        result = setup("--undo")
+        check(result.returncode == 0, f"undo failed: {result.stderr}")
+        check(claude_md.read_text(encoding="utf-8") == "# Mine\nkeep this\n", "undo did not restore the file")
+        check(not cfg.exists(), "undo left the config")
+
+    # Block editing, symlinks, and imports, without a subprocess.
+    original = "a\n\nb"
+    added = with_block(original, block_text("proxy"))
+    check(added.startswith("a\n\nb\n") and added.endswith(END + "\n"), "block not appended")
+    check(with_block(added, block_text("proxy")) == added, "re-adding changed the file")
+    check(with_block(added, None) == original + "\n", "removing did not restore the text")
+    check(with_block("x\n" + BEGIN + "\nold\n" + END + "\ny\n", "NEW\n") == "x\nNEW\ny\n", "replace touched outside text")
+    try:
+        with_block(BEGIN + "\n", "x")
+        check(False, "a lone marker must be refused")
+    except SetupError:
+        pass
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp).resolve()
+        shared = tmp / "AGENTS.md"
+        shared.write_text("shared\n")
+        linked = tmp / "CLAUDE.md"
+        linked.symlink_to(shared)
+        importer = tmp / "IMPORTER.md"
+        importer.write_text("@AGENTS.md\n")
+        reasons = {named.name: skip for named, _, skip in plan_targets([shared, linked, importer])}
+        check(reasons["AGENTS.md"] is None, "the real file must be edited")
+        check(reasons["CLAUDE.md"] and "same file" in reasons["CLAUDE.md"], "a symlink to a target must be skipped")
+        check(reasons["IMPORTER.md"] and "imports" in reasons["IMPORTER.md"], "an importing file must be skipped")
+
+    # The proxy pieces: loopback only, and no secret on a command line or in a file.
+    cfg = {"project_id": "proj-123456", "client_id": "client-123456", "ca_fingerprint": "SHA256:" + "AB" * 32}
+    create, launch, revoke = vault_commands(cfg, "rrstack-echo-test", "5m", ["curl", "https://example.com"])
+    check("--client-secret" not in create and "--session-token" not in launch + revoke,
+          "a secret flag is on a command line")
+    check(launch[-3:] == ["--", "curl", "https://example.com"] and "--ca-fingerprint" in launch,
+          "run command is wrong")
+    vault = AgentVault.__new__(AgentVault)
+    vault.cfg = {}
+    wrapper = vault.wrapper_text("/usr/local/bin/infisical")
+    check("--listen-host 127.0.0.1" in wrapper and "security find-generic-password" in wrapper,
+          "proxy must listen on 127.0.0.1 and read its token from the keychain")
+    check("<string>/bin/sh</string>" in vault.plist_text() and "TOKEN" not in vault.plist_text(),
+          "the LaunchAgent must not hold the token")
+    os.environ["INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET"] = "x"
+    check("INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET" not in clean_env(), "clean_env kept a credential")
+    del os.environ["INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET"]
+
+    # The wiring-test judge.
+    dummy = "rrstack-dummy-0123456789abcdef"
+    good = json.dumps({"env": {"A": "b"}, "argv": ["-c"], "decision": "brokered",
+                       "auth_sha256": hashlib.sha256(f"Bearer {dummy}".encode()).hexdigest()})
+    check(all(l.startswith("ok") for l in check_echo(subprocess.CompletedProcess([], 0, good, ""), dummy)),
+          "a good echo report must pass")
+    leaked = good.replace('"b"', f'"{dummy}"')
+    check(any(l.startswith("FAIL") for l in check_echo(subprocess.CompletedProcess([], 0, leaked, ""), dummy)),
+          "a key in the environment must fail")
+
+    # vault-run refuses without a trusted prompt, and checks its arguments first.
+    if not MACOS:
+        result = run([sys.executable, str(VAULT_RUN), "--bundle", "b", "--", "true"], capture_output=True)
+        check(result.returncode == 3 and "refused" in result.stderr, "vault-run must refuse on Linux")
+    result = run([sys.executable, str(VAULT_RUN), "--bundle", "b", "--ttl", "never", "--", "true"],
+                 capture_output=True)
+    check(result.returncode == 2, "vault-run must refuse a session with no time limit")
+
+    for failure in failures:
+        print(f"self-test failed: {failure}", file=sys.stderr)
+    if failures:
+        return 1
+    print("self-test ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

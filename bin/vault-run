@@ -1,0 +1,19 @@
+#!/usr/bin/env python3
+"""Run one command through the local Agent Vault proxy, after the owner approves it.
+
+    bin/vault-run --bundle github-read --ttl 15m -- gh api user
+
+The code is in bin/setup, next to the rest of the provider. See docs/secrets.md.
+"""
+
+import importlib.machinery
+import importlib.util
+import sys
+from pathlib import Path
+
+path = Path(__file__).resolve().parent / "setup"
+loader = importlib.machinery.SourceFileLoader("rrstack_setup", str(path))
+spec = importlib.util.spec_from_loader("rrstack_setup", loader)
+setup = importlib.util.module_from_spec(spec)
+loader.exec_module(setup)
+sys.exit(setup.vault_run(sys.argv[1:]))
