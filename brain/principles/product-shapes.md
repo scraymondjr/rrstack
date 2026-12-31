@@ -39,7 +39,7 @@ The shapes differ by who does the job. They overlap, and a product often grows f
 
 ## Service as a building block
 
-"Service" also means a backend capability with a contract, such as an API or an MCP tool. Applications, platforms, and service offerings are all built from these components. A building-block service is not sold by itself.
+"Service" also means a backend capability with a contract, such as an API or an MCP tool. Applications, platforms, and service offerings are all built from these components. A building-block service sold by itself is a narrow API product, the early platform above.
 
 ```mermaid
 flowchart TB
