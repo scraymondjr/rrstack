@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { serviceEntry } from './inventory.mjs';
 
 const id = () => crypto.randomBytes(4).toString('hex'), copy = x => x === undefined ? undefined : JSON.parse(JSON.stringify(x)), cut = (s, n) => String(s).trim().slice(0, n);
 const obj = (properties, required) => ({ type: 'object', properties, required, additionalProperties: false }), str = description => ({ type: 'string', description }), strs = description => ({ type: 'array', items: { type: 'string' }, description });
@@ -14,13 +15,14 @@ const flat = s => s.replace(/\s+/g, ' ');
 
 export function makeEdits(cfg, { guides, sources }) {
   const file = path.join(cfg.data, 'edits.json'); fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 });
-  const E = { decisions: {}, added: [], later: {}, log: [], ...(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}) };
+  const E = { decisions: {}, added: [], later: {}, services: [], log: [], ...(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}) };
   const save = () => { fs.writeFileSync(file + '.new', JSON.stringify(E), { mode: 0o600 }); fs.renameSync(file + '.new', file); };
   const kinds = {
     guide: { get: k => { const g = guides().get(k); return g && { steps: g.steps.map(s => s.private ? { ...s, blocks: 'private', values: {} } : s), tell: g.tell, title: g.title }; }, set: (k, v) => { const g = guides().get(k); if (!g || !v) throw new Error('That checklist is gone.'); const now = new Map(g.steps.map(s => [s.id, s])), asks = new Map(g.steps.map(s => [s.id, s.asks])); Object.assign(g, v); for (const s of g.steps) { s.asks = asks.get(s.id) || s.asks; if (s.blocks === 'private') Object.assign(s, { blocks: now.get(s.id)?.blocks || [], values: now.get(s.id)?.values || {} }); } guides().save(); } },
     decision: { get: k => E.decisions[k], set: (k, v) => { if (v) E.decisions[k] = v; else delete E.decisions[k]; } },
     added: { get: k => E.added.find(d => d.id === k), set: (k, v) => { E.added = E.added.filter(d => d.id !== k); if (v) E.added.push(v); } },
     later: { get: k => E.later[k], set: (k, v) => { if (v) E.later[k] = v; else delete E.later[k]; } },
+    service: { get: k => E.services.find(x => x.id === k), set: (k, v) => { E.services = E.services.filter(x => x.id !== k); if (v) E.services.push(v); } },
   };
   /** Make one change, and keep how it was. */
   function change(ctx, kind, key, text, make) {
@@ -57,16 +59,26 @@ export function makeEdits(cfg, { guides, sources }) {
       if (a.product) need((await sources().state()).products.find(p => p.id === a.product), 'product'); const d = { id: 'own-' + id(), p: a.product || '', text: cut(a.text, 600), at: Date.now(), by: ctx.agent ? ctx.by : 'You', chat: '', chatName: '' };
       return change(ctx, 'added', d.id, `Recorded the decision "${cut(d.text, 90)}"`, () => { E.added.push(d); });
     }],
+    record_service: ['Write down an outside service a product uses, such as a secrets manager or a bank-data provider: the account it runs under, its plan and what it is for. Use it for what the ADE cannot look up. Give names only, never a key, token or password. Writing the same service again changes it.', obj({ product: str('Product ID'), service: str('The service, such as "Cloudflare" or "1Password"'), account: str('The account\'s name or ID'), plan: str('The plan, only as the person said it'), purpose: str('What the product uses it for'), url: str('The https address of the service\'s own page for that account') }, ['product', 'service']), async (ctx, a) => {
+      need((await sources().state()).products.find(p => p.id === a.product), 'product'); const e = serviceEntry(a), was = E.services.find(x => x.p === a.product && x.service.toLowerCase() === e.service.toLowerCase());
+      const x = { ...was, ...Object.fromEntries(Object.entries(e).filter(([, v]) => v)), id: was?.id || 'svc-' + id(), p: a.product, at: Date.now(), by: ctx.agent ? ctx.by : 'You' };
+      return change(ctx, 'service', x.id, `${was ? 'Changed' : 'Wrote down'} ${e.service}${e.account ? `, account ${e.account}` : ''}${e.plan ? `, plan ${e.plan}` : ''}`, () => kinds.service.set(x.id, x));
+    }],
+    remove_service: ['Remove a service that was written down with record_service.', obj({ product: str('Product ID'), service: str('The service, as it was written down') }, ['product', 'service']), (ctx, a) => {
+      const x = need(E.services.find(y => y.p === a.product && y.service.toLowerCase() === String(a.service).trim().toLowerCase()), 'written-down service'); return change(ctx, 'service', x.id, `Removed ${x.service}`, () => kinds.service.set(x.id, null));
+    }],
   };
   return {
     /** The tools one assistant may use. With ctx.guide it can touch that checklist only. */
-    tools: ctx => Object.fromEntries(Object.entries(TOOLS).filter(([k]) => !ctx.guide || !/decision/.test(k)).map(([k, [d, shape, run]]) => [k, [d, shape, async a => `${await run(ctx, a)}. The person can undo it.`]])),
+    tools: ctx => Object.fromEntries(Object.entries(TOOLS).filter(([k]) => !ctx.guide || !/decision|service/.test(k)).map(([k, [d, shape, run]]) => [k, [d, shape, async a => `${await run(ctx, a)}. The person can undo it.`]])),
     async call(name, args) { if (!Object.hasOwn(TOOLS, name) || !args || typeof args !== 'object') throw new Error('No such change.'); let made = ''; const done = await TOOLS[name][2]({ by: 'You', note: x => { made = x; } }, args); return { done, id: made }; },
     undo(eid) { const e = E.log.find(x => x.id === eid && !x.undone); if (!e) throw new Error('That was already undone.'); if (E.log.some(x => x.at >= e.at && x !== e && !x.undone && x.kind === e.kind && x.key === e.key && E.log.indexOf(x) > E.log.indexOf(e))) throw new Error('Undo the newer change to the same thing first.'); kinds[e.kind].set(e.key, copy(e.before) ?? undefined); e.undone = true; save(); },
     /** Steps an undo could bring back. Private ones hold no pieces here. */
     steps: () => E.log.filter(e => e.kind === 'guide' && !e.undone).flatMap(e => e.before?.steps || []),
     /** Records from the chats, with the person's corrections on top. A correction only holds for the text it was made on. */
     decisions: L => [...L.flatMap(d => { const x = E.decisions[d.id]; return !x || x.was !== d.text ? [d] : x.state === 'removed' ? [] : [{ ...d, text: x.text || d.text, state: x.state || '', edited: !!x.text, editedBy: x.editedBy || '', by: x.text && x.editedBy || d.by }]; }), ...E.added.filter(d => d.state !== 'removed')].sort((a, b) => b.at - a.at),
+    /** Services the person or an agent wrote down, for the inventory. */
+    services: () => E.services,
     view: () => ({ later: Object.fromEntries(Object.entries(E.later).filter(([, v]) => !v.until || v.until > Date.now())), log: E.log.slice(-60).map(({ before, kind, key, ...e }) => e) }),
   };
 }

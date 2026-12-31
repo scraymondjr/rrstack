@@ -14,6 +14,7 @@ import { makeChief } from './chief.mjs';
 import { makeInbox, checked, waits } from './inbox.mjs';
 import { bars, doing, makeAgents } from './agents.mjs';
 import { answers, makeLive, newest, publicUrl } from './live.mjs';
+import { looksSecret, makeInventory, whoami } from './inventory.mjs';
 import { checked as backed, holds, makeWhy, records } from './why.mjs';
 import { connect, productOf } from './map.mjs';
 import { watch, makeTraces } from './trace.mjs';
@@ -341,6 +342,53 @@ test('what is running is looked up, and a failed check is unknown, never off', a
   let n = 0; const V = makeLive({ build: async () => { n++; throw new Error('GitHub did not answer'); }, get: get(200) }), p = { id: 'a', repo: 'o/r', prs: [{ n: 1, title: 'T', build: { state: 'Building', at: 1 } }], live: { on: [u], off: [], builds: 'B' } };
   const x = await V.look(p); await V.look(p); assert.equal(n, 1); assert.deepEqual([x.build.state, x.sites[0].state, x.branches[0].state], ['Unknown', 'Answers', 'Building']); assert.equal(await V.look({ ...p, live: { on: [], off: [], builds: '' } }), null);
   const d = path.join(box, 'lively'); fs.mkdirSync(path.join(d, 'product'), { recursive: true }); fs.writeFileSync(path.join(d, 'product/product.yaml'), 'name: A\nlive: https://a.com/h, http://no.com\nstays_off: https://old.a.com\nbuilds: "Workers Builds: a"\n'); assert.deepEqual(written(d).live, { on: ['https://a.com/h'], off: ['https://old.a.com/'], builds: 'Workers Builds: a' });
+});
+
+// Made-up accounts. The real output also has an email and the token's permissions, which must never come through.
+const ID1 = '0123456789abcdef0123456789abcdef', ID2 = 'fedcba9876543210fedcba9876543210';
+const table = (...L) => ` ⛅️ wrangler 4.0.0\n-------------------\nGetting User settings...\n👋 You are logged in with an OAuth Token, associated with the email someone@example.com.\n┌──────────────┬──────────────────────────────────┐\n│ Account Name │ Account ID                       │\n├──────────────┼──────────────────────────────────┤\n${L.map(([n, i]) => `│ ${n} │ ${i} │`).join('\n')}\n└──────────────┴──────────────────────────────────┘\n🔓 Token Permissions: If scopes are missing, you may need to logout and re-login.\nScope (Access)\n- account (read)\n- workers (write)\n`;
+/** A product with its own installed wrangler, which prints `said` or runs `code`. */
+function cloudProduct(name, { said = '', code = '', config = 'name = "app"\n' } = {}) {
+  const d = path.join(box, 'inv-' + name), pkg = path.join(d, 'node_modules/wrangler'); fs.mkdirSync(path.join(pkg, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: 'wrangler', bin: { wrangler: 'bin/wrangler.js' } }));
+  fs.writeFileSync(path.join(pkg, 'bin/wrangler.js'), code || `process.stdout.write(${JSON.stringify(said)});`); fs.writeFileSync(path.join(d, 'wrangler.toml'), config);
+  execFileSync('git', ['init', '-q', d]); return { id: name, dir: d, repoDir: d, hosts: [{ name: 'Cloudflare Workers', file: 'wrangler.toml' }] };
+}
+test('the inventory shows the Cloudflare account a product runs under, and says when it is not known', async () => {
+  assert.deepEqual(whoami(table(['Example Studio', ID1])), { in: true, accounts: [{ name: 'Example Studio', id: ID1 }] }); assert.throws(() => whoami('something else'));
+  const box3 = { ...cfg, data: path.join(box, 'inv-data') }, edits = { services: () => [] }, I = makeInventory(box3, { edits, limit: 400 }), look = async p => (await I.look(p)).rows[0];
+  const one = await look(cloudProduct('one', { said: table(['Example Studio', ID1]) }));
+  assert.deepEqual([one.account.text, one.url], [`Example Studio (${ID1})`, `https://dash.cloudflare.com/${ID1}`]); assert.match(one.account.from, /^Signed in on this computer\. That does not show it is deployed there/); assert.equal(one.plan.text, 'Not known');
+  assert.doesNotMatch(JSON.stringify(one), /someone@|Token|read|write|OAuth/); // only names and IDs come through
+  const many = await look(cloudProduct('many', { said: table(['Example Studio', ID1], ['Sample Labs', ID2]) }));
+  assert.deepEqual([many.account.text, many.accounts.map(a => a.name), many.url], ['Not known', ['Example Studio', 'Sample Labs'], '']); assert.match(many.account.from, /signed in to 2 accounts, and wrangler\.toml does not say which/);
+  const named = await look(cloudProduct('named', { said: table(['Example Studio', ID1], ['Sample Labs', ID2]), config: `name = "app"\naccount_id = "${ID2}"\n` }));
+  assert.deepEqual([named.account.text, named.url], [`Sample Labs (${ID2})`, `https://dash.cloudflare.com/${ID2}`]); assert.match(named.account.from, /^account_id in wrangler\.toml/);
+  const out = await look(cloudProduct('out', { said: 'You are not authenticated. Please run `wrangler login`.\n' })); assert.deepEqual([out.account.text, out.account.from], ['Not known', 'This computer is not signed in to Cloudflare']);
+  const broke = await look(cloudProduct('broke', { code: `console.error('api_token=${'Zq7'.repeat(10)}'); process.exit(1);` })); assert.deepEqual([broke.account.text, broke.account.from], ['Not known', 'The lookup did not finish']); assert.doesNotMatch(JSON.stringify(broke), /Zq7/);
+  const t0 = Date.now(), slow = await look(cloudProduct('slow', { code: 'setTimeout(() => {}, 60_000);' })); assert.ok(Date.now() - t0 < 5000); assert.equal(slow.account.from, "Wrangler did not answer in 0.4 seconds");
+});
+test('a service can be written down and undone, and a value that looks like a secret is refused', async () => {
+  const box4 = { ...cfg, data: path.join(box, 'inv-edits') }, E = makeEdits(box4, { guides: () => ({ all: () => [], get() {}, save() {} }), sources: () => ({ state: async () => ({ chats: [], products: [{ id: 'demo' }], decisions: [] }) }) });
+  const I = makeInventory(box4, { edits: E }), p = { id: 'demo', dir, repoDir: dir, hosts: [] };
+  const { id } = await E.call('record_service', { product: 'demo', service: 'Secrets vault', account: 'Example Studio', plan: 'Team', purpose: 'Keeps the app\'s keys', url: 'https://vault.example.com/team' });
+  let [r] = (await I.look(p)).rows; assert.deepEqual([r.service, r.account.text, r.plan.text, r.purpose.text, r.account.from, r.url], ['Secrets vault', 'Example Studio', 'Team', 'Keeps the app\'s keys', 'You wrote it down', 'https://vault.example.com/team']);
+  const X = E.tools({ by: 'The session "X"', agent: 'agent:x' }); await X.record_service[2]({ product: 'demo', service: 'secrets vault', plan: 'Business' }); [r] = (await I.look(p)).rows; assert.deepEqual([r.plan.text, r.plan.from, r.account.text], ['Business', 'The session "X" wrote it down', 'Example Studio']);
+  E.undo(E.view().log.at(-1).id); assert.equal((await I.look(p)).rows[0].plan.text, 'Team'); E.undo(id); assert.deepEqual((await I.look(p)).rows, []);
+  const fake = ['ghp_' + 'A1b2'.repeat(9), 'Zq7'.repeat(10), 'pass' + 'word: ' + 'hunter2'.repeat(2), 'eyJ' + 'a'.repeat(12) + '.' + 'b'.repeat(12) + '.' + 'c'.repeat(12)]; // put together here, so no real-looking key is in the repo
+  for (const v of fake) { assert.ok(looksSecret(v), v); await assert.rejects(E.call('record_service', { product: 'demo', service: 'Bank data', account: v }), /looks like a key/); }
+  await assert.rejects(E.call('record_service', { product: 'demo', service: 'Bank data', url: 'https://bank.example.com/x?token=abc' }), /plain https/);
+  for (const v of ['Example Studio', ID1, 'Pro plan, billed yearly']) assert.ok(!looksSecret(v), v); assert.deepEqual(E.services(), []);
+  assert.equal(E.tools({ by: 'helper', guide: 'g1' }).record_service, undefined); // a step's helper reaches only its checklist
+});
+test('the inventory needs the page\'s token, and read_product returns it', async t => {
+  const s = makeServer({ ...cfg, data: path.join(box, 'data5') }); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
+  const port = s.address().port, { token } = JSON.parse((await get(port, '/api/state')).body);
+  assert.equal((await get(port, '/api/inventory?p=demo')).status, 403); assert.equal((await get(port, '/api/inventory?p=demo', { host: 'evil.example', 'x-ade-token': token })).status, 403);
+  const r = await get(port, '/api/inventory?p=demo', { 'x-ade-token': token }); assert.equal(r.status, 200); assert.deepEqual(JSON.parse(r.body)[0].rows, []); assert.equal((await get(port, '/api/inventory?p=nope', { 'x-ade-token': token })).status, 404);
+  const call = async (name, args) => (await (await post(port, '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })).json()).result.content[0].text;
+  assert.match(await call('record_service', { product: 'demo', service: 'Bank data', account: 'Sample Labs', plan: 'Starter' }), /Wrote down Bank data/);
+  assert.deepEqual(JSON.parse(await call('read_product', { product: 'demo' })).inventory.map(x => [x.service, x.account.text, x.plan.text]), [['Bank data', 'Sample Labs', 'Starter']]);
 });
 
 test('the code of the page itself has no mistakes that stop it from loading', () => {
