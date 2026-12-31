@@ -77,12 +77,14 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 
 | Skill | What it does |
 | --- | --- |
+| [clear-chat](core/skills/clear-chat/SKILL.md) | Writes chat messages, status updates, and replies to humans that are clear, easy to read, and to the point. |
 | [visual-first](core/skills/visual-first/SKILL.md) | Presents information in the densest medium (diagram, chart, table, image) and keeps words in a supporting role. |
 | [visual-explainer](core/skills/visual-explainer/SKILL.md) | Turns an architecture, a diff, a plan, or a comparison into an HTML page. |
 | [diagram-design](core/skills/diagram-design/SKILL.md) | Draws editorial HTML and SVG diagrams. |
 | [project-diagrams](core/skills/project-diagrams/SKILL.md) | Keeps a small living set of diagrams (architecture, infrastructure, product map) that shows what exists and what is planned, and ties updates to milestones. |
 | [pr-description](core/skills/pr-description/SKILL.md) | Writes a pull request title and description that can be reviewed on a phone in about a minute. |
 | [catch-me-up](core/skills/catch-me-up/SKILL.md) | Catches you up after time away: what was done, decided, and left open, checked against live state. |
+| [learn-80-20](core/skills/learn-80-20/SKILL.md) | Teaches the few ideas that explain most of a new topic: a picture first, the load-bearing 20%, what to skip for now, common traps, and where to go next. |
 
 Also in `core/`: the [rrstack](core/skills/rrstack/SKILL.md) skill for working in this repo, three Claude Code commands (`/open`, `/next-uc`, `/update-model`), two subagents (`product-model-keeper`, `skill-author`), and [example MCP configs](core/mcp/README.md).
 
@@ -93,6 +95,7 @@ Also in `core/`: the [rrstack](core/skills/rrstack/SKILL.md) skill for working i
 - `visual-explainer` is by Nico Bailon (MIT).
 - `agent-history` is inspired by [Atel](https://github.com/grahamhelton/atel/tree/33cec48b66efe43659087c74a75d5e0455596f25) and does not include Atel's code.
 - `review-lenses` is inspired by [a post by @cto_junior](https://x.com/cto_junior/status/2136894779598450762). Its wording and examples are our own.
+- `learn-80-20` is inspired by [a post by @suraj_sharma14](https://x.com/suraj_sharma14/status/2137031714115600591).
 - `better-microcopy` is adapted from Riley Hennigh's [better-microcopy](https://github.com/rileycx/better-microcopy/tree/f9b2acd00367720aee73ebc77cc2619f1fd75f0e) ([0BSD](https://github.com/rileycx/better-microcopy/blob/f9b2acd00367720aee73ebc77cc2619f1fd75f0e/LICENSE)).
 
 Each imported folder carries its license.

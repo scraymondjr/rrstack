@@ -73,6 +73,11 @@ Any "no" is a finding. Also compare against Phase 3: what does the change do tha
 
 Look at the states the user will actually meet: empty, loading, error, long content, narrow width, dark mode if supported.
 
+Then look at how the first screen spends its height. Generated UI often fails in three ways here, so flag each one that gets in the way of the task you named in Phase 2:
+- **Bloated top summary.** A card at the top takes a large share of the viewport with a multi-line explanation, inline code, or helper copy beside the main action, where one line, the key metadata, and the action would do.
+- **Wordy rows.** Explanatory sublabels, redundant type tags, or facets left expanded turn each row into two or more lines. Where the task is scanning, rows should stay single-line, with detail one drill-in away.
+- **Core content below the fold.** Verbose headers, padded cards, or tall rows push the content the user came to decide on or act on (a stack trace, an activity feed, the list itself) off the first screen.
+
 Then check two things beyond task success:
 - **Delight:** does the rendered experience feel genuinely smooth, responsive, and rewarding, not just usable and bug-free?
 - **Feeling:** what is the user left feeling after each key view, especially one they check often or that carries worry (money, health, deadlines)? The true state should reassure or point to one action, not read as failure or judgment: reassuring fact first when true, numbers given fair context, alarm only for real problems, bad news paired with a fix. Never by hiding or softening the truth (area 12).

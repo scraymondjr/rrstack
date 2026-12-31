@@ -14,6 +14,8 @@ description: >
 
 People take in images faster than text. Pick the medium that carries the most information with the least effort to understand. Words support the visual. They aren't banned, but they shouldn't carry the message.
 
+This skill picks the medium. For the wording of chat messages to humans, see [clear-chat](../clear-chat/SKILL.md).
+
 ## 1. Choose the medium
 
 | Information shape | Best medium |
