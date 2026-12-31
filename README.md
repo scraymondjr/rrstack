@@ -11,6 +11,12 @@ It has two parts:
 
 ## Quick start
 
+A new machine, in one command. It checks your tools, installs the skills, asks how agents should get API keys (a local proxy that adds the key is the default), and offers a small marked block for your global agent instructions. It asks before every change; `--dry-run` shows them first. macOS first; Linux works without the login service and the approval dialog. [How secrets are handled](docs/secrets.md).
+
+```bash
+git clone https://github.com/scraymondjr/rrstack.git && cd rrstack && bin/setup
+```
+
 Claude Code, as a plugin:
 
 ```text
@@ -175,7 +181,7 @@ brain/        principles, patterns, ideas, and source notes
 references/   one short note per external source, never a full copy
 templates/    scaffolding copied into a project repo
 tooling/      copy-in linters and checks for a target repo
-bin/          sync, package, new-skill, validate, check-privacy, smoke-sync, merge-gate, enroll-repos
+bin/          setup, vault-run, sync, package, new-skill, validate, check-privacy, smoke-sync, merge-gate, enroll-repos
 ```
 
 `brain/`, `references/`, `templates/`, and `tooling/` are not installed by `bin/sync` or the plugin. [`templates/skill/SKILL.md`](templates/skill/SKILL.md) is the blank skill `bin/new-skill` copies. [`tooling/react/no-use-effect/`](tooling/react/no-use-effect/README.md) is a copy-in linter that fails CI when a React project uses `useEffect`; copy it into a repo that has opted in instead of installing it globally.

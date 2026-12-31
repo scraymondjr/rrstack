@@ -785,12 +785,12 @@ def vault_run(argv: list[str]) -> int:
                              "INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET": secret.stdout.strip()}
     created = run(create, capture_output=True, env=minting)
     del minting, secret
-    token = created.stdout.strip()
-    if created.returncode != 0 or not token:
+    minted = created.stdout.strip()
+    if created.returncode != 0 or not minted:
         print(f"vault-run: could not create a session: {created.stderr.strip()[-400:]}", file=sys.stderr)
         return 3
     # The command gets the session token (it is the proxy password), never the machine identity.
-    session_env = clean_env() | {"INFISICAL_AGENT_VAULT_SESSION_TOKEN": token}
+    session_env = clean_env() | {"INFISICAL_AGENT_VAULT_SESSION_TOKEN": minted}
     try:
         return run(launch, env=session_env).returncode
     finally:
