@@ -8,7 +8,7 @@
     bin/setup --undo          remove what bin/setup added (without a terminal, also pass --yes)
     bin/setup --self-test     check this script offline, in a temporary HOME
 
-Steps: check tools, install skills (bin/sync or the Claude Code plugin), choose
+Steps: look for agent clients, install skills (bin/sync or the Claude Code plugin), choose
 how secrets are handled, add a marked rrstack block to your global agent
 instructions, then print what is done and what is left.
 
@@ -17,8 +17,8 @@ outside the repo. That file holds names and IDs, never a secret. You type secret
 into the vault's own UI or the macOS `security` prompt. `vault_run` below does read
 one: the machine identity's client secret, to create a session after you approve.
 
-macOS first. On Linux everything works except the login service and the
-approval dialog, so bin/vault-run refuses there. No Windows support.
+macOS first. On Linux everything works except the proxy choice for secrets.
+No Windows support.
 
 docs/secrets.md explains the secrets choices and their limits.
 """
@@ -28,7 +28,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import difflib
-import hashlib
 import http.client
 import importlib.machinery
 import importlib.util
@@ -67,11 +66,6 @@ SECRET_RULES = {
         "Never ask for, print, or write down a secret. When a command needs a key, run it as "
         "`{vault_run} --bundle <name> -- <command>`: the owner approves each run and the proxy adds the key. "
         "If no bundle covers the service, ask the owner to add the key to the vault, never to paste it."
-    ),
-    "proxy-linux": (
-        "Never ask for, print, or write down a secret. When a command needs a key, ask the owner to run it "
-        "through the Agent Vault proxy in their own terminal (`infisical agent-vault run`). "
-        "Never ask the owner to paste a key."
     ),
     "inject": (
         "Never ask for, print, or write down a secret. A key reaches a command only through a "
@@ -262,16 +256,6 @@ def detected_clients() -> set[str]:
 
 def step_tools(s: Session) -> None:
     s.heading("1. Tools")
-    required = {
-        "git": "xcode-select --install" if MACOS else "sudo apt-get install -y git",
-        "python3": "xcode-select --install" if MACOS else "sudo apt-get install -y python3",
-    }
-    for tool, hint in required.items():
-        if shutil.which(tool):
-            s.say(f"  ok       {tool}")
-            continue
-        s.say(f"  missing  {tool}   install: {hint}")
-        s.todo.append(f"Install {tool}: `{hint}`")
     for name, (_, _, hint) in CLIENTS.items():
         if name in s.clients:
             s.say(f"  ok       {name}")
@@ -298,20 +282,6 @@ def sync_pending(args: list[str]) -> bool:
     if result.returncode != 0:
         raise SetupError(f"bin/sync --dry-run failed:\n{result.stderr.strip()}")
     return bool(re.search(r"^(link|update|backup) ", result.stdout, re.MULTILINE))
-
-
-def claude_has_sync_links() -> bool:
-    skills = home() / ".claude" / "skills"
-    if not skills.is_dir():
-        return False
-    for child in skills.iterdir():
-        if child.is_symlink():
-            try:
-                Path(os.readlink(child)).resolve().relative_to(REPO_ROOT)
-                return True
-            except ValueError:
-                continue
-    return False
 
 
 def run_sync(s: Session, args: list[str]) -> None:
@@ -365,13 +335,8 @@ def step_skills(s: Session, flag: str | None) -> None:
 
         if s.change(f"install the Claude Code plugin {PLUGIN}{' if it is missing' if s.dry_run else ''}", install):
             s.done.append(f"Claude Code plugin {PLUGIN}")
-    if claude_has_sync_links():
-        s.say("  warning: ~/.claude/skills also has bin/sync links into this repo, so skills load twice")
-        if s.confirm("  Remove the bin/sync links (bin/sync --uninstall), then relink without ~/.claude?"):
-            s.change("run bin/sync --uninstall",
-                     lambda: run([sys.executable, str(SYNC), "--uninstall"], check=True))
-        else:
-            s.todo.append("Remove duplicate links: `bin/sync --uninstall && bin/sync --no-claude`")
+    if (home() / ".claude/skills/product-model").is_symlink():  # bin/sync made it
+        s.todo.append("Claude Code loads skills twice: run `bin/sync --uninstall && bin/sync --no-claude`")
     if s.clients - {"Claude Code"}:
         run_sync(s, ["--no-claude"])
 
@@ -386,6 +351,10 @@ def step_secrets(s: Session, flag: str | None) -> None:
         choice = s.ask("How should agents get API keys?", SECRET_CHOICES, s.config.get("secrets", "proxy"))
     if choice is None:
         s.say("  no terminal and no --secrets flag: skipped")
+        return
+    if choice == "proxy" and not MACOS:
+        s.say("  the proxy choice needs macOS: nothing changed")
+        s.todo.append("Choose another way to handle secrets: `bin/setup --secrets inject`")
         return
     s.config["secrets"] = choice
     if choice == "later":
@@ -473,6 +442,10 @@ class AgentVault:
 </plist>
 """
 
+    def test_command(self) -> str:
+        return shlex.join([str(VAULT_RUN), "--bundle", self.TEST_BUNDLE, "--ttl", "5m", "--",
+                           "curl", "-s", self.ECHO_URL])
+
     # -- probes
 
     @staticmethod
@@ -549,7 +522,8 @@ class AgentVault:
         if not other:
             stored = self.store_secret(self.PROXY_TOKEN_ITEM, "the proxy token", restricted=False)
             self.start_proxy(infisical, stored)
-        self.wiring_test()
+        s.todo.append(f"Test the proxy yourself: `{self.test_command()}`\n"
+                      f"         Success: the output shows the dummy value {self.cfg['dummy']}, not a placeholder")
 
     def ensure_cli(self) -> str | None:
         s = self.s
@@ -617,9 +591,6 @@ class AgentVault:
     def store_secret(self, item: str, what: str, restricted: bool) -> bool:
         """True if the item is in the keychain, or would be in a dry run."""
         s = self.s
-        if not MACOS:
-            s.say(f"  {what}: not stored on Linux (no login keychain here)")
-            return False
         if self.keychain_has(item):
             s.say(f"  {what}: already in the login keychain ({item})")
             return True
@@ -641,12 +612,6 @@ class AgentVault:
         if self.proxy_ca():
             s.say(f"  proxy: answering on {self.PROXY}")
             s.done.append(f"Agent Vault proxy on {self.PROXY}")
-            return
-        if not MACOS:
-            s.say("  start the proxy yourself, in your own terminal (Linux has no login service here):")
-            s.say("    read -rs INFISICAL_AGENT_VAULT_PROXY_TOKEN && export INFISICAL_AGENT_VAULT_PROXY_TOKEN")
-            s.say(f"    {shlex.join(self.proxy_command(infisical))}")
-            s.todo.append("Start the proxy in a terminal (command above)")
             return
         if self.launch_agent_loaded():
             s.say(f"  login service {self.LABEL} is loaded but the proxy does not answer;")
@@ -683,73 +648,6 @@ class AgentVault:
             s.say(f"    INFISICAL_AGENT_VAULT_PROXY_TOKEN={read} {shlex.join(self.proxy_command(infisical))}")
             s.todo.append("Start the proxy (command above)")
 
-    def wiring_test(self) -> None:
-        s = self.s
-        if s.dry_run:
-            s.say(f"  would run the wiring test: {self.TEST_BUNDLE} through the proxy to {self.ECHO_HOST}")
-            return
-        if not MACOS:
-            s.say("  wiring test: needs the macOS approval dialog; on Linux run it with your own login:")
-            s.say(f"    infisical agent-vault run --project-id {self.cfg.get('project_id')} "
-                  f"--access-bundle {self.TEST_BUNDLE} --ttl 5m --proxy {self.PROXY} --no-skills -- "
-                  f"curl -s {self.ECHO_URL}")
-            s.todo.append("Run the Linux wiring test (command above), then `infisical logout`")
-            return
-        import time
-        for _ in range(10):  # Our login service may still be starting. Nothing else is worth waiting for.
-            if self.proxy_ca() or not self.launch_agent_loaded():
-                break
-            time.sleep(1)
-        if not self.proxy_ca():
-            s.say("  wiring test: the proxy is not answering yet; skipped")
-            return
-        s.say("  The test does not add the proxy's CA certificate to your login keychain. If you run")
-        s.say("  `infisical agent-vault run` yourself in a terminal, it does, unless you pass --no-ca-trust.")
-        if not s.confirm(f"  Run the wiring test now? You will see the approval dialog for {self.TEST_BUNDLE}"):
-            s.todo.append("Run the wiring test: `bin/setup --secrets proxy`")
-            return
-        result = run([sys.executable, str(VAULT_RUN), "--bundle", self.TEST_BUNDLE, "--ttl", "5m",
-                      "--", sys.executable, "-c", ECHO_CHILD, self.ECHO_URL], capture_output=True)
-        verdict = check_echo(result, self.cfg["dummy"])
-        for line in verdict:
-            s.say(f"  {line}")
-        if all(line.startswith("ok") for line in verdict):
-            s.done.append("Wiring test: the proxy added the dummy key; the command never had it")
-        else:
-            s.todo.append("Wiring test did not pass; see the lines above and docs/secrets.md")
-
-
-# The command the wiring test runs through the proxy. It reports its own environment and
-# arguments, and a hash of the Authorization header the echo service received.
-ECHO_CHILD = r"""
-import hashlib, json, os, sys, urllib.request
-response = urllib.request.urlopen(sys.argv[1], timeout=30)
-auth = json.load(response).get("headers", {}).get("authorization", "")
-print(json.dumps({"env": dict(os.environ), "argv": sys.argv,
-                  "decision": response.headers.get("X-Agent-Vault-Decision"),
-                  "auth_sha256": hashlib.sha256(auth.encode()).hexdigest()}))
-"""
-
-
-def check_echo(result: subprocess.CompletedProcess, dummy: str) -> list[str]:
-    """Judge the wiring test. Never prints the environment, which holds the session token."""
-    if result.returncode != 0:
-        return [f"FAIL the command exited {result.returncode}: {result.stderr.strip()[-400:]}"]
-    try:
-        report = json.loads(result.stdout.strip().splitlines()[-1])
-    except (ValueError, IndexError):
-        return ["FAIL no report from the command"]
-    expected = {hashlib.sha256(v.encode()).hexdigest() for v in (dummy, f"Bearer {dummy}")}
-    return [
-        ("ok   " if dummy not in json.dumps(report["env"]) else "FAIL ")
-        + "the dummy key is not in the command's environment",
-        ("ok   " if dummy not in json.dumps(report["argv"]) else "FAIL ") + "nor in its arguments",
-        ("ok   " if report["decision"] == "brokered" else "FAIL ")
-        + f"the proxy says it added a credential (X-Agent-Vault-Decision: {report['decision']})",
-        ("ok   " if report["auth_sha256"] in expected else "FAIL ")
-        + "the echo service received the dummy key (compared by hash, not shown)",
-    ]
-
 
 # ---------------------------------------------------------------- vault-run
 
@@ -782,9 +680,13 @@ def approval_dialog(message: str) -> bool:
     return result.returncode == 0 and "button returned:Allow" in result.stdout and "gave up:true" not in result.stdout
 
 
+# `infisical --help` names both as ways to opt out.
+NO_TELEMETRY = {"DO_NOT_TRACK": "1", "INFISICAL_DISABLE_TELEMETRY": "1"}
+
+
 def clean_env() -> dict[str, str]:
     """This environment without any INFISICAL_ setting, which could redirect the CLI or hold a credential."""
-    return {k: v for k, v in os.environ.items() if not k.startswith("INFISICAL_")}
+    return {k: v for k, v in os.environ.items() if not k.startswith("INFISICAL_")} | NO_TELEMETRY
 
 
 MAX_COMMAND = 600  # characters the approval dialog can show in full
@@ -829,6 +731,11 @@ def vault_run(argv: list[str]) -> int:
         print(f"vault-run: refused. The command is {len(shown)} characters and the dialog shows {MAX_COMMAND}. "
               "Put it in a script and run that.", file=sys.stderr)
         return 3
+    # Everything the dialog shows: a line break or a text-direction character could hide the real command.
+    if not (shown + str(infisical) + os.getcwd()).isprintable():
+        print("vault-run: refused. The command, its folder, or the infisical path has a line break or another "
+              "control character. Put the command in a script and run that.", file=sys.stderr)
+        return 3
     ca = AgentVault.proxy_ca()
     if not ca:
         print(f"vault-run: no Agent Vault proxy answers on {AgentVault.PROXY}.", file=sys.stderr)
@@ -836,7 +743,7 @@ def vault_run(argv: list[str]) -> int:
 
     message = (f"An agent asks to run this command with the services in access bundle "
                f"\"{args.bundle}\" for {args.ttl}:\n\n{shown}\n\n"
-               f"in {os.getcwd()}\n\nAllow it only if you expect it.")
+               f"in {os.getcwd()}\n\nusing {infisical}\n\nAllow it only if you expect it.")
     if not approval_dialog(message):
         print("vault-run: denied.", file=sys.stderr)
         return 4
@@ -851,7 +758,7 @@ def vault_run(argv: list[str]) -> int:
     # Only what the CLI needs: the caller's PATH and proxy settings must not see the client secret.
     minting = {"HOME": str(home()), "PATH": f"{infisical.parent}:/usr/bin:/bin",
                "INFISICAL_UNIVERSAL_AUTH_CLIENT_ID": cfg["client_id"],
-               "INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET": found.stdout.strip()}
+               "INFISICAL_UNIVERSAL_AUTH_CLIENT_SECRET": found.stdout.strip()} | NO_TELEMETRY
     created = run(create, capture_output=True, env=minting)
     minted = created.stdout.strip()
     if created.returncode != 0 or not minted:
@@ -883,8 +790,6 @@ def instruction_files(clients: set[str]) -> tuple[list[Path], list[str]]:
 
 
 def block_text(secrets_choice: str) -> str:
-    if secrets_choice == "proxy" and not MACOS:
-        secrets_choice = "proxy-linux"  # bin/vault-run refuses without the macOS dialog
     rule = SECRET_RULES[secrets_choice].format(vault_run=VAULT_RUN)
     return f"{BEGIN}\n## rrstack\n\n- {PROMPT_BREAKDOWN}\n- {rule}\n{END}\n"
 
@@ -1158,7 +1063,7 @@ def self_test_proxy(check) -> None:
         def answer(question: str) -> str:
             questions.append(question)
             for key, value in (("project ID", "0" * 8 + "-0000" * 3 + "-" + "0" * 12), ("client ID", "client-123456"),
-                               ("fingerprint", "SHA256:" + "AB" * 32), ("wiring test", "n")):
+                               ("fingerprint", "SHA256:" + "AB" * 32)):
                 if key in question:
                     return value
             return "y"
@@ -1178,8 +1083,11 @@ def self_test_proxy(check) -> None:
                 if other_plist:
                     (agents / "other.plist").write_text("<string>agent-vault</string>", encoding="utf-8")
                 questions.clear()
+                s = Session(False, True)
                 with with_proxy(ca):
-                    AgentVault(Session(False, True)).setup()
+                    AgentVault(s).setup()
+                check(any(f"{VAULT_RUN} --bundle {AgentVault.TEST_BUNDLE} " in line for line in s.todo),
+                      "the test command is not in the to-do list")
                 text = logged()
                 check(f"-s {AgentVault.CLIENT_SECRET_ITEM} -T" in text, "the client secret was not offered")
                 check("add-generic-password -a rrstack -s " + AgentVault.PROXY_TOKEN_ITEM not in text
@@ -1216,13 +1124,15 @@ def self_test_proxy(check) -> None:
                       "vault-run used a tool from PATH or an INFISICAL_ variable from its caller")
                 check(text.count("CLIENT_SECRET=client-secret") == 1, "only `sessions create` may get the client secret")
                 check("--no-ca-trust" in text, "vault-run must not add the CA to the keychain")
+                check(f"using {infisical}" in text, "the dialog must show which infisical runs")
+                for hidden in ("a\nb", "a\rb", "a\x1b[2Kb", "a\u2028b", "a\u202eb"):
+                    code = vault_run(["--bundle", "b", "--", "echo", hidden])
+                    check(code == 3 and logged() == "", f"a command with {hidden!r} must be refused")
                 code = vault_run(["--bundle", "b", "--", "echo", "x" * MAX_COMMAND])
                 check(code == 3 and logged() == "", "a command too long for the dialog must be refused")
                 Path(infisical).unlink()
                 check(vault_run(["--bundle", "b", "--", "true"]) == 3 and logged() == "",
                       "vault-run must refuse if the recorded infisical is missing")
-    check(len(shlex.join([sys.executable, "-c", ECHO_CHILD, AgentVault.ECHO_URL])) <= MAX_COMMAND,
-          "the wiring test's own command is too long for the dialog")
 
 
 def self_test() -> int:
@@ -1285,9 +1195,10 @@ def self_test() -> int:
         text = claude_md.read_text(encoding="utf-8")
         check(text.count(BEGIN) == 1 and "op run" in text and "keep this" in text, "block not replaced in place")
 
-        # The proxy needs a terminal, so without one the proxy rule must not be written.
-        setup("--secrets", "proxy", "--instructions", "add")
-        check(SECRET_RULES["later"] in claude_md.read_text(encoding="utf-8"),
+        # The proxy needs macOS and a terminal, so here the proxy rule must not be written.
+        result = setup("--secrets", "proxy", "--instructions", "add")
+        check(MACOS or "needs macOS" in result.stdout, "the proxy choice must be refused on Linux")
+        check("vault-run" not in claude_md.read_text(encoding="utf-8"),
               "the proxy rule was written although the proxy is not set up")
 
         # Undo without a terminal needs --yes.
@@ -1342,16 +1253,6 @@ def self_test() -> int:
     check("<string>/bin/sh</string>" in vault.plist_text() and "TOKEN" not in vault.plist_text(),
           "the LaunchAgent must not hold the token")
     self_test_proxy(check)
-
-    # The wiring-test judge.
-    dummy = "rrstack-dummy-0123456789abcdef"
-    good = json.dumps({"env": {"A": "b"}, "argv": ["-c"], "decision": "brokered",
-                       "auth_sha256": hashlib.sha256(f"Bearer {dummy}".encode()).hexdigest()})
-    check(all(l.startswith("ok") for l in check_echo(subprocess.CompletedProcess([], 0, good, ""), dummy)),
-          "a good echo report must pass")
-    leaked = good.replace('"b"', f'"{dummy}"')
-    check(any(l.startswith("FAIL") for l in check_echo(subprocess.CompletedProcess([], 0, leaked, ""), dummy)),
-          "a key in the environment must fail")
 
     # vault-run refuses without a trusted prompt, and checks its arguments first.
     if not MACOS:

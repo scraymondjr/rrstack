@@ -11,7 +11,7 @@ It has two parts:
 
 ## Quick start
 
-A new machine, in one command. It checks your tools, installs the skills, asks how agents should get API keys (the default is a local proxy that adds the key, so commands do not receive it; a program running as you can still get at it), and offers a small marked block for your global agent instructions. It asks before every change; `--dry-run` shows them first. macOS first; Linux works without the login service and the approval dialog. [How secrets are handled](docs/secrets.md).
+A new machine, in one command. It checks your tools, installs the skills, asks how agents should get API keys (the default is a local proxy that adds the key, so commands do not receive it; a program running as you can still get at it), and offers a small marked block for your global agent instructions. It asks before it installs anything, stores a secret, or edits your instructions, and saves your answers in `~/.config/rrstack/setup.json` without asking; `--dry-run` shows every change first. macOS first; on Linux everything works except the proxy. [How secrets are handled](docs/secrets.md).
 
 ```bash
 git clone https://github.com/scraymondjr/rrstack.git && cd rrstack && bin/setup

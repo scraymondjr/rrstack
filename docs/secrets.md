@@ -28,7 +28,7 @@ The provider is [Infisical Agent Vault](https://infisical.com/docs/documentation
 | Machine identity | Dashboard | **Member** role, granted only the bundles agents may use. Its client secret goes to the login keychain |
 | Proxy | Dashboard, then this Mac | Traffic policy **Service hosts only**. The token goes to the keychain. The proxy listens on `127.0.0.1:17323` only. If another proxy already runs there, or another login service for one exists, `bin/setup` uses that one and skips this step and the next |
 | Start at login | `~/Library/LaunchAgents/com.rrstack.agent-vault-proxy.plist` | macOS, optional, and off unless you say yes. A background job that runs all the time, starts at every login, and restarts itself if it stops. The plist holds no token; a start script reads it from the keychain. Remove it with `bin/setup --undo` |
-| Wiring test | `bin/vault-run` with the test bundle | Shows the dummy key reached the echo service and was never in the command's environment or arguments |
+| Test | `bin/vault-run` with the test bundle | `bin/setup` prints the command and you run it. It worked if the echoed headers show the dummy value |
 
 You paste each secret into the `security` prompt, which writes it to the login keychain, so `bin/setup` does not see it. `bin/vault-run` does read one: after you approve a run, it takes the machine identity's client secret from the keychain and hands it to `infisical` in an environment variable to create the session.
 
@@ -40,16 +40,16 @@ Only Infisical US Cloud (`app.infisical.com`) is supported.
 bin/vault-run --bundle github-read --ttl 15m -- curl -s https://api.github.com/user
 ```
 
-1. A macOS dialog shows the command, the bundle, and the time limit. **Deny** is the default, and the answer after two minutes. A command longer than the 600 characters the dialog shows is refused.
+1. A macOS dialog shows the command, the bundle, the time limit, the folder, and the full path of the `infisical` program it will use. **Deny** is the default, and the answer after two minutes. A command longer than the 600 characters the dialog shows is refused, and so is one with a line break or another control character, which could push the real text out of view.
 2. The keychain asks before it hands over the machine identity's secret. Choose **Allow**, not **Always Allow**, or it stops asking.
 3. `vault-run` creates a session for that one bundle and time limit, then starts the command with `infisical agent-vault run`. The command gets the proxy address, the session token, and the proxy's CA certificate. It never gets the key or the machine identity.
 4. When the command exits, the session is revoked.
 
-The dialog is a notice, not a lock. A program running as you can get around it, for example by changing this script or its settings, or by reading the client secret itself. The client secret is not tied to one bundle: if a program gets it through one approval, it can use every bundle the machine identity is granted. Grant it few.
+The dialog is a notice, not a lock. A program running as you can get around it, for example by changing this script or its settings, or by reading the client secret itself. A program that can change `HOME`, `XDG_CONFIG_HOME`, or the config file can point `vault-run` at another program in place of `infisical`, which is why the dialog shows the path. Check it. The client secret is not tied to one bundle: if a program gets it through one approval, it can use every bundle the machine identity is granted. Grant it few.
 
-`vault-run` passes `--no-ca-trust`, so it does not add the proxy's certificate to your login keychain. It sets the CA variables for the command instead. Tools that read only the macOS trust store, such as `gh` and `docker`, do not see those variables and will not work until you trust the certificate yourself.
+`vault-run` passes `--no-ca-trust`, so it does not add the proxy's certificate to your login keychain. It sets the CA variables for the command instead. Tools that read only the macOS trust store, such as `gh` and `docker`, ignore those variables, and so does Apple's `/usr/bin/python3`. They will not work until you trust the certificate yourself.
 
-On Linux there is no dialog an agent cannot answer, so `vault-run` refuses. Run `infisical agent-vault run` yourself in your own terminal.
+The proxy choice needs macOS. On Linux there is no dialog an agent cannot answer, so `bin/setup` and `vault-run` refuse.
 
 A bundle is the list of services a session may use. To give an agent one service, make a bundle that holds only that service.
 
@@ -66,7 +66,7 @@ An agent that runs as your OS user can do much of what you can do on this Mac. T
 | A running command's session token | Use that bundle's services until the session ends | One bundle, a time limit, revoked on exit, proxy on `127.0.0.1` only |
 | The approval dialog | Click Allow with UI automation, if an app it controls has Accessibility access | Keep Accessibility access short. The keychain prompt is a second gate ❓ |
 | The agent client's own login (Claude Code, Codex) | Everything that login allows | Outside the proxy entirely |
-| An API that echoes request headers | Read the key in the response | Only the wiring test's echo service does this, with a dummy key |
+| An API that echoes request headers | Read the key in the response | Only the test's echo service does this, with a dummy key |
 
 ❓ marks behavior that was not tested on a Mac: see the pull request's manual test list.
 
@@ -99,7 +99,7 @@ That removes the rrstack block from your agent instructions, the login service a
 
 ## Sources
 
-Read on 2026-12-31, with `infisical` CLI 0.46.5 from npm. The flags `bin/setup` uses were checked against that CLI's `--help`.
+Read on 2026-12-31. The flags `bin/setup` uses were checked against the `--help` of `infisical` CLI 0.46.4 and 0.46.5, not other versions.
 
 | Page | Used for |
 | --- | --- |
