@@ -13,12 +13,16 @@ in place.
     bin/sync --from ~/src/employer-agents --layers core personal work
     bin/sync --uninstall
     bin/sync --gemini --uninstall
+    bin/sync --no-claude
     RRSTACK_LAYERS="core" bin/sync
 
 Layers default to "core personal" (RRSTACK_LAYERS overrides the default).
 Extra checkouts listed in RRSTACK_FROM (path-separator separated) or passed
 with --from are layered after this repo. Later layers and later checkouts
 win when a destination name collides.
+
+--no-claude skips ~/.claude, for a machine that gets rrstack in Claude Code
+from the plugin. Linking both would load every skill twice.
 
 Gemini directories are off unless --gemini is passed or RRSTACK_GEMINI is
 1, true, yes, or on. Those paths are the ones in the current Gemini CLI
@@ -70,6 +74,10 @@ def active_skill_dirs(gemini: bool) -> tuple[str, ...]:
 
 def active_scan_dirs(gemini: bool) -> tuple[str, ...]:
     return active_skill_dirs(gemini) + COMMAND_DIRS + AGENT_DIRS + RULE_DIRS
+
+
+def is_claude(rel: str | Path) -> bool:
+    return Path(rel).parts[0] == ".claude"
 
 
 SKIP_NAMES = {".gitkeep", "README.md", "README", ".DS_Store"}
@@ -362,6 +370,11 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--no-claude",
+        action="store_true",
+        help="Leave ~/.claude alone, for a machine that uses the Claude Code plugin.",
+    )
+    parser.add_argument(
         "--home",
         default=None,
         help="Home directory to link into. Defaults to $HOME. Intended for tests.",
@@ -399,11 +412,16 @@ def main(argv: list[str] | None = None) -> int:
     print(f"  layers: {' '.join(layers)}")
     print(f"  from:   {' '.join(str(root) for root in roots)}")
     print(f"  gemini: {'on' if gemini else 'off'}")
+    if args.no_claude:
+        print("  claude: skipped")
 
     if args.uninstall:
-        return uninstall(home, roots, layers, args.dry_run, active_scan_dirs(gemini))
+        scan_dirs = tuple(d for d in active_scan_dirs(gemini) if not (args.no_claude and is_claude(d)))
+        return uninstall(home, roots, layers, args.dry_run, scan_dirs)
 
     plan, examples = collect(roots, layers, REPO_ROOT, active_skill_dirs(gemini))
+    if args.no_claude:
+        plan = {rel: source for rel, source in plan.items() if not is_claude(rel)}
     if examples:
         print("note: MCP examples are not installed (they are references, not live config):")
         for example in examples:

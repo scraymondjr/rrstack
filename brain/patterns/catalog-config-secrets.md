@@ -79,7 +79,7 @@ items:
 
 - **Least access.** Each key does one job for one project, and expires when the provider allows it.
 - **One key per command.** Do not load every key into every terminal. Give a command only the key it needs.
-- **Hidden where possible.** Prefer a proxy that adds the key to the request, so the agent never holds it. A key handed to a command can still be read by that command.
+- **Hidden where possible.** Prefer a proxy that adds the key to the request, so the agent never holds it. A key handed to a command can still be read by that command. `bin/setup` sets this up; [docs/secrets.md](../../docs/secrets.md) covers the choices and their limits.
 - **Never in chat, code, or logs.** A key that appears in one is exposed, and deleting the line does not remove it from git history. Replace it and turn off the old one. If a stranger may already have it, turn it off first.
 - **Replaceable storage.** Projects refer to each secret by name and record the vault once, so the storage can change.
 

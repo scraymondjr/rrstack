@@ -123,6 +123,16 @@ RRSTACK_LAYERS=personal HOME="$home_personal" "$PY" bin/sync >/dev/null
 test -L "$home_personal/.claude/skills/personal-defaults"
 test ! -e "$home_personal/.claude/skills/product-model"
 
+# --no-claude, for a machine with the Claude Code plugin: nothing under ~/.claude.
+home_noclaude=$(mktemp -d)
+HOME="$home_noclaude" "$PY" bin/sync --no-claude >/dev/null
+test -L "$home_noclaude/.agents/skills/product-model"
+test ! -e "$home_noclaude/.claude"
+HOME="$home_noclaude" "$PY" bin/sync >/dev/null
+HOME="$home_noclaude" "$PY" bin/sync --no-claude --uninstall >/dev/null
+test ! -L "$home_noclaude/.agents/skills/product-model"
+test -L "$home_noclaude/.claude/skills/product-model"
+
 home_work=$(mktemp -d)
 HOME="$home_work" "$PY" bin/sync --layers work >/dev/null
 test ! -e "$home_work/.claude"
