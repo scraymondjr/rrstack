@@ -498,8 +498,27 @@ def _trace_lists(uc: dict) -> dict[str, list[str]]:
     return {k: normalize_id_list(block.get(k)) for k in TRACE_KEYS}
 
 
+def manifest_warnings(product_dir: Path, started: bool) -> list[str]:
+    """product.yaml may point at files the repo already has; each must be there."""
+    path = product_dir / "product.yaml"
+    if not path.is_file():
+        return []
+    try:
+        data = parse_yaml(path.read_text(encoding="utf-8"))
+    except YAMLError as exc:
+        return [f"product.yaml: {exc}"]
+    if not isinstance(data, dict):
+        return ["product.yaml: did not contain a mapping"]
+    warnings = [f"product.yaml: missing {key}" for key in ("name", "about") if started and not data.get(key)]
+    for key in ("direction", "decisions"):
+        value = data.get(key)
+        if value and not (product_dir.parent / str(value)).exists():
+            warnings.append(f"product.yaml: {key} points at {value}, which does not exist")
+    return warnings
+
+
 def collect_warnings(product_dir: Path, cases: list[dict], milestones: list[dict], backlog_ids: list[str]) -> list[str]:
-    warnings = []
+    warnings = manifest_warnings(product_dir, bool(cases))
     by_id = {}
     for uc in cases:
         uc_id = uc.get("id")

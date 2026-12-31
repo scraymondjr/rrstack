@@ -2,6 +2,27 @@
 
 Keep every `product/` file at the "what exists" level. Table names, frameworks, component names, queue libraries, and prompt text do not belong here.
 
+## What the product is — `product/product.yaml` and `product/direction.md`
+
+These two files are the first thing a person, an agent or a tool reads about the product.
+
+```yaml
+# product/product.yaml
+name: Short name
+about: One sentence that says what it is and who it is for.
+direction: docs/VISION.md      # optional; default product/direction.md
+decisions: docs/decisions/     # optional; default product/decisions/ or product/discovery/decisions.md
+live: https://app.example.com/api/health   # optional; addresses that should answer
+stays_off: https://old.example.com         # optional; addresses that should not
+builds: "Workers Builds: app"              # optional; the build check's name on GitHub
+```
+
+`live`, `stays_off` and `builds` let a tool show what is really running next to what the documents say. List several addresses with commas. Use public `https` addresses only, and never put a key or a private address here.
+
+Keep each value on one line. `direction` is one Markdown file. `decisions` is a folder with one Markdown file per decision, or one file with a `##` heading per decision. Paths start at the folder that holds `product/`, and must stay inside it. If the repo already has these documents, point at them. Do not move or copy them.
+
+`product/direction.md` says where the product is going, under these headings: The problem, Who it is for, What it becomes, Principles, What it is not. Rename a heading if the product needs it. Keep it to what has been decided. Untested beliefs go in `product/discovery/assumptions.md`, and the order of work goes in `milestones.md`.
+
 ## Use cases — `product/functional/use-cases/UC-n-slug.yaml`
 
 One file per use case. The filename must start with the stable ID. Files starting with `_` are templates and are ignored by `scripts/status.py`.
@@ -124,4 +145,4 @@ python scripts/status.py --check          # CI; exit 1 on warnings
 python scripts/status.py path/to/product
 ```
 
-`--check` fails on missing IDs or specs, invalid statuses, empty traceability, broken technical references, milestone or backlog entries with no use-case file, and milestone-field mismatches. When `product/diagrams/` exists, it also fails on a milestone whose `diagram_updates` does not cover all three core diagrams. No third-party packages. Python 3.10+.
+`--check` fails on a `product.yaml` that lacks a name or one-line summary or points at a missing file, missing IDs or specs, invalid statuses, empty traceability, broken technical references, milestone or backlog entries with no use-case file, and milestone-field mismatches. When `product/diagrams/` exists, it also fails on a milestone whose `diagram_updates` does not cover all three core diagrams. No third-party packages. Python 3.10+.

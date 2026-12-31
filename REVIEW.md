@@ -15,7 +15,7 @@ A risk floor in a brief is a hint. The floors in this file are the minimum. Use 
 - Skill format matches this repo. A skill is `skills/<name>/SKILL.md` with YAML frontmatter. `name` equals the directory name. `description` says when to load the skill. `bin/validate` is the check.
 - Docs agree with the code they describe. `references/<slug>.md` is a kebab-case slug with frontmatter `title` and `url`, and the body is a short summary in our own words.
 - A citation of another repository names the full commit SHA and links the license at that commit, as `AGENTS.md` describes. Open the license link and check that it matches the license the pull request claims. A missing or wrong pin is a `major` finding. If you cannot open links, say so, and give a pull request that adds or changes a citation at least `risk: medium`.
-- `bin/` and CI stay safe. `python bin/validate`, its `--self-test`, `python bin/check-privacy`, its `--self-test`, `python bin/merge-gate --self-test`, `scripts/status.py --check` on both product-model examples, and `bin/smoke-sync` still pass when those are in scope. If you cannot run commands, read the change with these checks in mind; ci runs them. This repo stores git objects as SHA-256, so any `actions/checkout` is v7 or newer. Workflows never use `pull_request_target`. A workflow with write access or the review secret runs only on events that use the default branch's copy of the file, such as `workflow_run` and `issue_comment`.
+- `bin/` and CI stay safe. `python bin/validate`, its `--self-test`, `python bin/check-privacy`, its `--self-test`, `python bin/merge-gate --self-test`, `python bin/enroll-repos --self-test`, `scripts/status.py --check` on both product-model examples, and `bin/smoke-sync` still pass when those are in scope. If you cannot run commands, read the change with these checks in mind; ci runs them. This repo stores git objects as SHA-256, so any `actions/checkout` is v7 or newer. Workflows never use `pull_request_target`. A workflow with write access or the review secret runs only on events that use the default branch's copy of the file, such as `workflow_run` and `issue_comment`.
 - Marketplace and plugin manifests stay valid. `.claude-plugin/marketplace.json` and `core/.claude-plugin/plugin.json` agree. The plugin name is `rrstack`, the source is `./core`, and neither manifest sets a `version`.
 
 ## Hard blockers
@@ -35,7 +35,7 @@ Set `risk` to the highest floor that applies.
 
 | Floor | When it applies |
 | --- | --- |
-| `high` | A hard blocker. A workflow change that alters permissions, secrets, which events run, who can start a job, or auto-merge behavior. An edit to the merge policy in this file, to `bin/merge-gate`, or to who is trusted. |
+| `high` | A hard blocker. A workflow change that alters permissions, secrets, which events run, who can start a job, or auto-merge behavior. An edit to the merge policy in this file, to `bin/merge-gate`, to `bin/enroll-repos` or `templates/enrolled-repo/`, or to who is trusted. |
 | `medium` | Everything that is not `low` below. That includes any script or other non-Markdown file, also inside a skill folder. Any change under `.github/`, `bin/`, or `.claude-plugin/`. MCP config, hooks, and agent and command definitions. `REVIEW.md`, `CONTRIBUTING.md`, and any `AGENTS.md` or `CLAUDE.md`, templates included. Any license or attribution file (`LICENSE`, `COPYING`, `NOTICE`, and third-party license files). Symlinks, submodules, and file mode changes. Skill text that adds `hooks`, `allowed-tools`, or a command that runs when the skill loads. |
 | `low` | Only Markdown docs and skill text: `README.md` files, `brain/`, `references/`, `docs/`, and Markdown inside `core/skills/<name>/` or `personal/skills/<name>/`. |
 
@@ -112,3 +112,12 @@ Anything else, `medium` included, stays open for the owner. The job summary of t
 The gate reads the verdict from the artifact of a `claude-review` run, never from a comment. It accepts only runs that used the workflow file on `main`, so a pull request cannot approve itself by editing a workflow. The merge names the reviewed commit, so a later push makes it fail.
 
 A merge made with `GITHUB_TOKEN` does not start the push run of `ci`, so the gate then starts `ci` on `main` with `workflow_dispatch`.
+
+### Other repositories
+
+Repositories set up by `bin/enroll-repos` run the same gate with these differences:
+
+- The rubric is `templates/enrolled-repo/REVIEW.md` in this repository. A `REVIEW.md` on their own default branch adds guidance. It has no effect on the gate.
+- Low risk is only `README.md` files and Markdown under `docs/`. Agent instructions, skills, commands, hooks, prompts, scripts, `REVIEW.md`, and license files are never low risk, also inside those folders.
+- Every CI workflow named in the caller file must have a passing push run on the exact commit.
+- The base is that repository's default branch.

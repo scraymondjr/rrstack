@@ -1,0 +1,25 @@
+name: claude-review
+# Managed by bin/enroll-repos in scraymondjr/rrstack. Change it there, then enroll again.
+#
+# The merge gate trusts a verdict because both triggers run this file from the default
+# branch. Do not add a pull_request, pull_request_review_comment, or pull_request_target
+# trigger. The gate also reads the run title and this file's path, so keep both.
+run-name: claude-review ${{ github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_sha || contains(github.event.comment.body, '@claude') && format('#{0}', github.event.issue.number) || 'not asked' }}
+on:
+  workflow_run:
+    workflows: [claude-review-request]
+    types: [requested]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  review:
+    # The most any job in the called workflow gets. Each job there takes less.
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: scraymondjr/rrstack/.github/workflows/claude-review.yml@main
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
