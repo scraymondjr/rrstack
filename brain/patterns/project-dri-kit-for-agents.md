@@ -35,7 +35,7 @@ Ben Kuhn's starter kit for a human project DRI (directly responsible individual)
 
 ## Two agent-specific adjustments
 
-1. **Hard-code the "freak out" triggers.** Kuhn notes that a common failure is not raising the alarm soon enough, and people sense drift from experience. Agents do not, so write the stop conditions down: expired leases on a claimed task, step or cost caps, and failing invariants. Hitting one stops the work and escalates.
+1. **Hard-code the "freak out" triggers.** Kuhn notes that a common failure is not raising the alarm soon enough. People can sense drift from experience; agents do not, so write the stop conditions down: expired leases on a claimed task, step or cost caps, and failing invariants. Hitting one stops the work and escalates.
 2. **Replace "long thread, so hold a 5-minute call".** Agents cannot meet. Instead, compact the decision back into the working doc and spawn a fresh context that reads it.
 
 ## Control loop
@@ -53,12 +53,6 @@ flowchart TD
   H --> W
   R --> W
 ```
-
-## Where it fits
-
-- **Gyoza's execution topology** (Project, then Chat/Lead, then Thread/Worker, then Subagent, plus a Persistent agent) names the layers. This kit is the operating rhythm across them: the project holds the state file, the lead reconciles and dispatches, workers claim tasks, and the persistent agent keeps the log and digests.
-- **Geoffrey Huntley's Seed loop** makes row 7 mechanical: recurring lessons from retros and skills get compiled into executable checks, so the same mistake is caught by a check next time.
-- Neither has a page in `brain/` or `references/` yet, so both are named here in plain text.
 
 Related: [[principles/planner-vs-builder-separation]], [[patterns/risk-based-decision-tree]].
 
