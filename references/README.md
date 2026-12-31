@@ -55,6 +55,7 @@ One line on what we do with this in rrstack.
 | [diagram-design.md](diagram-design.md) | Diagram Design | diagrams, svg, editorial-design |
 | [ghost-brand-guidance-for-agents.md](ghost-brand-guidance-for-agents.md) | ghost: brand intelligence for your agents | brand-consistency, design-system, ui-reference |
 | [gwevans6-ai-ui-corrections.md](gwevans6-ai-ui-corrections.md) | Repeated AI UI corrections from 4,000+ Claude Code sessions | ui-design, ux, ai-generated-ui, frontend |
+| [gwevans6-remove-ai-slop-prompt.md](gwevans6-remove-ai-slop-prompt.md) | Add this prompt to your design prompts to remove the AI slop from them | ui-design, ux, ai-generated-ui, space-efficiency, progressive-disclosure |
 | [icm-architect.md](icm-architect.md) | ICM Architect (Interpretable Context Methodology) | context-engineering, folder-architecture, agent-workflows |
 | [mcp-server-cleanup-prompt.md](mcp-server-cleanup-prompt.md) | MCP Server Cleanup Prompt | mcp, tool-design, context-engineering |
 | [motion-ui-november-recap-delightful-ux.md](motion-ui-november-recap-delightful-ux.md) | November recap 🍂 Used @motiondotdev | delightful-ux, motion, interaction-design, ui-reference |
