@@ -25,6 +25,7 @@ Catalog of pages in `brain/`. Query this file first.
 | [[patterns/agent-tool-feedback]] | active | mcp, tools, feedback |
 | [[patterns/catalog-config-secrets]] | draft | services, configuration, secrets |
 | [[patterns/deterministic-risk-floors]] | active | review, risk, auto-merge |
+| [[patterns/project-dri-kit-for-agents]] | active | multi-agent, project-management, dri, coordination, ade |
 | [[patterns/risk-based-decision-tree]] | active | decisions, risk, planning |
 | [[patterns/system-one-model-selection]] | active | system-one, model-selection, decision-models, extractors, routing |
 | [[patterns/three-zone-autonomous-codebase]] | draft | architecture, autonomy, contracts |

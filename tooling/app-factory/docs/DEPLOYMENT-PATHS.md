@@ -43,6 +43,7 @@ Every path fills in the same five steps. An app is not ready to go live until al
 - **Watch:** Workers logs, traces and metrics.
 - **Cost:** $0 for 100,000 requests a day, then from $5 a month.
 - **Watch out:** the free plan allows 10 ms of processor time per request. D1 is SQLite, not Postgres, so it breaks the Factory's [portability rule](../product/technical/infrastructure.md#3-portability-rules) and has no row-level security. Sign-in is a library you add.
+- **When building on Cloudflare:** look up a matching pattern in [Cloudflare Patterns](../../../references/cloudflare-patterns.md) before writing the code. Use that note only after this path is already chosen. It is not a reason to pick Cloudflare.
 
 ### Vercel + Supabase
 
@@ -76,6 +77,19 @@ Every path fills in the same five steps. An app is not ready to go live until al
 - **When Amplify is not enough:** ECS Express Mode runs any container. It has no free level of its own, and its load balancer costs money even when idle. Do not use App Runner: it is closed to new customers.
 - **Watch out:** this version of Amplify is new. Live updates and sign-in for outside AI agents are **unverified**.
 
+## Where each part runs
+
+The design does not change between paths. These are the ten parts of the [logical architecture](../product/technical/components.md), placed on each path. All are options, and none is built.
+
+![Five deployment diagrams of the same ten parts: Cloudflare, Vercel with Supabase, your own server, AWS, and a mix of Cloudflare with Supabase.](deployments.png)
+
+The picture's editable source is [deployments.html](deployments.html).
+
+- **Permissions** are drawn with the server code. With Postgres, the database also enforces them with row-level security. D1 cannot.
+- **Files in the mix** are drawn on Supabase Storage as a suggestion. R2 would also work.
+- **Live updates on AWS** have no verified home yet.
+- **Scheduled jobs on AWS** need a Lambda function you deploy yourself, outside Amplify.
+
 ## Mix and match
 
 Start with one path. Add a second host only when the first cannot do something the app needs, or is clearly harder or dearer.
@@ -106,8 +120,8 @@ Start with one path. Add a second host only when the first cannot do something t
 
 Read on 2026-12-28.
 
-- **Cloudflare:** [pricing](https://developers.cloudflare.com/workers/platform/pricing/), [previews](https://developers.cloudflare.com/workers/previews/), [gradual deployments](https://developers.cloudflare.com/workers/versions-and-deployments/gradual-deployments/), [rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/), [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/), [observability](https://developers.cloudflare.com/workers/observability/)
+- **Cloudflare:** [pricing](https://developers.cloudflare.com/workers/platform/pricing/), [previews](https://developers.cloudflare.com/workers/previews/), [gradual deployments](https://developers.cloudflare.com/workers/versions-and-deployments/gradual-deployments/), [rollbacks](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/), [D1 Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/), [observability](https://developers.cloudflare.com/workers/observability/), [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/), [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
 - **Vercel:** [pricing](https://vercel.com/pricing), [terms](https://vercel.com/legal/terms), [environments](https://vercel.com/docs/deployments/environments), [Instant Rollback](https://vercel.com/docs/instant-rollback)
-- **Supabase:** [pricing](https://supabase.com/pricing), [branching](https://supabase.com/docs/guides/deployment/branching), [backups](https://supabase.com/docs/guides/platform/backups)
+- **Supabase:** [pricing](https://supabase.com/pricing), [branching](https://supabase.com/docs/guides/deployment/branching), [backups](https://supabase.com/docs/guides/platform/backups), [Cron](https://supabase.com/docs/guides/cron)
 - **Server:** [Hetzner Cloud](https://www.hetzner.com/cloud), [Coolify pricing](https://coolify.io/pricing), [previews](https://coolify.io/docs/applications/deployments/preview-deployments), [health checks](https://coolify.io/docs/applications/configuration/health-checks), [rolling updates](https://coolify.io/docs/applications/deployments/rolling-updates), [rollbacks](https://coolify.io/docs/applications/deployments/rollbacks), [notifications](https://coolify.io/docs/core/notifications/overview)
-- **AWS:** [Amplify](https://docs.aws.amazon.com/amplify/latest/userguide/welcome.html), [Amplify pricing](https://aws.amazon.com/amplify/pricing/), [pull requests](https://docs.aws.amazon.com/amplify/latest/userguide/pr-previews.html), [deployments](https://docs.aws.amazon.com/amplify/latest/userguide/deploy-your-app-deployments.html), [ECS Express Mode](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-overview.html), [App Runner closing](https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html)
+- **AWS:** [Amplify](https://docs.aws.amazon.com/amplify/latest/userguide/welcome.html), [Amplify pricing](https://aws.amazon.com/amplify/pricing/), [pull requests](https://docs.aws.amazon.com/amplify/latest/userguide/pr-previews.html), [deployments](https://docs.aws.amazon.com/amplify/latest/userguide/deploy-your-app-deployments.html), [server-side logic](https://docs.aws.amazon.com/amplify/latest/userguide/backend-server-logic.html), [ECS Express Mode](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/express-service-overview.html), [App Runner closing](https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html)

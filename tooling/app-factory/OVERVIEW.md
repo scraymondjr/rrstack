@@ -124,7 +124,7 @@ Even if nobody else uses it, the artifacts are real and specific:
 
 ## Files
 
-- `product/technical/`: data, interface, workflow, policy, infrastructure, and `agent-ready.md` (the conformance checklist).
+- `product/technical/`: data, interface, workflow, policy, components, infrastructure, and `agent-ready.md` (the conformance checklist).
 - `product/functional/`: use cases (YAML), specs, flows (F-09 is the insurance renegotiation).
 - `product/milestones.md`, `product/decisions.md`, `product/research.md` (sections 6 to 9 are the v2 research).
 - `schema/`: App Model schema v0 (with `modules` and `agent`), the gift list example and a my-accounts example.
