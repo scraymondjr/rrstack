@@ -208,7 +208,7 @@ The canary is a one-note page that proves the route works. It lives in its own r
 | 5 | Agent | Open a pull request. CI migrates `canary-preview` and posts the link |
 | 6 | Owner | Open the preview on a phone, then approve and merge |
 | 7 | CI and owner | CI migrates `canary-prod` and deploys. The owner sets the live test token and runs the check script |
-| 8 | Owner | Save a note, then open a second small pull request |
+| 8 | Owner and agent | The owner saves a note. The agent opens a second small pull request |
 | 9 | Owner | Merge it. The same link should show the new commit |
 | 10 | Owner | Run `npx wrangler rollback`, then check that the note is still there |
 
