@@ -26,14 +26,14 @@ Go through the screen and ask of each element: could the user finish the task wi
 
 | What to look at | Keep | Remove |
 | --- | --- | --- |
-| Words | One label per input, the customer's own vocabulary, one name per concept across the product, buttons that say what they do ("Create project") | Helper lines that restate the label, explanatory sublabels under a row or heading, redundant type tags, internal or technical names, the same fact twice on a page, slogans and clever headings, small category labels above headings, decorative numbering, all caps |
+| Words | One label per input, the customer's own vocabulary, one name per concept across the product, buttons that say what they do ("Create project") | Helper lines that restate the label, explanatory sublabels under a row or heading (unless they change what the user decides, such as when access ends), redundant type tags, internal or technical names, the same fact twice on a page, slogans and clever headings, small category labels above headings, decorative numbering, all caps |
 | Data | Numbers and dates the user will act on | Counts, timestamps, and summary tiles that are only there because they were available |
 | Marks | A badge on the exception the user must notice; color that encodes a state | Badges on the normal case, borders inside borders, accent stripes on cards, glows, gradients, animated dots, icons that do not match a meaning |
 | Sections | Ones that apply to this user now | Ones that are empty and that the user cannot fill. An empty state with a call to action is for data the user can add |
 
 Explanations that only some users need can sit behind a disclosure or a tooltip, as long as touch and keyboard users can reach it. Nothing the task depends on goes there.
 
-Keep the page scannable and space-efficient. The most important information goes at the top, and detail appears as the user drills in. Text that does not help the user decide or act goes. Secondary details can move to a tooltip.
+Keep the page scannable and space-efficient. The most important information goes at the top, and detail appears as the user drills in. Text that does not help the user decide or act goes.
 
 Separate adjacent items with space or alignment. Do not glue them together with punctuation characters.
 
@@ -46,7 +46,7 @@ When an element is removed, remove the state, props, queries, and handlers that 
 - **One focal point.** Each view has a single element that reads first, and at most one filled primary button. A simple page still needs that anchor, or it reads as blank.
 - **Use the room.** Let content take the width it has before it wraps or truncates. Do not add a narrower maximum width to text inside the page container.
 - **Fit the common screen.** The content the user came to decide on or act on should be visible without scrolling on a small laptop, and the layout should still work when narrow.
-- **Keep the top short.** A summary at the top is one line plus the key metadata and the action, not a tall card with a multi-line explanation, inline code, or helper copy beside the button. Verbose headers, padded cards, and rows that wrap onto a second line for a sublabel push the real work below the fold. Keep rows to one line and let the user drill in for the rest.
+- **Keep the top short.** A summary at the top is one line plus the key metadata and the action, not a tall card with a multi-line explanation, inline code, or helper copy beside the button that does not change the decision. Verbose headers, padded cards, and rows that wrap onto a second line for a sublabel push the real work below the fold. Keep rows to one line and let the user drill in for the rest.
 - **Line things up.** Shared edges are exactly shared. Controls in a row are the same height.
 - **Type.** Monospace is for literal machine text such as code, commands, and IDs, plus wherever the existing theme already uses it. Menus and dropdowns use the body font.
 

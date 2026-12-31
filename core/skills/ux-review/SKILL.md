@@ -71,9 +71,9 @@ Any "no" is a finding. Also compare against Phase 3: what does the change do tha
 
 Look at the states the user will actually meet: empty, loading, error, long content, narrow width, dark mode if supported.
 
-Then look at how the first screen spends its height. Generated UI often fails in three ways here, so flag each one you see:
+Then look at how the first screen spends its height. Generated UI often fails in three ways here, so flag each one that gets in the way of the task you named in Phase 2:
 - **Bloated top summary.** A card at the top takes a large share of the viewport with a multi-line explanation, inline code, or helper copy beside the main action, where one line, the key metadata, and the action would do.
-- **Wordy rows.** Explanatory sublabels, redundant type tags, zero-state filler text, or facets left expanded turn each row into two or more lines. Rows should stay dense and single-line, with detail one drill-in away.
+- **Wordy rows.** Explanatory sublabels, redundant type tags, or facets left expanded turn each row into two or more lines. Where the task is scanning, rows should stay single-line, with detail one drill-in away.
 - **Core content below the fold.** Verbose headers, padded cards, or tall rows push the content the user came to decide on or act on (a stack trace, an activity feed, the list itself) off the first screen.
 
 Then check two things beyond task success:
