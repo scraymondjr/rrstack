@@ -174,7 +174,7 @@ Use an **account-owned API token** for CI, not your login.
 **Change the database in three releases** (expand, then contract). Add the new part while old code still works. Move the code and data to it. Remove the old part only when you no longer need to roll back to code that uses it.
 
 ### Domains and watching
-- **Custom domain:** add `"routes": [{ "pattern": "notes.example.com", "custom_domain": true }]`. The domain must be an active zone, and Cloudflare makes the certificate.
+- **Custom domain:** add `"routes": [{ "pattern": "notes.example.com", "custom_domain": true }]`. The domain must be an active zone, and Cloudflare makes the certificate. The owner makes this deploy, or the CI token also needs Workers Routes Edit on that zone: [per-Worker roles do not cover custom domains yet](https://developers.cloudflare.com/workers/authorization/workers/).
 - **Logs and alerts:** keep `observability` on and use `npx wrangler tail` to watch live. Never log secrets or personal data. Add an outside uptime check that tells a person when the app is down.
 - **Free plan limits:** requests fail once the daily limit runs out. Routes can instead be set to bypass the Worker; choose fail closed where the Worker enforces security.
 
@@ -194,7 +194,7 @@ Use an **account-owned API token** for CI, not your login.
 - [ ] List the services, secret names and costs in the product's catalog file
 
 ## First deploy: the canary
-The canary, `deploy-canary`, is a one-note page that proves the route works. It lives in its own private repo.
+The canary is a one-note page that proves the route works. It lives in its own repo.
 
 - `/` shows the note, the host and the deployed commit.
 - `GET /api/note` reads one saved row. `POST` changes it only with a secret test token, and refuses if no token is set.
@@ -208,9 +208,9 @@ The canary, `deploy-canary`, is a one-note page that proves the route works. It 
 | 5 | Agent | Open a pull request. CI migrates `canary-preview` and posts the link |
 | 6 | Owner | Open the preview on a phone, then approve and merge |
 | 7 | CI and owner | CI migrates `canary-prod` and deploys. The owner sets the live test token and runs the check script |
-| 8 | Agent | Save a note, then open a second small pull request |
+| 8 | Owner | Save a note, then open a second small pull request |
 | 9 | Owner | Merge it. The same link should show the new commit |
-| 10 | Agent | Run `npx wrangler rollback`, then check that the note is still there |
+| 10 | Owner | Run `npx wrangler rollback`, then check that the note is still there |
 
 You do not need a production deploy before the first [preview](https://developers.cloudflare.com/workers/previews/get-started/). The owner makes that first preview so the CI token can be limited to the new Worker. To show the commit, pass it to the Worker as a plain variable during the build.
 
@@ -230,7 +230,7 @@ Start from [Pick a path](DEPLOYMENT-PATHS.md#pick-a-path). These are the usual r
 Waiting on another service is fine, because waiting is not CPU time. Heavy computing is the problem.
 
 ## Reference designs
-[Cloudflare Patterns](https://cloudflarepatterns.com/) is a free, open-source set of example designs with diagrams and deployable code. It is not run by Cloudflare, so check limits against the official docs. Agents can use its MCP server at `https://cloudflarepatterns.com/mcp`, with no account or key. `search_patterns` finds a design and `get_pattern` returns it in full. Read the code before you deploy it.
+Example designs with deployable code: [Cloudflare Patterns](../../../references/cloudflare-patterns.md).
 
 ## Sources
 Read on 2026-12-28.
