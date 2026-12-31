@@ -51,6 +51,7 @@ One line on what we do with this in rrstack.
 | File | Title | Tags |
 | --- | --- | --- |
 | [atel.md](atel.md) | Atel | agent-history, telemetry, claude-code |
+| [benkuhn-running-major-projects.md](benkuhn-running-major-projects.md) | How I've run major projects | project-management, dri, multi-agent, coordination |
 | [build-llm-wiki-first-principles.md](build-llm-wiki-first-principles.md) | Build an LLM Wiki From First Principles | llm-wiki, knowledge-base, context-engineering |
 | [cloudflare-patterns.md](cloudflare-patterns.md) | Cloudflare Patterns | cloudflare, architecture, patterns, mcp, app-factory |
 | [diagram-design.md](diagram-design.md) | Diagram Design | diagrams, svg, editorial-design |
