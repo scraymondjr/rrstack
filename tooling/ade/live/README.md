@@ -35,12 +35,15 @@ To add another agent, add a line to `HARNESS` in `harness.mjs`.
 | Knowledge subjects and map areas | Worked out by a small Claude model from the records above. A map made without a feature list says it is a draft. |
 | Pull requests | `gh` |
 | Diagrams | `.excalidraw` files, drawn in the page |
+| Inventory: services | Hosting set up in the repo (`wrangler`, `vercel.json`, `fly.toml` and others), and services you or an agent wrote down |
+| Inventory: Cloudflare account | `account_id` in the product's wrangler file, else who `wrangler whoami` says is signed in on this computer. Only account names and IDs are kept |
+| Inventory: plan, and other accounts | Only what you or an agent wrote down. Otherwise "Not known" |
 
 ## Settings
 
 Optional, and outside the repo, in `~/.config/ade/live.json`. The names and defaults are in `loadConfig` in `sources.mjs`. Messages, sessions and keys are kept in `~/.local/share/ade-live`, readable only by you.
 
-Not connected yet: product bets, and live hosting status. The page says so where it matters.
+Not connected yet: product bets, live hosting status, and in the inventory: costs, renewals, things nobody uses, looking up a plan, and looking up any account other than Cloudflare's. The page says so where it matters.
 
 ## Conversations, steps and terminals
 
@@ -85,6 +88,11 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 - **Cloud agents** show when they started. The ADE cannot see their steps.
 
 **Running now**, on a product's System page, shows its latest build and whether its addresses answer (`live.mjs`). It checks when you open the page and needs no hosting key. A product lists what to check as `live`, `stays_off` and `builds` in `product/product.yaml`. A check that fails says "Unknown", never "off". Agents get the same from `read_product`.
+
+**Inventory**, across all products and on each product's System page, lists every outside service a product uses: its account, its plan, what it is for, where each fact came from and when it was checked (`inventory.mjs`). It looks up only when the page is open, waits at most 10 seconds, and keeps the answer for 2 minutes.
+
+- **Cloudflare:** the product's own installed wrangler, run by this Node from an empty folder, or else the `wrangler` on this computer. One committed to the repo is never run, and nothing is downloaded, installed or signed in to. Signed in to one account says so, without claiming the product is deployed there. Signed in to several, it lists them and says it does not know which.
+- **Writing one down:** tell an assistant, or press **Write down a service**. It uses `record_service` and `remove_service`, at once with Undo, kept in `~/.local/share/ade-live`. A value that looks like a key, token or password is refused. Agents get the same from `read_product`.
 
 **Why**, on a part of a diagram, says why it is there or was done that way, with the words it comes from and a link to that decision or chat. Parts with a known reason carry a small mark. Claude reads each diagram against the records once, when you first open it, and again only when they change. A reason whose quote is not really in the record is thrown away, and a part with nothing on record says so (`why.mjs`).
 

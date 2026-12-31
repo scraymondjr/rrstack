@@ -15,6 +15,7 @@ import { forPhone, makeGuides } from './guides.mjs';
 import { makeTraces } from './trace.mjs';
 import { makeAgents } from './agents.mjs';
 import { makeLive } from './live.mjs';
+import { makeInventory } from './inventory.mjs';
 import { makeWhy } from './why.mjs';
 import { connect, productOf } from './map.mjs';
 import { makeInbox } from './inbox.mjs';
@@ -33,7 +34,7 @@ const BUILD = crypto.createHash('sha256').update(Object.values(STATIC).map(([f])
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
 export function makeServer(cfg = loadConfig()) {
-  const traces = makeTraces(cfg), agents = makeAgents(cfg), live = makeLive(), edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), why = makeWhy(cfg, sources, digest.ask), chief = makeChief(cfg, sources, drive, digest, edits, () => guides, traces, live), terms = makeTerminals(cfg), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, reads: chief.reads }), guides = makeGuides(cfg, sources, chief, edits, traces), inbox = makeInbox(cfg, { ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel), sendTo: chief.sendTo }), pageId = crypto.randomBytes(24).toString('hex');
+  const traces = makeTraces(cfg), agents = makeAgents(cfg), live = makeLive(), edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits), inventory = makeInventory(cfg, { edits }), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), why = makeWhy(cfg, sources, digest.ask), chief = makeChief(cfg, sources, drive, digest, edits, () => guides, traces, live, inventory), terms = makeTerminals(cfg), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, reads: chief.reads }), guides = makeGuides(cfg, sources, chief, edits, traces), inbox = makeInbox(cfg, { ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel), sendTo: chief.sendTo }), pageId = crypto.randomBytes(24).toString('hex');
   const atWork = async () => { const s = await sources.state(); try { return agents.view(s, drive.view(s.products).runs); } catch (e) { console.error(`Could not read what agents are doing: ${e.message}`); return { minute: 0, window: 180, chats: [], runs: [], talks: [], working: 0, failed: true }; } };
   const same = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
   const body = req => new Promise((ok, no) => { let s = ''; req.setEncoding('utf8'); req.on('data', c => { s += c; if (s.length > 100_000) { no(new Error('That is too long.')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s)); } catch { no(new Error('Unexpected request.')); } }); req.on('error', no); });
@@ -130,6 +131,11 @@ export function makeServer(cfg = loadConfig()) {
         return send(200, 'application/json; charset=utf-8', JSON.stringify({ now, version, ...rest }));
       }
       if (url.pathname === '/api/live') { const p = (await sources.state()).products.find(x => x.id === url.searchParams.get('p')); return p ? send(200, 'application/json; charset=utf-8', JSON.stringify(await live.look(p))) : send(404, 'text/plain', 'No such product.'); }
+      if (url.pathname === '/api/inventory') { // accounts are private, so this needs the page's token like a terminal does
+        if (!same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
+        const id = url.searchParams.get('p'), L = (await sources.state()).products.filter(p => !id || p.id === id);
+        return id && !L.length ? send(404, 'text/plain', 'No such product.') : send(200, 'application/json; charset=utf-8', JSON.stringify(await Promise.all(L.map(async p => ({ p: p.id, ...await inventory.look(p) })))));
+      }
       if (url.pathname === '/api/map') {
         const s = await sources.state(), runs = drive.view(s.products).runs, view = await atWork(), list = guides.view(), only = url.searchParams.get('p') || '', days = Math.min(30, Math.max(1, +url.searchParams.get('days') || 3)), of = item => productOf(item, s, list, runs);
         const threads = [...chief.threads().map(t => ({ ...t, id: 'c:' + t.t, by: 'Chief of staff', p: of(t.item) })), ...list.flatMap(g => g.steps.flatMap(x => [...new Set(x.asks.map(q => q.t || ''))].map(t => { const L = x.asks.filter(q => (q.t || '') === t); return { id: `s:${g.id}|${x.id}|${t}`, by: 'Step helper', p: g.p, item: 'chat:' + g.chat, about: x.title, title: L[0].q, memory: '', turns: L.map(q => ({ at: q.at, ask: q.q, busy: q.busy, trace: q.trace, changes: q.changes })) }; })))];

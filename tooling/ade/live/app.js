@@ -2,12 +2,12 @@ import { Diagram } from './diagram.js';
 import { makePanel } from './terminal.js';
 const $ = q => document.querySelector(q);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const SECTIONS = [['needs', 'Needs you'], ['agents', 'Agents'], ['today', 'Chat', 'Overview'], ['direction', 'Direction'], ['work', 'Work'], ['product', 'Product'], ['system', 'System'], ['knowledge', 'Knowledge'], ['history', 'History']];
-const HOME = ['needs', 'agents', 'today', 'work', 'knowledge'], tabsFor = p => p ? SECTIONS.slice(2) : SECTIONS.filter(s => HOME.includes(s[0])); // the chief of staff looks across products, so it has only the pages that make sense across all of them
+const SECTIONS = [['needs', 'Needs you'], ['agents', 'Agents'], ['today', 'Chat', 'Overview'], ['direction', 'Direction'], ['work', 'Work'], ['product', 'Product'], ['system', 'System'], ['knowledge', 'Knowledge'], ['history', 'History'], ['inventory', 'Inventory']];
+const HOME = ['needs', 'agents', 'today', 'work', 'knowledge', 'inventory'], tabsFor = p => p ? SECTIONS.slice(2, -1) : SECTIONS.filter(s => HOME.includes(s[0])); // the chief of staff looks across products, so it has only the pages that make sense across all of them
 let D = null, V = { sec: 'today', p: '', item: '', f: '', big: false }, more = 1, openMs = {}, version = '';
 
 // ---------- the address holds the whole view: #section/product/kind:id?filter
-const secIn = (sec, p) => !SECTIONS.some(s => s[0] === sec) ? 'today' : ['needs', 'agents'].includes(sec) ? p ? 'today' : sec : p || HOME.includes(sec) ? sec : 'work';
+const secIn = (sec, p) => !SECTIONS.some(s => s[0] === sec) ? 'today' : sec === 'inventory' && p ? 'system' : ['needs', 'agents'].includes(sec) ? p ? 'today' : sec : p || HOME.includes(sec) ? sec : 'work';
 const readUrl = () => {
   const [a, f = ''] = location.hash.slice(1).split('?'), [sec, of, ...i] = a.split('/').map(decodeURIComponent);
   const big = /(^|&)big$/.test(f), p = of && of !== 'all' ? of : '';
@@ -258,6 +258,20 @@ function running(p) {
     + n.branches.map(y => row(`Build of pull request ${y.n}`, `<button class="a" ${open('pr', p.id + '|' + y.n)}>${esc(y.title)}</button>${y.at ? `, ${low(when(y.at))}` : ''}`, y.state, tone(y.state))).join(''), { cls: 'now', note: `Checked ${low(when(n.at))}${x.lost ? '. The last try did not finish' : ''}` });
 }
 
+// ---------- what each product uses outside, looked up only while System is open
+const stock = {};
+async function readStock() {
+  const key = (one()?.id || '') + '|' + (D.edits.log.at(-1)?.id || ''); if (stock.busy || stock.key === key && stock.at > Date.now() - 60_000) return; Object.assign(stock, { busy: true, key });
+  try { const r = await fetch('/api/inventory' + (one() ? '?p=' + encodeURIComponent(one().id) : ''), { headers: { 'x-ade-token': D.token } }); if (!r.ok) throw 0; for (const x of await r.json()) stock[x.p] = x; stock.lost = false; } catch { stock.lost = true; }
+  Object.assign(stock, { busy: false, at: Date.now() }); if (['system', 'inventory'].includes(V.sec) && getSelection().isCollapsed && !document.activeElement?.dataset.draft) { const box = $('.stock'); if (box) box.outerHTML = inventory(); }
+}
+function inventory() {
+  readStock(); const P = scope(), fact = f => `${esc(f.text)}${f.from || f.at ? `<small>${esc(f.from)}${f.from && f.at ? ', ' : ''}${f.at ? low(when(f.at)) : ''}</small>` : ''}`;
+  const row = (p, r) => `<div class="inv"><b>${esc(r.service)}</b><span data-k="Account">${fact(r.account)}${r.accounts.length ? `<small>Signed in: ${r.accounts.map(a => `${esc(a.name)} (${esc(a.id)})`).join(', ')}</small>` : ''}</span><span data-k="Plan">${fact(r.plan)}</span><span data-k="Used for">${fact(r.purpose)}</span><i>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Open</a>` : ''}${r.typed ? `<button class="a" data-edittool="remove_service" data-args="${esc(JSON.stringify({ product: p.id, service: r.service }))}">Remove</button>` : ''}</i></div>`;
+  const head = '<div class="inv top"><b>Service</b><span>Account</span><span>Plan</span><span>Used for</span><i></i></div>', tell = p => `<p><button class="a" data-fill="${esc(`In ${p.name}, write down this outside service in the inventory: service, account name, plan, and what it is used for: `)}">Write down a service</button></p>`;
+  return `<div class="stock">${P.map(p => { const x = stock[p.id]; return !one() && x && !x.rows.length ? '' : panel(one() ? 'Inventory' : esc(p.name), !x ? `<p class="m">${stock.lost ? 'Unknown. The lookup did not finish.' : 'Looking up...'}</p>` : (x.rows.length ? head + x.rows.map(r => row(p, r)).join('') : none('No outside service found in the code or written down.')) + tell(p), { note: x ? `Checked ${low(when(x.at))}` : '' }); }).join('')}</div>`;
+}
+
 const moving = () => { const L = sessions().filter(d => d.lead || d.on || D.drive.runs.some(r => r.sid === d.id && !['merged', 'closed'].includes(r.state))); return panel('Sessions', L.map(sessRow).join('') || none('None yet. Open a product to start one.')); };
 const SID = () => V.item.startsWith('session:') ? V.item.slice(8) : '';
 let editing = '', jump = '', picking = {};
@@ -346,11 +360,11 @@ ${T.length ? panel('Recently talked about', T.slice(0, 3).map(t => line1(open('t
   },
   system() {
     const now = one() && running(scope()[0]);
-    return diagrams('system') + (now || '') + scope().filter(p => one() || p.hosts.length).map(p => {
-      const H = {}; p.hosts.forEach(h => (H[h.name] ||= []).push(h.file));
-      return panel(one() ? 'Set up to run on' : esc(p.name), Object.entries(H).map(([n, f]) => `<div class="row"><span><b>${n}</b><p>${f.map(esc).join(', ')}</p></span><i>${p.live.on.length || p.live.off.length || p.live.builds ? '' : 'Live status not connected'}</i></div>`).join('') || none('No hosting setup found in the code.')) + (one() ? panel('Working copies', `<div class="row"><span><b>${esc(p.branch) || 'No branch'}</b><p>${esc(p.dir)}</p></span><i>${p.unsaved ? many(p.unsaved, 'file') + ' not committed' : 'All committed'}</i></div>${p.copies.map(t => `<div class="row"><span><b>${esc(t.branch) || 'No branch'}</b><p>${esc(t.dir)}</p></span><i></i></div>`).join('')}`) : '');
+    return diagrams('system') + (now || '') + inventory() + scope().map(p => {
+      return (one() ? panel('Working copies', `<div class="row"><span><b>${esc(p.branch) || 'No branch'}</b><p>${esc(p.dir)}</p></span><i>${p.unsaved ? many(p.unsaved, 'file') + ' not committed' : 'All committed'}</i></div>${p.copies.map(t => `<div class="row"><span><b>${esc(t.branch) || 'No branch'}</b><p>${esc(t.dir)}</p></span><i></i></div>`).join('')}`) : '');
     }).join('') + agents();
   },
+  inventory,
   knowledge() {
     const sorted = id => D.digest['know:' + id]?.subjects;
     if (!V.p && V.f) return `<p><button class="a" data-f="">Back to Knowledge</button></p><section class="panel"><h2>Decisions</h2>${PAGE.decisions()}</section>`;
@@ -762,6 +776,7 @@ document.addEventListener('click', async e => {
   else if ('more' in d) { more++; draw(); }
   else if ('closethread' in d) { await act('/api/thread', { t: d.closethread, done: !!d.done }, b); if (d.done && !note) leave(); }
   else if ('say' in d) { $('#ask textarea').value = d.say; aside = true; submit(); }
+  else if ('fill' in d) { const t = $('#ask textarea'); t.value = d.fill; t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
   else if ('act' in d || 'drop' in d) { const id = d.act || d.drop; b.disabled = true; try { await post('/api/act', { id, send: !!d.act, text: $(`[data-draft="${id}"]`)?.value }); } catch (x) { note = x.message; } delete drafts[id]; await refresh(); }
   else if ('edittool' in d) { await act('/api/edit', { tool: d.edittool, args: JSON.parse(d.args) }, b); if (note) return; if ('close' in d) leave(); else if ('next' in d) document.querySelector('.gs:not(.done)')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); toast(); }
   else if ('lift' in d) await act('/api/hold', { p: d.of, feature: d.lift, on: false }, b);
