@@ -41,7 +41,7 @@ const leave = () => isFocus() ? backTo(way().trail.length - 1) : go({ item: '' }
 /** What the arrows go through: the list it was opened from, or all of the product's pictures, so a link to one works too. */
 const neighbours = () => { const L = way().list, [pid, file] = V.item.startsWith('picture:') ? V.item.slice(8).split('|') : [], p = file && D.products.find(x => x.id === pid), x = p?.pictures.find(y => y.file === file); return !x ? L : p.pictures.filter(y => (y.kind === 1) === (x.kind === 1)).map(y => `picture:${pid}|${y.file}`); };
 function step(by) { const L = neighbours(), i = L.indexOf(V.item); if (i >= 0 && L[i + by]) go({ item: L[i + by], big: true }, history.state, true); }
-const rowOf = (item, from) => { const L = [...document.querySelectorAll(`${isFocus() ? '#side' : '#body'} [data-item="${CSS.escape(item)}"]`)].filter(x => x.offsetParent); return L.find(x => from && x.closest('.panel')?.querySelector('h2')?.textContent.startsWith(from)) || L[0]; };
+const rowOf = (item, from) => { const L = [...document.querySelectorAll(`${isFocus() ? '#side' : '#body'} [data-item="${CSS.escape(item)}"]`)].filter(x => x.offsetParent); return L.find(x => from && x.closest('.panel')?.querySelector('h2')?.textContent.startsWith(from)) || L.find(x => x.matches('.pin')) || L[0]; };
 const nameLevel = (e, n) => { if (e) e.style.viewTransitionName = n < 0 ? '' : 'level' + n; };
 /** The page is level 0 and each item one more, so the browser can turn a row into a sheet and a sheet into an edge. */
 function levels() { document.querySelectorAll('[data-lit]').forEach(e => { nameLevel(e, -1); delete e.dataset.lit; }); const n = isFocus() ? $('#trail').children.length : 0; nameLevel($('#page'), n ? -1 : 0); nameLevel($('#side'), n || -1); [...$('#trail').children].forEach((e, i) => nameLevel(e, i)); return n; }
@@ -497,7 +497,8 @@ const ITEM = {
   },
   thread(id) {
     const x = threadAt(id); if (!x) return ['Thread', '<h1>This thread is gone</h1>'];
-    const about = !x.item ? '' : `<p class="tabout"><span>${x.step ? 'About this step:' : 'About:'} <b>${esc(x.about)}</b></span><button class="a" ${open(...x.item.split(/:(.*)/s))}>${x.step ? 'Back to the step' : x.item.startsWith('view:') ? 'Go to that page' : 'Open it'}</button></p>`;
+    const pin = !x.fresh && !x.step && D.chief.pins[x.t], pic = pin && picOf(pin.item);
+    const about = pin ? `<figure class="closeup"><img alt="Close-up of the marked place" src="/pin?t=${encodeURIComponent(x.t)}"><figcaption><span>A place on <b>${esc(pic?.name || pin.item.split('|').at(-1))}</b>${!pic ? '<br>That picture is no longer here. This is how it looked.' : pin.old ? '<br>The picture has changed since. This is how it looked when you marked it.' : ''}</span>${pic ? `<button class="btn" data-topin="${esc(x.t)}">Back to the picture</button>` : ''}</figcaption></figure>` : !x.item ? '' : `<p class="tabout"><span>${x.step ? 'About this step:' : 'About:'} <b>${esc(x.about)}</b></span><button class="a" ${open(...x.item.split(/:(.*)/s))}>${x.step ? 'Back to the step' : x.item.startsWith('view:') ? 'Go to that page' : 'Open it'}</button></p>`;
     return [`Thread with the ${x.step ? 'step helper' : 'chief of staff'}`, about + (x.fresh ? `<h1>What do you want to know?</h1><p class="m">Ask below, or say what to change. This starts a thread of its own, so it does not mix with the others.</p><p class="quick">${(x.step ? ['Show me exactly how', 'What does it cost?', 'Why is this needed?'] : ['Explain this simply', 'What should I do about it?']).map(q => `<button data-say="${q}">${q}</button>`).join('')}</p>`
       : x.L.map(y => `<section class="turn">${x.step ? sayStep(x.g, x.step, y.q, y.k) : chiefTurn({ ...y, about: '' })}</section>`).join(''))];
   },
@@ -569,10 +570,81 @@ ${g.next.length ? `<h2>What the agent does next</h2><ol class="after">${g.next.m
     return [`Part of ${pn(p)}`, `<h1>${esc(T[0])}</h1>${T.slice(1).map(t => `<p>${esc(t)}</p>`).join('')}${reason}${S.map(([h, L]) => `<h2>${h}</h2>${L.join('')}`).join('')}${S.length ? '<p class="m"><small>These lists are matched by name, so some may be off.</small></p>' : ''}`];
   },
   picture(id) {
-    const n = id.indexOf('|'), p = D.products.find(x => x.id === id.slice(0, n)), x = p?.pictures.find(y => y.file === id.slice(n + 1)); if (!x) return;
-    return [`Picture in ${p.name}`, `<h1>${esc(x.name)}</h1><div class="dbar"><small>${x.at ? 'Changed ' + low(day(x.at)) : 'No date'}</small><span class="tools2"><button class="btn" data-max="picture">Maximize</button>${sourceBtn(p.id, x.file)}</span></div><button class="flat" data-max="picture" aria-label="Maximize"><img class="big" alt="${esc(x.name)}" src="${src(p.id, x.file)}"></button><p class="m">${esc(x.file)}</p>`];
+    const n = id.indexOf('|'), p = D.products.find(x => x.id === id.slice(0, n)), x = p?.pictures.find(y => y.file === id.slice(n + 1)), left = drafts[draftOf('picture:' + id)]; if (!x) return left && ['Picture', `<h1>This picture is gone</h1><p>Your comment was not sent:</p><p class="you">${esc(left)}</p><p><button class="btn" data-cancelpin="${esc('picture:' + id)}">Discard it</button></p>`];
+    return [`Picture in ${p.name}`, `<h1>${esc(x.name)}</h1><div class="dbar"><small>${x.at ? 'Changed ' + low(day(x.at)) : 'No date'}</small><span class="tools2"><button class="btn" data-max="picture">Maximize</button>${sourceBtn(p.id, x.file)}</span></div>${hint('picture:' + id)}${pane('picture:' + id, x)}<p class="m">${esc(x.file)}</p>`];
   },
 };
+
+// ---------- places marked on a picture. Click for a point or drag for a box, then ask about it there. What is half written stays with its picture until it is sent or cancelled.
+const placed = {}, sizes = {}; // placed, by picture: a place as shares of its size, v: the version on screen then, aim: the keyboard is still moving it. sizes: so a redraw keeps its height before the picture is back
+let drag = null, dragged = false, seek = ''; // seek: the thread whose pin to show next
+const share = n => Math.min(1, Math.max(0, n)), draftOf = item => 'pin:' + item;
+const picOf = item => { const n = item.indexOf('|'), p = D.products.find(x => x.id === item.slice(8, n)), x = p?.pictures.find(y => y.file === item.slice(n + 1)); return x && { ...x, url: `${src(p.id, x.file)}&v=${x.v}` }; };
+const pinsOn = item => Object.entries(D.chief.pins).filter(([, q]) => q.item === item).map(([t, q]) => ({ ...q, t, th: threadAt('c:' + t) })).filter(q => q.th).sort((a, b) => a.at - b.at);
+const paneNow = () => $('#max .pane') || $('#side .pane'), at4 = m => `left:${m.x * 100}%;top:${m.y * 100}%;width:${m.w * 100}%;height:${m.h * 100}%`;
+const hint = item => `<p class="hint" data-hint="${esc(item)}"></p>`;
+const pane = (item, x) => `<div class="pane" data-pane="${esc(item)}" tabindex="0" role="group" aria-label="${esc(x.name)}. Press Enter to mark a place and ask about it."><img draggable="false" alt="${esc(x.name)}" src="${esc(picOf(item).url)}"><div class="pins"></div><div class="mark" hidden><i class="grip"></i><i class="grip"></i></div><div class="pinbox" hidden><textarea rows="3" data-draft="${esc(draftOf(item))}" aria-label="Your question about this place" placeholder="Ask about this place"></textarea><p><button class="btn main" data-sendpin="${esc(item)}">Send</button><button class="btn" data-cancelpin="${esc(item)}">Cancel</button><span role="status"></span></p></div></div>`;
+/** Put the saved pins, and the place being written about, on every picture on screen. */
+function drawPins() {
+  for (const e of document.querySelectorAll('.pane')) {
+    const item = e.dataset.pane, m = placed[item], L = pinsOn(item), z = sizes[e.querySelector('img').getAttribute('src')], box = e.querySelector('.pinbox'), i = box.querySelector('textarea'), k = e.querySelector('.mark');
+    if (z) { e.classList.add('sized'); e.style = `--w:${z[0]};--r:${z[0] / z[1]};--tall:${z[0] / z[1] < .4 ? 1 : 0}`; }
+    e.querySelector('.pins').innerHTML = L.map((q, n) => { const c = `${D.chief.closed[q.t] ? 'off' : ''} ${q.old ? 'old' : ''}`, by = L.slice(0, n).filter(o => Math.hypot(o.x - q.x, o.y - q.y) < .012).length; /* two about one spot sit side by side */ return `${q.w ? `<i class="area ${c}" style="${at4(q)}"></i>` : ''}<button class="pin ${c}" style="--x:calc(${q.x * 100}% + ${by * 22}px);--y:${q.y * 100}%" ${open('thread', 'c:' + q.t)} title="${esc(q.th.L[0].ask.slice(0, 120))}" aria-label="Pin ${n + 1}${D.chief.closed[q.t] ? ', done' : ''}${q.old ? ', made on an earlier version' : ''}: ${esc(q.th.L[0].ask.slice(0, 120))}">${n + 1}</button>`; }).join('');
+    k.hidden = !m; box.hidden = !m || !!m.aim || drag?.moved; if (document.activeElement !== i) i.value = drafts[draftOf(item)] || '';
+    if (m) { k.style = at4(m); k.classList.toggle('point', !m.w); box.style = `--x:${(m.x + m.w / 2) * 100}%;top:${(m.y + m.h) * 100}%`; box.querySelector('[role=status]').textContent = m.note || ''; box.querySelector('.main').disabled = !!m.busy; }
+  }
+  for (const e of document.querySelectorAll('[data-hint]')) e.innerHTML = `<span class="mouse">Click a place to ask about it, or drag around a group.</span><span class="touch">Tap a place to ask about it. Drag its corners to take in a group.</span><span class="keys2">Enter places a mark, arrow keys move it, Shift and arrows make it a box, and Enter again lets you write.</span>${pinsOn(e.dataset.hint).some(q => q.old) ? '<b>A dashed pin was made on an earlier version of this picture, so it may point at something else now.</b>' : ''}`;
+  const p = seek && $(`#side .pane.sized [data-item="${CSS.escape('thread:c:' + seek)}"]`); if (p) { seek = ''; p.scrollIntoView({ block: 'center' }); glow(p); }
+}
+function compose(item, type = true) { drawPins(); const b = paneNow()?.querySelector('.pinbox'); if (type) b?.querySelector('textarea').focus({ preventScroll: true }); b?.scrollIntoView({ block: 'nearest' }); }
+function unmark(item) { delete placed[item]; delete drafts[draftOf(item)]; drawPins(); paneNow()?.focus({ preventScroll: true }); }
+/** The whole picture with the place marked, and a close-up of it, drawn here because Claude cannot open the file. */
+async function shoot(item, m) {
+  const i = new Image(); i.src = picOf(item)?.url || ''; await i.decode().catch(() => { throw new Error('The picture could not be read.'); });
+  const W = i.naturalWidth, H = i.naturalHeight, side = Math.max(320, .45 * Math.min(W, H)), nw = Math.min(W, Math.max(side, m.w * W * 1.3)), nh = Math.min(H, Math.max(side, m.h * H * 1.3)), from = (c, n, all) => Math.min(all - n, Math.max(0, c - n / 2));
+  const cut = (x, y, w, h, most) => {
+    const k = Math.min(most, 1568 / Math.max(w, h)), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(i, x, y, w, h, 0, 0, c.width, c.height); g.beginPath(); m.w ? g.rect((m.x * W - x) * k, (m.y * H - y) * k, m.w * W * k, m.h * H * k) : g.arc((m.x * W - x) * k, (m.y * H - y) * k, 16, 0, 7);
+    for (const [s, n] of [['#fff', 8], ['#e00030', 4]]) { g.strokeStyle = s; g.lineWidth = n; g.stroke(); } return c.toDataURL('image/jpeg', .9).split(',')[1];
+  };
+  return { whole: cut(0, 0, W, H, 1), near: cut(from((m.x + m.w / 2) * W, nw, W), from((m.y + m.h / 2) * H, nh, H), nw, nh, 2) };
+}
+async function sendPin(item) {
+  const m = placed[item], text = (drafts[draftOf(item)] || '').trim(); if (!m || m.busy) return; if (!text) { m.note = 'Write something first.'; return drawPins(); }
+  const t = m.t ||= crypto.randomUUID().slice(0, 8), here = () => paneNow()?.dataset.pane === item, arrived = async () => { const stay = !here(); delete placed[item]; delete drafts[draftOf(item)]; if (stay) { version = ''; await refresh(); return toast('Your question about the picture was sent.'); } max = ''; drawMax(); await inThread('c:' + t); $('#ask textarea').focus(); }; // someone who went elsewhere meanwhile is left there
+  m.busy = true; m.note = 'Sending...'; drawPins();
+  try { const { x, y, w, h, v } = m; await post('/api/ask', { text, about: thingName(item), item, t, pin: { x, y, w, h, v, ...await shoot(item, m) } }); await arrived(); } catch (e) {
+    m.busy = false; m.note = /app restarted/.test(e.message) ? 'The app restarted. Press Send again.' : e.message; if (here()) document.activeElement?.blur(); version = ''; await refresh();
+    if (D.chief.messages.some(x => x.t === t)) return arrived(); // it was sent, and only the reply was lost
+    m.v = picOf(item)?.v || m.v; if (here()) compose(item);
+  }
+}
+/** Where the pointer is on the picture on screen, as shares of its size. */
+const whereIs = e => { const r = paneNow().querySelector('img').getBoundingClientRect(); return [share((e.clientX - r.left) / r.width), share((e.clientY - r.top) / r.height)]; };
+const boxOf = (a, b) => { const [x, y] = [0, 1].map(n => Math.min(a[n], b[n], .995)); return { x, y, w: Math.min(1 - x, Math.max(.005, Math.abs(a[0] - b[0]))), h: Math.min(1 - y, Math.max(.005, Math.abs(a[1] - b[1]))) }; };
+document.addEventListener('pointerdown', e => {
+  dragged = false; const p = e.target.closest?.('.pane'), item = p?.dataset.pane, m = placed[item], grip = e.target.closest?.('.grip'); if (!p || p !== paneNow() || e.button || e.ctrlKey || !e.isPrimary || m?.busy || e.target.closest('button, .pinbox') || e.pointerType === 'touch' && !grip) return; // a finger on the picture scrolls the page
+  const first = grip === p.querySelector('.grip'), c = grip && !m.w && [m.x, m.y]; drag = { item, was: m, x: e.clientX, y: e.clientY, c, from: !grip ? whereIs(e) : first ? [m.x + m.w, m.y + m.h] : [m.x, m.y] };
+});
+document.addEventListener('pointermove', e => {
+  if (drag && !e.buttons) return drop(true); // let go where the page could not see it
+  if (!drag || !drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5 || paneNow()?.dataset.pane !== drag.item) return; drag.moved = true; const [x, y] = whereIs(e), { c, from, item, was } = drag;
+  // A point grows evenly around itself. A box keeps the corner across from the one being dragged.
+  const a = c ? [share(c[0] - Math.abs(x - c[0])), share(c[1] - Math.abs(y - c[1]))] : from, b = c ? [share(c[0] + Math.abs(x - c[0])), share(c[1] + Math.abs(y - c[1]))] : [x, y]; placed[item] = { v: was?.v || picOf(item).v, ...boxOf(a, b) }; drawPins();
+});
+const drop = back => { const d = drag; drag = null; if (!d?.moved) return; dragged = true; if (back) { if (d.was) placed[d.item] = d.was; else delete placed[d.item]; drawPins(); } else return d; };
+document.addEventListener('pointerup', e => { const d = drop(); if (d) compose(d.item, e.pointerType !== 'touch'); });
+document.addEventListener('pointercancel', () => drop(true));
+document.addEventListener('click', e => { const p = e.target.closest?.('.pane'), item = p?.dataset.pane; if (!p || dragged || placed[item]?.busy || e.target.closest('button, .pinbox, .grip')) return; const [x, y] = whereIs(e); placed[item] = { x, y, w: 0, h: 0, v: picOf(item).v }; compose(item, e.pointerType !== 'touch'); });
+document.addEventListener('load', e => { const i = e.target; if (!i.matches?.('.pane img')) return; sizes[i.getAttribute('src')] = [i.naturalWidth, i.naturalHeight]; drawPins(); }, true);
+/** Keys while the picture itself has focus. Returns true when the key was used. */
+function pinKey(e) {
+  const item = e.target.matches?.('.pane') && e.target.dataset.pane, m = placed[item], d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!item || e.metaKey || e.ctrlKey || e.altKey || m?.busy) return false;
+  if (e.key === 'Enter') { if (m) { m.aim = false; compose(item); } else { placed[item] = { x: .5, y: .5, w: 0, h: 0, v: picOf(item).v, aim: true }; drawPins(); } }
+  else if (d && m) { const s = .01; m.aim = true; if (e.shiftKey) { m.w = Math.min(1 - m.x, Math.max(s, (m.w || s * 3) + d[0] * s)); m.h = Math.min(1 - m.y, Math.max(s, (m.h || s * 3) + d[1] * s)); m.x = Math.min(m.x, 1 - s); m.y = Math.min(m.y, 1 - s); m.w ||= s; m.h ||= s; } else { m.x = Math.min(1 - m.w, share(m.x + d[0] * s)); m.y = Math.min(1 - m.h, share(m.y + d[1] * s)); } drawPins(); paneNow().querySelector('.mark').scrollIntoView({ block: 'nearest' }); }
+  else return false;
+  e.preventDefault(); return true;
+}
 
 // ---------- diagrams: one at a time, drawn in the page. A box opens what we know about that part.
 const drawUrl = (p, f) => `/drawing?p=${encodeURIComponent(p)}&f=${encodeURIComponent(f)}`;
@@ -603,12 +675,13 @@ let max = '', maxed = '', wide = null;
 const sourceBtn = (p, f) => `<button class="btn" data-source="${esc(f)}" data-of="${esc(p)}">Open source</button>`;
 async function drawMax() {
   const pic = V.item.startsWith('picture:') ? V.item.slice(8).split('|') : null, x = max === 'picture' ? pic && { p: pic[0], ...D.products.find(p => p.id === pic[0])?.pictures.find(y => y.file === pic[1]) } : max && !V.item && shown(max);
-  const m = $('#max'), key = x?.file ? max + x.p + '|' + x.file : ''; if (!key) { max = maxed = ''; wide = null; m.hidden = true; m.replaceChildren(); return; }
+  const m = $('#max'), flat = pic || x?.flat, item = x && `picture:${x.p}|${x.file}`, key = x?.file ? max + x.p + '|' + x.file + (flat ? picOf(item).v : '') : ''; if (!key) { max = maxed = ''; wide = null; m.hidden = true; m.replaceChildren(); return drawPins(); }
   if (key === maxed) return; maxed = key; m.hidden = false; const L = pic ? neighbours() : [], i = L.indexOf(V.item);
-  m.innerHTML = `<header><b>${esc(x.name[0].toUpperCase() + x.name.slice(1))}</b><span>${L.length > 1 ? `<span class="steps2"><button class="btn" data-step="-1" aria-label="Previous" ${i ? '' : 'disabled'}>‹</button>${i + 1} of ${L.length}<button class="btn" data-step="1" aria-label="Next" ${i < L.length - 1 ? '' : 'disabled'}>›</button></span>` : ''}${pic ? '' : '<button class="btn" data-zoom="0.75" aria-label="Zoom out">&minus;</button><button class="btn" data-zoom="0">Fit</button><button class="btn" data-zoom="1.35" aria-label="Zoom in">+</button>'}${sourceBtn(x.p, x.file)}<button class="btn" data-max="">Close <kbd>Esc</kbd></button></span></header>${pic || x.flat ? `<img alt="${esc(x.name)}" src="${src(x.p, x.file)}">` : '<div class="full" data-full></div>'}`;
-  if (!pic && !x.flat) wide = await Diagram.show(m.querySelector('.full'), drawUrl(x.p, x.file), '', id => { max = ''; drawMax(); openItem(`box:${x.p}|${x.file}|${id}`); }, whys[whyKey(x.p, x.file)]?.parts);
+  m.innerHTML = `<header><b>${esc(x.name[0].toUpperCase() + x.name.slice(1))}</b><span>${L.length > 1 ? `<span class="steps2"><button class="btn" data-step="-1" aria-label="Previous" ${i ? '' : 'disabled'}>‹</button>${i + 1} of ${L.length}<button class="btn" data-step="1" aria-label="Next" ${i < L.length - 1 ? '' : 'disabled'}>›</button></span>` : ''}${pic ? '' : '<button class="btn" data-zoom="0.75" aria-label="Zoom out">&minus;</button><button class="btn" data-zoom="0">Fit</button><button class="btn" data-zoom="1.35" aria-label="Zoom in">+</button>'}${sourceBtn(x.p, x.file)}<button class="btn" data-max="">Close <kbd>Esc</kbd></button></span>${flat ? hint(item) : ''}</header>${flat ? `<div class="fit">${pane(item, x)}</div>` : '<div class="full" data-full></div>'}`;
+  if (flat) { wide = null; return drawPins(); }
+  wide = await Diagram.show(m.querySelector('.full'), drawUrl(x.p, x.file), '', id => { max = ''; drawMax(); openItem(`box:${x.p}|${x.file}|${id}`); }, whys[whyKey(x.p, x.file)]?.parts);
 }
-addEventListener('resize', () => { if (max) { maxed = ''; drawMax(); } });
+addEventListener('resize', () => { if (max && wide) { maxed = ''; drawMax(); } });
 // Plans and pictures an answer points to are shown under it, so nobody has to go and open a file
 // The conversation with one agent, for the full-width view: newest exchange first in view, older ones above it
 const chatOf = item => item.startsWith('chat:') ? D.chats.find(c => c.id === item.slice(5)) : item.startsWith('session:') && sess(SID()) ? leadChat(sess(SID())) : null;
@@ -700,7 +773,7 @@ let place = '', beside = '';
 function draw() {
   if (!D) return;
   if (V.p && !pn(V.p)) { V.p = ''; V.sec = secIn(V.sec, ''); }
-  pin(); const pg = $('#page'), sd = $('#side'), at = V.sec + V.p + V.f, y = at === place ? pg.scrollTop : 0, sy = beside === V.item ? sd.scrollTop : spot[V.item] || 0;
+  const writing = document.activeElement?.matches('#side .pinbox textarea') && document.activeElement.selectionStart, focused = document.activeElement?.matches('#side .pane'); pin(); const pg = $('#page'), sd = $('#side'), at = V.sec + V.p + V.f, y = at === place ? pg.scrollTop : 0, sy = beside === V.item ? sd.scrollTop : spot[V.item] || 0;
   const title = s => s[0] === 'today' && V.p ? s[2] : s[1], s = SECTIONS.find(x => x[0] === V.sec);
   $('#tabs').innerHTML = tabsFor(V.p).map(x => `<button data-go="${x[0]}" ${x === s ? 'aria-current="page"' : ''}>${title(x)}${x[0] === 'needs' && waiting().length ? `<i>${waiting().length}</i>` : x[0] === 'agents' && D.atWork ? `<i class="go2">${D.atWork}</i>` : ''}</button>`).join('');
   $('#menu').innerHTML = `<button data-p="" ${V.p ? '' : 'aria-current="true"'}>Chief of staff</button><hr>` + menu();
@@ -717,9 +790,9 @@ function draw() {
   const w = way(), first = [w, ...(function* () { for (let u = w.up; u; u = u.up) yield u; })()].at(-1).from; onScreen = { trail: w.trail, from: w.from };
   $('#trail').hidden = !(it && isFocus()); $('#trail').innerHTML = it && isFocus() ? [{ title: `${V.p ? pn(V.p) : 'Chief of staff'} / ${title(s)}`, sub: first }, ...w.trail].map((x, i, L) => `<button data-edge="${i - 1}" data-deep="${Math.min(L.length - i, 4)}"><i>↩</i><b>${esc(x.title)}</b>${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</button>`).join('') : '';
   if (V.sec === 'needs') { $('#toc').hidden = false; $('#toc').setAttribute('aria-label', 'What needs you'); $('#toc').innerHTML = queue(); } else toc($('#toc'), $('#body')); if (it && (V.big || V.item !== 'chief:')) { const nav = sd.querySelector('nav'); if (V.item.startsWith('thread:')) { nav.hidden = false; nav.setAttribute('aria-label', 'Threads'); nav.innerHTML = threadNav(V.item.slice(7)); } else toc(nav, sd); } here();
-  drawAsk(); mount(); drawMax(); screens(); openPapers(); term.list(D.terms);
+  drawAsk(); mount(); drawMax(); drawPins(); screens(); openPapers(); term.list(D.terms);
   document.querySelectorAll('[data-w]').forEach(e => { e.style.width = e.dataset.w + '%'; });
-  pg.scrollTop = y; sd.scrollTop = sy; place = at; beside = V.item;
+  pg.scrollTop = y; sd.scrollTop = sy; if (beside === V.item) { if (focused) $('#side .pane')?.focus({ preventScroll: true }); else if (writing !== false && writing !== undefined) { const i = $('#side .pinbox textarea'); i?.focus({ preventScroll: true }); i?.setSelectionRange(writing, writing); } } place = at; beside = V.item; if (seek) drawPins();
   const T = sd.querySelectorAll('.turn'), lk = V.big && T.length ? V.item + (tk ? talks[tk.id].L.length : T.length) : ''; if (lk && lk !== landed) T[T.length - 1].scrollIntoView({ block: 'start' }); landed = lk; grow();
   if (jump) { marks.find(([h]) => h.firstChild.textContent === jump)?.[1].click(); jump = ''; }
 }
@@ -768,6 +841,9 @@ document.addEventListener('click', e => {
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (b.id === 'find') find();
+  else if ('sendpin' in d) sendPin(d.sendpin);
+  else if ('cancelpin' in d) { unmark(d.cancelpin); if (!paneNow()) leave(); }
+  else if ('topin' in d) { seek = d.topin; openItem(D.chief.pins[seek].item, b); }
   else if ('item' in d) { shut(); openItem(d.item, b); }
   else if ('card' in d) { shut(); go({ sec: 'needs', p: '', item: '', f: encodeURIComponent(d.card) }); }
   else if ('reply' in d) reply(d.reply === '' ? -1 : +d.reply);
@@ -854,7 +930,10 @@ document.addEventListener('keydown', e => {
   const up = !$('#finder').hidden;
   if (e.ctrlKey && e.key === '`') { e.preventDefault(); return $('#terms').click(); }
   if (e.target.closest?.('#term')) return; // keys belong to the terminal
+  if (e.key === 'Escape' && e.isComposing) return; // it closes the keyboard's own suggestions
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); up ? shut() : find(); }
+  else if (!up && pinKey(e)) return;
+  else if (e.key === 'Escape' && !up && (drag?.moved || placed[paneNow()?.dataset.pane])) { if (drag?.moved) drop(true); else if (!placed[paneNow().dataset.pane].busy) unmark(paneNow().dataset.pane); }
   else if (e.key === 'Escape' && !up && max) { max = ''; drawMax(); }
   else if (e.key === 'Escape') up ? shut() : V.item && (isFocus() ? leave() : go(V.big ? { big: false } : { item: '' }));
   else if (up && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); pick = Math.max(0, Math.min(hits.length - 1, pick + (e.key === 'ArrowDown' ? 1 : -1))); list(); }
@@ -870,7 +949,7 @@ document.addEventListener('keydown', e => {
 const drafts = {}, redraft = () => document.querySelectorAll('[data-draft]').forEach(t => { if (drafts[t.dataset.draft] !== undefined) t.value = drafts[t.dataset.draft]; });
 document.addEventListener('change', e => { const t = e.target; if (t.dataset.value) { const [n, k] = t.dataset.value.split(':'); post('/api/step/value', { id: t.dataset.id, n, k: +k, v: t.value }).catch(() => {}); } });
 document.addEventListener('input', e => { if (e.target.dataset.draft) drafts[e.target.dataset.draft] = e.target.value; });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && e.target.matches('#ask textarea, .askstep textarea') && !e.isComposing) { e.preventDefault(); e.target.closest('.askstep') ? e.target.nextElementSibling.click() : submit(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.pinbox textarea')) { e.preventDefault(); return sendPin(e.target.closest('.pane').dataset.pane); } if (e.key === 'Enter' && !e.shiftKey && e.target.matches('#ask textarea, .askstep textarea') && !e.isComposing) { e.preventDefault(); e.target.closest('.askstep') ? e.target.nextElementSibling.click() : submit(); } });
 let timer = 0;
 async function refresh() {
   clearTimeout(timer);
@@ -880,7 +959,7 @@ async function refresh() {
       const next = await r.json(), first = !D, sel = getSelection();
       const typing = floating || $('#ask textarea').value || Object.values(drafts).some(Boolean) || document.activeElement?.closest('#term');
       if (D && D.build !== next.build && !typing) return location.reload(); // the app was updated, and old page code may not fit what it sends
-      if (first || D.build === next.build && ((!sel || sel.isCollapsed) && !document.activeElement?.dataset.draft)) {
+      if (first || D.build === next.build && ((!sel || sel.isCollapsed) && !document.activeElement?.dataset.draft && !drag)) {
         if (D && D.topics[0]?.id + D.topics.length + D.decisions.length !== next.topics[0]?.id + next.topics.length + next.decisions.length) past = null;
         const lost = D && Object.entries(next.inbox.going).find(([id, g]) => g.error && !D.inbox.going[id]?.error);
         D = next; version = D.version; if (lost) toast(`Your answer to ${D.chats.find(c => 'chat:' + c.id === lost[0])?.name || 'a chat'} was not sent. ${lost[1].error}`); if (first && !location.hash) { V.item = 'chief:'; history.replaceState(null, '', urlOf(V)); }
