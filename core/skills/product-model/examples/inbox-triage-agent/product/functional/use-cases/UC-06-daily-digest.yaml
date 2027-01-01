@@ -1,6 +1,7 @@
 id: UC-06
 title: A daily digest of what was triaged
 statement: As a busy professional, I get a daily digest of what the agent did so that I can trust it without opening every message.
+solves: Nobody can trust an agent whose work they cannot see.
 status: planned
 milestone: M2
 roles:

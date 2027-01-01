@@ -64,7 +64,7 @@ const box = fs.mkdtempSync(path.join(os.tmpdir(), 'ade-live-'));
 test.after(() => fs.rmSync(box, { recursive: true, force: true }));
 const dir = path.join(box, 'demo');
 fs.mkdirSync(path.join(dir, 'product/functional/use-cases'), { recursive: true });
-fs.writeFileSync(path.join(dir, 'product/milestones.md'), '---\nmilestones:\n  - id: M1\n    name: First\n    use_cases:\n      - UC-01\n      - UC-02\n    exit_test: >\n      UC-09 is mentioned here only\n---\n');
+fs.writeFileSync(path.join(dir, 'product/milestones.md'), '---\nmilestones:\n  - id: M1\n    name: First\n    use_cases:\n      - UC-01\n      - UC-02\n    exit_test: >\n      UC-09 is mentioned here only\nprojects:\n  - id: P1\n    name: Larger effort\n    milestones:\n      - M1\n---\n');
 fs.writeFileSync(path.join(dir, 'product/functional/use-cases/UC-01-a.yaml'), 'id: UC-01\ntitle: "See it"\nstatus: done\n');
 fs.writeFileSync(path.join(dir, 'screen.png'), Buffer.alloc(20_000));
 fs.writeFileSync(path.join(dir, 'secret.txt'), 'private');
@@ -85,7 +85,7 @@ test('a repo says its own direction and decisions, and can point at files it alr
   assert.deepEqual(w.choices.map(c => c.title), ['Keep it']);
 });
 test('milestones keep their order, and a feature with no file still shows', () => {
-  const [m] = productModel(dir);
+  const [m, ...rest] = productModel(dir); assert.deepEqual(rest, []); // a project is not a milestone
   assert.deepEqual(m.cases.map(c => [c.id, c.title, c.status]), [['UC-01', 'See it', 'done'], ['UC-02', 'UC-02', '']]);
 });
 

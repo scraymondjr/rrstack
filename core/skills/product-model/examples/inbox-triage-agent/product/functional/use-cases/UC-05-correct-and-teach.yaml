@@ -1,6 +1,7 @@
 id: UC-05
 title: I can correct a mis-triage and it sticks
 statement: As a busy professional, I can correct a filing decision so that the mistake is undone and similar mail is handled my way next time.
+delights: One correction is enough, and the agent does not repeat the mistake.
 status: planned
 milestone: M2
 roles:

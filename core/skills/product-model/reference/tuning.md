@@ -13,7 +13,7 @@ The model only works if it stays small enough that someone will actually edit it
 
 | Knob | Default | When to change it |
 | ---- | ------- | ----------------- |
-| Granularity | One user-visible outcome per UC; about 5–9 UCs per milestone | Split when a UC spans more than one flow or cannot be verified in a session |
+| Granularity | One user-visible outcome per UC; 1 to about 9 UCs per milestone | Split when a UC spans more than one flow or cannot be verified in a session |
 | Definition of `verified` | Spec criteria mapped to passing tests/evals, or a human sign-off noted in the UC | Record any other rule in `AGENTS.md` |
 | Current milestone | Inferred: first milestone whose exit test is not ready | Pin it in `milestones.md` if you need to pause one milestone and work another on purpose |
 | `dropped` status | Not included; unused UCs can sit on the backlog | Add if cancelled work keeps cluttering the board |

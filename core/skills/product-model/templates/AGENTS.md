@@ -26,7 +26,9 @@ A change is not done, and a PR must not be treated as ready to merge, until all 
 
 - Every use case you touched has an updated `status` and an accurate traceability block (screens or tools/channels, entities, workflows, and policies when relevant).
 - The technical files reflect what now exists. If you added or removed a screen, tool, entity, workflow, or policy, you updated the matching Markdown file.
+- Each use case you touched says which problem it `solves` or what `delights`, for its person, agent, or program.
 - The matching spec or eval file still describes how to verify the use case.
+- If this completes a milestone, its demo flow is in `flows.md`, marked `Demo: yes`, and you walked it.
 - When `product/diagrams/` exists, you updated any diagram whose trigger in `product/diagrams/README.md` fired.
 - `python scripts/status.py --check` exits 0. Fix any warnings you introduced.
 

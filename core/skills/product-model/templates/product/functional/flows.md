@@ -6,6 +6,7 @@ End-to-end journeys. Number the steps and reference use case IDs and screen name
 
 Covers: UC-00
 Milestone: M1
+Demo: yes
 
 1. <!-- Starting condition and screen or channel -->
 2. <!-- Step, with a use case ID and a screen, tool, or handoff -->
