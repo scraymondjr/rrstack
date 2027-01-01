@@ -69,7 +69,8 @@ function about(dir) {
 export const plain = s => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]{1,3}/g, '').replace(/\s+/g, ' ').trim();
 
 // ---------- milestones and use cases, from a product/ folder
-const top = (text, key) => (text.match(new RegExp(`^${key}:[ \\t]*(.*)$`, 'm')) || [])[1]?.trim().replace(/^(['"])(.*)\1$/, '$2') || '';
+const bare = (s = '') => { const q = s.trim().match(/^(['"])(.*?)\1\s*(#.*)?$/); return q ? q[2] : s.replace(/(^|\s)#.*$/, '').trim(); }; // a value without its quotes or the comment after it
+const top = (text, key) => bare((text.match(new RegExp(`^${key}:[ \\t]*(.*)$`, 'm')) || [])[1]);
 /** Every use case, each with the milestone that will deliver it, if any. Milestones hold the same use cases. Where a use case's own file and the milestones file disagree, `clash` says so and no milestone is chosen. */
 export function productModel(dir) {
   const base = path.join(dir, 'product'), text = read(path.join(base, 'milestones.md'));
@@ -77,12 +78,12 @@ export function productModel(dir) {
   if (fs.existsSync(folder)) for (const f of fs.readdirSync(folder)) {
     if (!/^[^_].*\.ya?ml$/.test(f)) continue;
     const y = read(path.join(folder, f)), id = top(y, 'id');
-    if (id) cases[id] = { id, title: top(y, 'title'), statement: top(y, 'statement'), status: top(y, 'status'), notes: top(y, 'notes'), says: top(y, 'milestone').replace(/\s*#.*$/, '').replace(/^(null|~)$/, '') };
+    if (id) cases[id] = { id, title: top(y, 'title'), statement: top(y, 'statement'), status: top(y, 'status'), notes: top(y, 'notes'), says: top(y, 'milestone').replace(/^(null|~)$/i, '') };
   }
   const front = text.startsWith('---') ? text.split(/^---\s*$/m)[1] : text;
   const milestones = front.split(/^(?:projects|backlog):/m)[0].split(/^\s*- id:\s*/m).slice(1).map(b => ({
-    id: b.split('\n')[0].trim(),
-    name: (b.match(/^\s*name:\s*(.*)$/m) || [])[1]?.trim().replace(/^(['"])(.*)\1$/, '$2') || '',
+    id: bare(b.split('\n')[0]),
+    name: bare((b.match(/^\s*name:\s*(.*)$/m) || [])[1]),
     cases: ((b.match(/use_cases:([\s\S]*?)(?=\n\s*[a-z_]+:|$)/) || [])[1]?.match(/[A-Z]+-\d+/g) || []).map(id => cases[id] ||= { id, title: id, statement: '', status: '', notes: '', says: '' }),
   }));
   const name = id => { const m = milestones.find(x => x.id === id); return m ? `"${m.name}" (${id})` : id; };

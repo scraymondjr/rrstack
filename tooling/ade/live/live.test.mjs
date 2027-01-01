@@ -95,21 +95,21 @@ test('every use case is read on its own, with its milestone if it has one, and a
   uc(1); uc(2, 'milestone: backlog\n'); put(`${U}/_template.yaml`, 'id: UC-00\ntitle: Short name\nmilestone: M1\n');
   let m = productModel(d); assert.deepEqual(m.milestones, []); assert.deepEqual(m.useCases.map(c => [c.id, c.milestone, c.clash]), [['UC-01', '', ''], ['UC-02', '', '']]); // no milestones file
   uc(3, 'milestone: M1\n'); assert.match(by()['UC-03'].clash, /says M1\. There is no milestones file/);
-  uc(3, 'milestone: M1            # omit, or use backlog\n'); uc(4, 'milestone: M2\n'); uc(5, 'milestone: backlog\n'); uc(6, 'milestone: M2\n'); uc(7); uc(8, 'milestone:\n');
-  put('product/milestones.md', '---\nmilestones:\n  - id: M1\n    name: First\n    use_cases: [UC-03, UC-04, UC-05, UC-07, UC-09]\n  - id: M2\n    name: Second\n    use_cases: [UC-07]\n---\n');
+  uc(3, 'milestone: "M1"            # omit, or use backlog\n'); uc(4, 'milestone: M2\n'); uc(5, 'milestone: backlog\n'); uc(6, 'milestone: M2\n'); uc(7); uc(8, 'milestone:\n');
+  put('product/milestones.md', '---\nmilestones:\n  - id: M1 # now\n    name: First\n    use_cases: [UC-03, UC-04, UC-05, UC-07, UC-09]\n  - id: M2\n    name: Second\n    use_cases: [UC-07]\n---\n');
   const c = by(); assert.deepEqual(Object.values(c).filter(x => !x.clash).map(x => [x.id, x.milestone]), [['UC-01', ''], ['UC-02', ''], ['UC-03', 'M1'], ['UC-08', ''], ['UC-09', 'M1']]);
   assert.equal(c['UC-04'].clash, 'Its own file says "Second" (M2). The milestones file lists it under "First" (M1).'); assert.match(c['UC-05'].clash, /no milestone \(backlog\).*"First"/); assert.match(c['UC-06'].clash, /"Second".*not list it under any/); assert.match(c['UC-07'].clash, /"First" \(M1\) and "Second" \(M2\)/);
   for (const id of ['UC-04', 'UC-05', 'UC-06', 'UC-07']) assert.equal(c[id].milestone, ''); // neither side is chosen
   const p = { id: 'a', name: 'A', about: '', hosts: [], prs: [], runPrs: {}, commits: [], ...productModel(d) }, s = { products: [p], chats: [], topics: [], decisions: [], outcomes: [], companies: {} }, conf = { ...cfg, data: path.join(box, 'cases-data') }, sources = { state: async () => s }, drive = makeDrive(conf, sources);
   const took = []; for (let n; (n = nextStep(p, '', took));) took.push({ p: 'a', step: n.step, state: 'merged' });
-  assert.deepEqual(took.map(x => x.step.slice(0, 5)), ['UC-03', 'UC-04', 'UC-05', 'UC-07', 'UC-09']); // only what a milestone lists
+  assert.deepEqual(took.map(x => x.step), ['UC-03:planned', 'UC-04:planned', 'UC-05:planned', 'UC-07:planned', 'UC-09:']); assert.match(nextStep(p, '', took.slice(0, 1)).text, /unclear.*"Second"/); // only what a milestone lists
   assert.match(nextStep(p, 'Everything', took).text, /No milestone lists them yet: UC-01, UC-02, UC-06, UC-08\./);
   assert.equal(nextStep({ ...p, milestones: [] }, ''), null);
   await drive.hold('a', 'UC-01', 'Ask me'); assert.equal(drive.view([p]).holds[0].feature, 'UC-01'); assert.equal(drive.view([p]).products.a.held, null); drive.lift('a', 'UC-01'); assert.deepEqual(drive.view([p]).holds, []); // a hold on it stops nothing in a milestone
   await drive.set('a', { goal: 'G' }); const all = p.milestones; p.milestones = []; await drive.hold('a', 'UC-01', 'Ask me'); assert.equal(drive.view([p]).products.a.held.why, 'Ask me'); p.milestones = all; // but it does stop a free choice of step
   const T = makeOutside(conf, { sources, drive, reads: makeChief(conf, sources, drive, { view: () => ({}) }, null, () => ({ all: () => [] })).reads }).tools({ id: 'agent:1', name: 'N', chat: null });
   const told = JSON.parse(await T.read_product[2]({ product: 'a' })).useCases; assert.equal(told.length, 9); assert.equal(told[0].milestone, 'no milestone'); assert.equal(told[2].milestone, 'First'); assert.match(told[3].milestone, /^Unclear.*"Second".*"First"/);
-  assert.match(await T.briefing[2]({}), /no milestone: UC-01 T1; UC-02 T2; UC-08 T8/); await T.wait_for_owner[2]({ product: 'a', feature: 'UC-02', why: 'Ask' }); assert.equal(drive.view([p]).holds.length, 2);
+  assert.match(await T.briefing[2]({}), /no milestone, or an unclear one: UC-01 T1; UC-02 T2; UC-04 T4 \(unclear\);/); await T.wait_for_owner[2]({ product: 'a', feature: 'UC-02', why: 'Ask' }); assert.equal(drive.view([p]).holds.length, 2);
 });
 
 const get = (port, url, headers = {}, method = 'GET') => new Promise((ok, no) => http.request({ port, host: '127.0.0.1', path: url, headers, method }, r => { let b = ''; r.on('data', c => b += c); r.on('end', () => ok({ status: r.statusCode, body: b })); }).on('error', no).end());

@@ -91,7 +91,7 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 
 - **Its milestone:** a link that says "Planned for", or "Delivered in" once the use case is checked. The milestone's page lists its use cases.
 - **When the records disagree:** if a use case's own file and the milestones file name different milestones, or two milestones list it, it says "Milestone unclear" and names both. Neither is chosen.
-- **Automatic work** starts only use cases that a milestone lists. When it works toward a goal instead, the agent is told not to build the others. **Wait for me** works on all of them.
+- **Automatic work** starts only use cases that a milestone lists. When it works toward a goal instead, the agent is told not to build the others, and a lead is told not to start them unless you ask. An unclear one that a milestone lists can start, and its agent is told it is unclear. **Wait for me** works on all of them.
 
 **Running now**, on a product's System page, shows its latest build and whether its addresses answer (`live.mjs`). It checks when you open the page and needs no hosting key. A product lists what to check as `live`, `stays_off` and `builds` in `product/product.yaml`. A check that fails says "Unknown", never "off". Agents get the same from `read_product`.
 
