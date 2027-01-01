@@ -19,9 +19,27 @@ It needs Node 24 or later and Herdr Core (`hc`), which runs the agents' terminal
 | Agent | Does one task in its own copy of the repo. It can be Claude Code, Codex, Antigravity, OpenCode, Pi, or Claude in the cloud. |
 | Keep going | Off: work a lead asks for waits for your OK. On: it starts by itself, up to a daily limit. |
 
-An agent on this computer is told not to commit or push. It writes `ADE-DONE.md` when it is finished, and then the ADE saves the work. It opens a pull request by itself only in a private repo whose owner is in `cloudOwners`. Files that look like secrets stop the save, and so does strategy work that touches the app. Nothing merges without your click.
+An agent on this computer is told not to commit or push. It writes `ADE-DONE.md` when it is finished, and then the ADE saves the work. It opens a pull request by itself only in a private repo whose owner is in `cloudOwners`. Files that look like secrets stop the save, and so does strategy work that touches the app. Nothing merges without your click. What the ADE would merge by itself is [shown, not done](#what-the-merge-rules-would-do).
 
 To add another agent, add a line to `HARNESS` in `harness.mjs`.
+
+## What the merge rules would do
+
+The ADE is meant to merge low-risk agent work by itself and ask you about the rest. For now it only shows what it would do: nothing is merged, split or sent back. See it on the Work page, and on each pull request.
+
+When an agent's pull request has passed every check, a Claude that did not write it, and has no tools, compares it with the task (`review.mjs`). This happens only where Keep going is on, and only for pull requests the ADE's own agents opened. New commits mean a new review.
+
+| Risk | What it would do |
+| --- | --- |
+| Low | Merge it |
+| Can be split | Have it broken into smaller changes, each useful and safe alone |
+| High | Ask you |
+
+- **Problems** would go back to the agent, at most 3 rounds, then to you. An open question goes to you.
+- **Always high** is decided by code, before the reviewer is asked (`risk.mjs`): the database or the format of stored data, deleting data, what puts things online, sign-in, permissions, encryption, secrets and private data, money and paid services, the repo's checks and rules, and this app. The reviewer can raise a risk and never lower one.
+- **The repo's own rules win.** They are read from the main branch, never from the pull request. If `AGENTS.md`, `CLAUDE.md`, `REVIEW.md` or `CONTRIBUTING.md` leaves merging to a person, or GitHub wants an approval, it would ask you. So it would where merging puts something online: `launch: on merge`, or an `online` address or `builds` without a launch command, in `product/product.yaml`, a deploy workflow, or hosting that nothing explains.
+- **Unsure counts as high.** So does a change that cannot be read in full, a review that fails, hidden characters, and text that tries to tell the reviewer what to decide.
+- **It goes by words and file names,** so it is wrong on the careful side: a test that deletes its own temporary file counts as deleting data. It can also miss a danger that is named oddly, which is why the reviewer looks too. A shared workflow kept in another repo is not read.
 
 ## Where things come from
 

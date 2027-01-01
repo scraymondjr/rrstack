@@ -18,6 +18,7 @@ import { makeLive } from './live.mjs';
 import { makeInventory } from './inventory.mjs';
 import { makeWhy } from './why.mjs';
 import { connect, productOf } from './map.mjs';
+import { makeReview } from './review.mjs';
 import { makeInbox } from './inbox.mjs';
 import { makeEdits } from './edits.mjs';
 import { makeTerminals } from './terminals.mjs';
@@ -34,7 +35,7 @@ const BUILD = crypto.createHash('sha256').update(Object.values(STATIC).map(([f])
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
 export function makeServer(cfg = loadConfig()) {
-  const traces = makeTraces(cfg), agents = makeAgents(cfg), live = makeLive(), edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits), inventory = makeInventory(cfg, { edits }), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), why = makeWhy(cfg, sources, digest.ask), chief = makeChief(cfg, sources, drive, digest, edits, () => guides, traces, live, inventory), terms = makeTerminals(cfg), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, reads: chief.reads }), guides = makeGuides(cfg, sources, chief, edits, traces), inbox = makeInbox(cfg, { ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel), sendTo: chief.sendTo }), pageId = crypto.randomBytes(24).toString('hex');
+  const traces = makeTraces(cfg), agents = makeAgents(cfg), live = makeLive(), edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits), inventory = makeInventory(cfg, { edits }), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), why = makeWhy(cfg, sources, digest.ask), chief = makeChief(cfg, sources, drive, digest, edits, () => guides, traces, live, inventory), terms = makeTerminals(cfg), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, reads: chief.reads }), guides = makeGuides(cfg, sources, chief, edits, traces), inbox = makeInbox(cfg, { ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel), sendTo: chief.sendTo }), review = makeReview(cfg, { sources, drive, ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel) }), pageId = crypto.randomBytes(24).toString('hex');
   const atWork = async () => { const s = await sources.state(); try { return agents.view(s, drive.view(s.products).runs); } catch (e) { console.error(`Could not read what agents are doing: ${e.message}`); return { minute: 0, window: 180, chats: [], runs: [], talks: [], working: 0, failed: true }; } };
   const same = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
   const body = req => new Promise((ok, no) => { let s = ''; req.setEncoding('utf8'); req.on('data', c => { s += c; if (s.length > 100_000) { no(new Error('That is too long.')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s)); } catch { no(new Error('Unexpected request.')); } }); req.on('error', no); });
@@ -97,6 +98,7 @@ export function makeServer(cfg = loadConfig()) {
   if (cfg.keepGoing !== false) setInterval(async () => guides.tick(await sources.state()).catch(e => console.error(e)), 5000).unref();
   if (cfg.keepGoing !== false) setInterval(async () => { try { const s = await sources.state(); await inbox.tick(s, guides.view(), drive.view(s.products).runs); } catch (e) { console.error(e); } }, 5000).unref();
   if (cfg.keepGoing !== false) setInterval(() => drive.watch().catch(e => console.error(e)), 5000).unref();
+  if (cfg.keepGoing !== false) setInterval(() => review.tick().catch(e => console.error(e)), 60_000).unref();
   if (cfg.keepGoing !== false) setInterval(() => drive.tick().catch(e => console.error(e)), 60_000).unref();
   return http.createServer(async (req, res) => {
     const send = (status, type, data) => { res.writeHead(status, { ...HEADERS, 'content-type': type }); res.end(req.method === 'HEAD' ? undefined : data); };

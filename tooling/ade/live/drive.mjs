@@ -154,6 +154,8 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
     async screen(id, also = () => false) { const t = id.startsWith('t') ? id : S.runs.find(x => x.id === id)?.terminal; return t && (S.runs.some(r => r.terminal === t) || Object.values(S.own).some(o => o.lead === t) || also(t)) ? herdr.read(t, 60).catch(() => 'It is closed.') : ''; },
     /** One key press on an agent's screen, for the questions it asks before it starts. */
     async key(id, key, also = () => false) { const t = id.startsWith('t') && (Object.values(S.own).some(o => o.lead === id) || also(id)) ? id : S.runs.find(x => x.id === id)?.terminal; if (!t || !['up', 'down', 'enter', 'esc'].includes(key)) throw new Error('That key cannot be sent.'); await herdr.keys(t, key); },
+    /** What the merge rules made of a run's pull request, by commit. Only the app's own reviewer calls this: no agent, tool or page can. */
+    reviewed(id, x) { const r = S.runs.find(y => y.id === id); if (r) { r.reviews = [...(r.reviews || []).filter(y => y.head !== x.head), x].slice(-10); save(); } },
     async publish(id) { const r = S.runs.find(x => x.id === id && x.state === 'ready' && x.repo); if (!r) throw new Error('There is nothing to open.'); await publish(r); save(); },
     async approve(id) { const r = S.runs.find(x => x.id === id && x.state === 'proposed'); if (!r) throw new Error('That was already handled.'); S.runs.splice(S.runs.indexOf(r), 1); const n = await start(await find(r.p), { title: r.title, text: r.task }, { by: 'The lead', agent: r.agent, sid: r.sid }); if (n.state === 'failed') throw new Error(n.note); },
     // ---------- the lead: the one agent a person talks to about a product. It hands out work through ade.mjs.
