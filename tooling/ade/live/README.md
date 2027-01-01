@@ -98,6 +98,12 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 
 **Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom.
 
+**Ask about one place on a picture** by clicking it, or dragging around a group, on the picture's page or maximized. Write in the box that opens and press Enter. On a phone, tap, then drag the mark's corners to make it a box. With the keyboard, press Enter on the picture, move with the arrows (Shift makes a box), and press Enter again.
+
+- **What Claude sees:** the whole picture with your mark, a close-up, and the position in words (`pins.mjs`). The page draws both images and the server checks them. Only pictures listed on a product can be marked.
+- **Afterwards:** each place keeps a numbered pin that opens its thread. Pins of threads marked done are faded. If the picture changes, the pin turns dashed and its thread keeps the close-up as it was.
+- **Not yet:** marking an arrow, box or group on an editable diagram.
+
 **Your threads** are the chief of staff's page. There is no main conversation: every message starts a thread, unless you write inside one. Each thread has its own memory, up to three can answer at once, and the chief of staff can search the others. **Mark done** puts a thread away without deleting it.
 
 **How it all connects** is a map for understanding and debugging, opened from your threads or from any one of them (`map.mjs`). It shows products, sessions and threads, and the topics they covered. Choosing one shows only what it touches, what it remembers, and what each answer looked up or changed. Every line comes from a record, not a guess.
