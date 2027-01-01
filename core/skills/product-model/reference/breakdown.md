@@ -8,7 +8,7 @@ The picture shows the [invoicing example](../examples/invoicing-app/product/mile
 
 | Word | What it is | Belongs to | Rule |
 | --- | --- | --- | --- |
-| **Use case** | One thing a person or agent can get done | The product | It says which problem it solves, or what delights, and for whom. It stays when the milestone that delivered it is over |
+| **Use case** | One thing a person, an agent, or a program can get done | The product | It says which problem it solves, or what delights, and for whom. It stays when the milestone that delivered it is over |
 | **Requirement** | One rule you can check | A use case, as a criterion in its spec | A rule for the whole product, such as privacy or speed, goes in `technical/policy.md` or the technical file it is about |
 | **Milestone** | The point where one or more use cases work | The product | At least one use case and at least one demo flow |
 | **Demo flow** | The happy path through what is new | A milestone | Someone can walk it, start to end, when the milestone is complete |

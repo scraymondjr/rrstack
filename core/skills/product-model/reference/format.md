@@ -156,7 +156,7 @@ milestones:
       architecture: no change
       infrastructure: add hosted database, remove local file store
       product_map: UC-01 and UC-02 move to now
-projects:                # optional; leave out when no larger effort needs tracking
+projects:                # optional, after milestones; leave out when no larger effort needs tracking
   - id: P1
     name: What the larger effort achieves
     milestones:          # usually at least two
