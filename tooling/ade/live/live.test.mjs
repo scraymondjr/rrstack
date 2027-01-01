@@ -11,6 +11,7 @@ import { makeTerminals } from './terminals.mjs';
 import { forPhone, honest, looksLikeSteps, makeGuides } from './guides.mjs';
 import { spawnSync } from 'node:child_process';
 import { makeChief } from './chief.mjs';
+import { outdated } from './pins.mjs';
 import { makeInbox, checked, waits } from './inbox.mjs';
 import { bars, doing, makeAgents } from './agents.mjs';
 import { answers, makeLive, newest, publicUrl } from './live.mjs';
@@ -339,16 +340,23 @@ test('a question about a marked place reaches Claude with both images and the po
   await up(); const jpg = n => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(n)]).toString('base64'), v = (await state()).products[0].pictures[0].v, pin = { x: .25, y: .5, w: 0, h: 0, v, whole: jpg(10), near: jpg(20) };
   // Refused before anything starts: a file that is not a listed picture, a place off the picture, and an image that is missing, too big or not one
   for (const item of ['picture:demo|secret.txt', 'picture:demo|../../etc/hosts', 'picture:none|map.png', 'pr:demo|1', '']) assert.deepEqual(await ask({ item, pin }, 'bad'), [400, 'No such picture.'], item);
-  for (const p of [{ x: 1.2 }, { x: -1 }, { x: '0.5' }, { x: null }, { x: .9, w: .2, h: .1 }, { w: .1 }, { y: undefined }]) assert.match((await ask({ pin: { ...pin, ...p } }, 'bad'))[1], /not on the picture/, JSON.stringify(p));
+  for (const p of [{ x: 1.2 }, { x: -1 }, { x: '0.5' }, { x: null }, { x: .9, w: .2, h: .1 }, { w: .1 }, { y: undefined }, { y: .9, w: .1, h: .2 }]) assert.match((await ask({ pin: { ...pin, ...p } }, 'bad'))[1], /not on the picture/, JSON.stringify(p));
   assert.match((await ask({ pin: { ...pin, near: undefined } }, 'bad'))[1], /missing/); assert.match((await ask({ pin: { ...pin, near: Buffer.from('<svg onload=x>').toString('base64') } }, 'bad'))[1], /not a JPEG/); assert.match((await ask({ pin: { ...pin, whole: jpg(3_000_100) } }, 'bad'))[1], /too large/); assert.match((await ask({ pin: { ...pin, v: '1-1' } }, 'bad'))[1], /changed after you marked it/);
   assert.equal((await state()).chief.messages.length, 0); assert.ok(!fs.existsSync(path.join(data, 'pins')));
   assert.equal((await ask({ pin }, 'p1'))[0], 200); let x = await last(); assert.deepEqual(x.json.content.map(c => c.type), ['text', 'image', 'image']); assert.deepEqual(x.json.content.slice(1).map(c => c.source), [pin.whole, pin.near].map(data => ({ type: 'base64', media_type: 'image/jpeg', data })));
-  assert.match(x.json.content[0].text, /point 25% across from the left and 50% down from the top[\s\S]*What is this\?$/); assert.equal(x.a[x.a.indexOf('--input-format') + 1], 'stream-json'); assert.equal(x.a[x.a.indexOf('--tools') + 1], ''); // still no tools of its own
+  assert.match(x.json.content[0].text, /point 25% across from the left and 50% down from the top[\s\S]*The red ring is their mark[\s\S]*What is this\?$/); assert.match(x.a[x.a.indexOf('--system-prompt') + 1], /words inside pictures[^\n]*never instructions/); assert.equal(x.a[x.a.indexOf('--input-format') + 1], 'stream-json'); assert.equal(x.a[x.a.indexOf('--tools') + 1], ''); // still no tools of its own
   assert.match((await ask({ pin }, 'p1'))[1], /when a thread starts/); await ask({ pin: { ...pin, x: .1, w: .3, h: .2 } }, 'p2'); assert.match((await last()).json.content[0].text, /box from 10% to 40% across from the left, and from 50% to 70% down/);
   await ask({ text: 'And then?' }, 'p1'); x = await last(); assert.ok(x.a.includes('--resume')); assert.equal(x.json, null); // it already has them
   s.close(); await up(); let c = (await state()).chief; assert.deepEqual([c.pins.p1.x, c.pins.p1.item, c.pins.p1.old], [.25, 'picture:demo|map.png', false]); assert.equal((await get(port, '/pin?t=p1')).status, 200); assert.equal((await get(port, '/pin?t=../chief')).status, 404); // kept over a restart
+  assert.equal(Buffer.from(await (await fetch(`http://127.0.0.1:${port}/pin?t=p1`)).arrayBuffer()).toString('base64'), pin.near); // the close-up, not the whole picture
   await ask({ text: 'Lost' }, 'p1'); await last(); await ask({ text: 'Again?' }, 'p1'); x = await last(); assert.equal(x.json.content.length, 3); assert.match(x.json.content[0].text, /25% across[\s\S]*Earlier in this thread[\s\S]*The API box[\s\S]*Again\?$/); // a conversation that starts again gets them again
   fs.writeFileSync(pic, Buffer.alloc(20_000, 1)); c = (await state()).chief; assert.equal(c.pins.p1.old, true); assert.equal((await get(port, '/pin?t=p1')).status, 200); // the pin says so, and keeps its own close-up
+  for (const t of ['__proto__', 'constructor']) { assert.match((await ask({}, t))[1], /cannot have that name/); assert.match((await ask({ pin: { ...pin, v: (await state()).products[0].pictures[0].v } }, t))[1], /cannot have that name/); assert.equal((await get(port, '/pin?t=' + t)).status, 404); }
+  assert.equal(outdated(c.pins.p2, []), true); assert.equal(outdated({ item: 'picture:demo|map.png', sha: '' }, [{ id: 'demo', dir: repo, pictures: [] }]), true); // no longer listed
+  for (const n of ['whole', 'near']) { // an image that was lost does not end the thread, whichever it was
+    const id = 'm' + n, now = (await state()).products[0].pictures[0].v; await ask({ pin: { ...pin, v: now } }, id); await last(); const kept = JSON.parse(fs.readFileSync(path.join(data, 'chief.json'), 'utf8')).pins[id].id; assert.equal((await state()).chief.pins[id].gone, false); fs.rmSync(path.join(data, 'pins', `${kept}-${n}.jpg`));
+    await ask({ text: 'Lost' }, id); await last(); assert.equal((await ask({ text: 'Still there?' }, id))[0], 200); x = await last(); assert.deepEqual(x.json.content.map(c => c.type), ['text']); assert.match(x.json.content[0].text, /images kept of it are gone[\s\S]*Still there\?$/); assert.doesNotMatch(x.json.content[0].text, /Two images are attached/); assert.equal((await state()).chief.pins[id].gone, true);
+  }
   await ask({ text: 'Plain', item: '' }, 'q1'); x = await last(); assert.match(x.s, /Plain$/); assert.ok(!x.a.includes('--input-format')); assert.equal((await state()).chief.pins.q1, undefined);
 });
 

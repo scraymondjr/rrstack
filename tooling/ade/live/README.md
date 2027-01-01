@@ -96,19 +96,29 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 
 **Why**, on a part of a diagram, says why it is there or was done that way, with the words it comes from and a link to that decision or chat. Parts with a known reason carry a small mark. Claude reads each diagram against the records once, when you first open it, and again only when they change. A reason whose quote is not really in the record is thrown away, and a part with nothing on record says so (`why.mjs`).
 
-**Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom.
+**Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom, or pressing **A** when you are not typing and no terminal has the keyboard. A asks about the place you marked, otherwise the open item, otherwise the page.
+
+**The thread opens beside the thing**, which stays where it was and can still be used, also when a picture is maximized. The cursor is ready in the message box.
+
+- **Switching:** choose another thread or pin and the panel changes to it. Words you have not sent are kept with each thread until the page is reloaded.
+- **Closing:** Esc and the browser's Back close the panel first, then the thing. Links and reloads keep both.
+- **More room:** **Fill the page** gives the thread the whole page, and **Back to the side** returns it.
+- **On a phone:** the panel covers the lower part, and the marked place stays in sight above it. The keyboard opens by itself only for a new thread, and not when you tap a picture, so you can adjust the mark first.
+- **Opened from a list or ⌘K:** the thing opens with its thread beside it. A thread about nothing, or about something that is gone, opens on its own page.
 
 **Ask about one place on a picture** by clicking it, or dragging around a group, on the picture's page or maximized. Write in the box that opens and press Enter. On a phone, tap, then drag the mark's corners to make it a box. With the keyboard, press Enter on the picture, move with the arrows (Shift makes a box), and press Enter again.
 
 - **What Claude sees:** the whole picture with your mark, a close-up, and the position in words (`pins.mjs`). The page draws both images and the server checks them. Only pictures listed on a product can be marked.
 - **Afterwards:** each place keeps a numbered pin that opens its thread. Pins of threads marked done are faded. If the picture changes, the pin turns dashed and its thread keeps the close-up as it was.
+- **Half-written questions:** Esc puts the box away but keeps your words and the mark. Click the picture or press A to go on. **Cancel** throws them away.
+- **Images are never removed:** each pin keeps two images in `~/.local/share/ade-live/pins`, also when its thread is marked done or the picture is gone. The app never deletes a thread, so nothing clears them. If you delete one by hand, its thread goes on with words only and says so.
 - **Not yet:** marking an arrow, box or group on an editable diagram.
 
 **Your threads** are the chief of staff's page. There is no main conversation: every message starts a thread, unless you write inside one. Each thread has its own memory, up to three can answer at once, and the chief of staff can search the others. **Mark done** puts a thread away without deleting it.
 
 **How it all connects** is a map for understanding and debugging, opened from your threads or from any one of them (`map.mjs`). It shows products, sessions and threads, and the topics they covered. Choosing one shows only what it touches, what it remembers, and what each answer looked up or changed. Every line comes from a record, not a guess.
 
-**Threads** keep questions off the page of the thing they are about. A step, a pull request, a decision or anything else you open shows its threads as small buttons, and each opens on its own page with the related ones beside it.
+**Threads** keep questions off the page of the thing they are about. A step, a pull request, a decision or anything else you open shows its threads as small buttons, and each opens beside it.
 
 - **Each has its own memory,** so two threads about one step do not mix. Step helpers can answer several at once. The chief of staff can answer three.
 - **Finding one:** the Threads panel on the Overview and Chat pages, or ⌘K.
