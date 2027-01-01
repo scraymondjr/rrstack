@@ -54,7 +54,7 @@ export function always({ files, title = '', body = '', repo }) {
 }
 
 export const ROUNDS = 3;
-const line = (s, n = 240) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n), list = L => Array.isArray(L) ? L.map(x => line(x)).filter(Boolean).slice(0, 8) : null;
+const line = (s, n = 240) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n), list = L => Array.isArray(L) ? L.map(x => line(x, 400)).filter(Boolean).slice(0, 8) : null;
 /** What the merge rules make of it. `said` is the reviewer's answer, or null when the review failed. `before` is how often problems were already found. */
 export function judge(hard, said, before = 0) {
   const problems = list(said?.problems), questions = list(said?.questions), parts = list(said?.parts), why = line(said?.reason), ok = problems && questions && parts && why && ['low', 'split', 'high', 'unsure'].includes(said.risk) && (said.risk !== 'split' || parts.length > 1);
