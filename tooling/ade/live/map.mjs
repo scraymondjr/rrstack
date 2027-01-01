@@ -5,7 +5,7 @@ const said = s => { try { return JSON.parse(s) || {}; } catch { return {}; } };
 
 /** The product a thread belongs to, from the thing it is about. */
 export function productOf(item, s, guides = [], runs = []) {
-  const n = String(item || '').indexOf(':'), k = n > 0 ? item.slice(0, n) : '', id = k ? item.slice(n + 1) : ''; const p = !k ? '' : k === 'guide' ? guides.find(g => g.id === id)?.p : k === 'chat' ? s.chats.find(c => c.id === id)?.p : k === 'run' ? runs.find(r => r.id === id)?.p : id.includes('|') ? id.slice(0, id.indexOf('|')) : [...s.topics, ...s.decisions].find(x => x.id === id)?.p;
+  const n = String(item || '').indexOf(':'), k = n > 0 ? item.slice(0, n) : '', id = k ? item.slice(n + 1) : ''; const p = !k ? '' : k === 'guide' ? guides.find(g => g.id === id)?.p : ['chat', 'past'].includes(k) ? (s.chats.find(c => c.id === id.split('|')[0]) || s.topics.find(t => t.chat === id.split('|')[0]))?.p : k === 'run' ? runs.find(r => r.id === id)?.p : id.includes('|') ? id.slice(0, id.indexOf('|')) : [...s.topics, ...s.decisions].find(x => x.id === id)?.p;
   return p || '';
 }
 
@@ -33,7 +33,7 @@ export function connect({ s, threads, talks = [], runs = [], know = {}, trace = 
 
   const subject = t => { for (const id of new Set([t.p, ''])) { const x = know['know:' + id]?.subjects.find(x => x.topics.includes(t.id)); if (x) return [id, x.name]; } return [t.p, 'Not sorted yet']; };
   for (const t of s.topics) {
-    const T = mine.get(t.chat), k = T ? 't:' + T.id : 'c:' + t.chat; if (!N.has(k)) { if (T || t.at < from || !here(t.p)) continue; N.set(k, { id: k, kind: 'closed', p: t.p, title: t.chatName || 'A past chat', at: t.at, topics: [], notes: [] }); const p = product(t.p); if (p) link(p, k, 'in'); }
+    const T = mine.get(t.chat), k = T ? 't:' + T.id : 'c:' + t.chat; if (!N.has(k)) { if (T || t.at < from || !here(t.p)) continue; N.set(k, { id: k, kind: 'closed', p: t.p, title: t.chatName || 'A past chat', at: t.at, open: 'chat:' + t.chat, topics: [], notes: [] }); const p = product(t.p); if (p) link(p, k, 'in'); }
     if (t.at < from) continue; const x = N.get(k); x.topics.push({ id: t.id, name: t.name, outcome: cut(t.outcome, 160) });
     const [p, name] = subject(t), o = `o:${p}|${name}`; if (!N.has(o)) N.set(o, { id: o, kind: 'topic', p, title: name, at: t.at, topics: [] }); N.get(o).topics.push({ id: t.id, name: t.name, outcome: cut(t.outcome, 160) }); link(k, o, 'covered');
   }
