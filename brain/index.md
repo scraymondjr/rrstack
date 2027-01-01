@@ -36,6 +36,7 @@ Seeds meant to be expanded. Not settled practice.
 
 | Page | Status | Tags |
 | --- | --- | --- |
+| [[ideas/agent-follow-up-capture]] | seed | agents, feedback, backlog, mcp |
 | [[ideas/proof-of-work-and-ai]] | seed | bitcoin, proof-of-work, verification, humans-and-ai |
 
 ## Sources
