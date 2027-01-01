@@ -74,7 +74,7 @@ ${n=='stack-picker'?'<div class="sec"><h3>See it choose</h3><a class="chip" href
 <p class="soft sec">${s.f} ${s.f==1?'file':'files'} in this skill. <a href="${file}" style="color:inherit">Open the source on GitHub</a></p></div>`;
 g.hidden=false;g.scrollTop=0;g.classList.remove('go');void g.offsetWidth;g.classList.add('go');g.focus({preventScroll:true});$('back').onclick=()=>{location.hash='';};g.querySelectorAll('[data-to]').forEach(b=>b.onclick=()=>location.hash=b.dataset.to);if(live[n]){const v=$('live');let x=0;v.addEventListener('scroll',e=>{x=e.target.scrollLeft},true);const mo=new MutationObserver(()=>{const c=v.querySelector('.scroll');if(c)c.scrollLeft=x});mo.observe(v,{childList:true});LIVE[n].run(v)}}
 let ready=false;const shown=()=>!$('skills').hidden;
-function route(){if(!shown())return;if(!ready){ready=true;fly(home(),0)}const n=location.hash.slice(1);if(S[n])open(n);else if(!$('stn').hidden){$('stn').hidden=true;stop<0?show():go(stop)}}
+function route(){if(!shown())return;if(!ready){ready=true;fly(home(),0)}const n=location.hash.slice(1);if(Object.hasOwn(S,n))open(n);else if(!$('stn').hidden){$('stn').hidden=true;stop<0?show():go(stop)}}
 addEventListener('hashchange',route);addEventListener('keydown',e=>{if(e.key=='Escape'&&shown()){if(!$('stn').hidden)location.hash='';else if(stop>=0)off()}});
 // Working mechanisms
 const node=(id,x,y,w,t,c='')=>`<g class="n ${c}" id="${id}"><rect x="${x-w/2}" y="${y-24}" width="${w}" height="48" rx="24"/><text x="${x}" y="${y+6}" text-anchor="middle">${t}</text></g>`,line=(d,c)=>`<path class="e ${c?'hit':''}" d="${d}"/>`;
