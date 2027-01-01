@@ -31,7 +31,7 @@ To add another agent, add a line to `HARNESS` in `harness.mjs`.
 | Open chats, and what they ask you | `claude agents --json`, and the end of each chat's file |
 | Topics and decisions | An optional SQLite file of past chats (`topicsDb`) |
 | Name, one line, direction and written decisions | `product/product.yaml` and `product/direction.md` in each repo. See [the product-model format](../../../core/skills/product-model/reference/format.md) |
-| Milestones and features | `product/` in each repo, as the product-model skill writes it |
+| Milestones and use cases (features) | `product/` in each repo, as the product-model skill writes it. Every use case is read, with or without a milestone or a milestones file |
 | Knowledge subjects and map areas | Worked out by a small Claude model from the records above. A map made without a feature list says it is a draft. |
 | Pull requests | `gh` |
 | Diagrams | `.excalidraw` files, drawn in the page |
@@ -86,6 +86,12 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 - **Timeline:** the last 3 hours of each open chat, with the helpers it started under it.
 - **Graph:** you in the middle, chats around you, helpers and cloud agents further out. A purple line joins two chats that wrote to each other through Herdr.
 - **Cloud agents** show when they started. The ADE cannot see their steps.
+
+**Product map**, on a product's Product page, shows every use case, including those with no milestone. Search and agents (`read_product`) find them all too.
+
+- **Its milestone:** a link that says "Planned for", or "Delivered in" once the use case is checked. The milestone's page lists its use cases.
+- **When the records disagree:** if a use case's own file and the milestones file name different milestones, or two milestones list it, it says "Milestone unclear" and names both. Neither is chosen.
+- **Automatic work** starts only use cases that a milestone lists. When it works toward a goal instead, the agent is told not to build the others. **Wait for me** works on all of them.
 
 **Running now**, on a product's System page, shows its latest build and whether its addresses answer (`live.mjs`). It checks when you open the page and needs no hosting key. A product lists what to check as `live`, `stays_off` and `builds` in `product/product.yaml`. A check that fails says "Unknown", never "off". Agents get the same from `read_product`.
 

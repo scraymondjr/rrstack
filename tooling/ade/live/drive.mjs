@@ -11,7 +11,8 @@ const HOUR = 36e5, OPEN = ['starting', 'working', 'review', 'asks', 'ready'], DO
 const PRIVATE = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12)|credentials.*\.json|id_rsa.*)$/i;
 export const LIMITS = ['Ends at a pull request. Never merges or deploys', 'Never spends money, uses live keys, or contacts real people', 'Never deletes data'];
 
-/** The next thing to do on a product: what is being built, then planned, then built but not checked. */
+const unlisted = p => p.useCases.filter(c => !p.milestones.some(m => m.cases.some(x => x.id === c.id)));
+/** The next thing to do on a product: what is being built, then planned, then built but not checked. Only what a milestone lists. */
 export function nextStep(p, goal, runs = [], milestone = '') {
   const tried = new Set(runs.filter(r => r.p === p.id && r.state !== 'failed').map(r => r.step));
   const m = p.milestones.find(x => (!milestone || x.id === milestone) && x.cases.some(c => c.status !== 'verified'));
@@ -19,7 +20,7 @@ export function nextStep(p, goal, runs = [], milestone = '') {
     const c = m.cases.find(x => want(x.status) && !tried.has(`${x.id}:${x.status}`));
     if (c) return { step: `${c.id}:${c.status}`, title: c.status === 'done' ? `Check: ${c.title}` : c.title, text: `${c.status === 'done' ? 'This feature is built but not checked. Test it against its spec, fix what is missing, and update its status by the repo\'s own rules' : 'Build this feature to its spec. If it has no spec, write a short one first'}.\n${c.id}: ${c.title}\n${c.statement}\nMilestone: ${m.name}` };
   }
-  if (goal) return { step: '', title: 'The next useful step toward the goal', text: 'Read the repo and its open pull requests. Pick the smallest step that gets clearly closer to the goal and can be checked, then do it. Say in the pull request why you picked it.' };
+  if (goal) return { step: '', title: 'The next useful step toward the goal', text: 'Read the repo and its open pull requests. Pick the smallest step that gets clearly closer to the goal and can be checked, then do it. Say in the pull request why you picked it.' + (L => L.length ? ` Do not build these, whatever the goal says. No milestone lists them yet: ${L.map(c => c.id).join(', ')}.` : '')(unlisted(p).filter(c => c.status !== 'verified')) };
   return null;
 }
 
@@ -44,8 +45,8 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
   const main = p => scopes(p)[1];
   // A feature can wait for the owner, and only the owner lifts that. What comes after it in its milestone waits too,
   // and so does a free choice of step, or listing the feature as started would be a way around it.
-  const held = p => p.milestones.flatMap(m => m.cases.map((c, at) => ({ m, c, at, h: S.holds?.[`${p.id}|${c.id}`] }))).filter(x => x.h && x.c.status !== 'verified');
-  const holdOf = (p, step) => { if (!step) return null; const cid = step.step.split(':')[0]; return held(p).find(x => !cid || x.m.cases.findIndex(c => c.id === cid) >= x.at)?.h || null; };
+  const held = p => p.milestones.flatMap(m => m.cases.map((c, at) => ({ m, c, at, h: S.holds?.[`${p.id}|${c.id}`] }))).concat(unlisted(p).map(c => ({ c, h: S.holds?.[`${p.id}|${c.id}`] }))).filter(x => x.h && x.c.status !== 'verified');
+  const holdOf = (p, step) => { if (!step) return null; const cid = step.step.split(':')[0]; return held(p).find(x => !cid || x.m?.cases.findIndex(c => c.id === cid) >= x.at)?.h || null; };
   const canLink = (p, n) => { if (!p.prs.some(x => x.n === n)) throw new Error('That is not an open pull request here. If it is new, try again in two minutes.'); if (S.runs.some(r => r.p === p.id && (r.pr === n || r.linked === n))) throw new Error('That pull request already belongs to other work.'); };
   const nextOf = (p, sid) => isStrategy(sid) ? null : nextStep(p, own(sid).goal, S.runs, own(sid).milestone);
   const agentOf = sid => own(sid).agent || cfg.worker;
@@ -214,7 +215,7 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
         if (S.runs.filter(r => here(r) && [...OPEN, 'late', 'blocked'].includes(r.state)).length >= cfg.atOnce) throw new Error(`${cfg.atOnce} pieces of work are already open in this project.`);
       }
       const r = await start(p, s, { fromGitHub, sid: id, by }); if (r.state === 'failed') throw new Error(r.note); return r; },
-    async hold(pid, feature, why, by = 'You') { const p = await find(pid); if (!p.milestones.some(m => m.cases.some(c => c.id === feature))) throw new Error('No such feature.'); if (by !== 'You' && S.holds?.[`${pid}|${feature}`]) throw new Error('It already waits for the owner.'); (S.holds ||= {})[`${pid}|${feature}`] = { why: String(why || 'You want to check something first').trim().slice(0, 300), by, at: Date.now() }; save(); },
+    async hold(pid, feature, why, by = 'You') { const p = await find(pid); if (!p.useCases.some(c => c.id === feature)) throw new Error('No such feature.'); if (by !== 'You' && S.holds?.[`${pid}|${feature}`]) throw new Error('It already waits for the owner.'); (S.holds ||= {})[`${pid}|${feature}`] = { why: String(why || 'You want to check something first').trim().slice(0, 300), by, at: Date.now() }; save(); },
     lift(pid, feature) { delete S.holds?.[`${pid}|${feature}`]; save(); },
     /** Work started somewhere else: listed, so that it is not started twice. */
     adopt(p, sid, { title, url, step, pr, by }) {

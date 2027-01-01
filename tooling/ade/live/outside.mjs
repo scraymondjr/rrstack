@@ -26,7 +26,7 @@ export function makeOutside(cfg, { sources, drive, guides = null, edits = null, 
     const by = `The session "${who.name}"`;
     const product = async id => { const s = await sources.state(), p = s.products.find(x => x.id === id); if (!p) throw new Error('No such product. Use an ID from briefing.'); return [p, drive.view(s.products)]; };
     const project = (p, v, id) => { const L = v.sessions.filter(x => x.p === p.id && !x.strategy), d = id ? L.find(x => x.id === id) : L[0]; if (!d) throw new Error('No such project. Use an ID from status.'); return d; };
-    const feature = (p, id) => { const c = p.milestones.flatMap(m => m.cases).find(x => x.id === id); if (!c) throw new Error('No such feature. Use its ID, such as UC-01.'); return c; };
+    const feature = (p, id) => { const c = p.useCases.find(x => x.id === id); if (!c) throw new Error('No such feature. Use its ID, such as UC-01.'); return c; };
     const T = {
       ...reads,
       status: ['One product\'s projects, goals, next steps, work, waiting points and open pull requests, with their IDs.', obj({ product: PRODUCT }, ['product']), async a => {
