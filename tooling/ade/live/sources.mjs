@@ -80,7 +80,7 @@ export function productModel(dir) {
     if (id) cases[id] = { id, title: top(y, 'title'), statement: top(y, 'statement'), status: top(y, 'status'), notes: top(y, 'notes') };
   }
   const front = text.startsWith('---') ? text.split(/^---\s*$/m)[1] : text;
-  return front.split(/^\s*- id:\s*/m).slice(1).map(b => ({
+  return front.split(/^(?:projects|backlog):/m)[0].split(/^\s*- id:\s*/m).slice(1).map(b => ({
     id: b.split('\n')[0].trim(),
     name: (b.match(/^\s*name:\s*(.*)$/m) || [])[1]?.trim().replace(/^(['"])(.*)\1$/, '$2') || '',
     cases: ((b.match(/use_cases:([\s\S]*?)(?=\n\s*[a-z_]+:|$)/) || [])[1]?.match(/[A-Z]+-\d+/g) || []).map(id => cases[id] || { id, title: id, status: '' }),

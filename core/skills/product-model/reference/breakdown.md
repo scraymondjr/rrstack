@@ -8,7 +8,7 @@ The picture shows the [invoicing example](../examples/invoicing-app/product/mile
 
 | Word | What it is | Belongs to | Rule |
 | --- | --- | --- | --- |
-| **Use case** | One thing a person or agent can get done | The product | It stays when the milestone that delivered it is over |
+| **Use case** | One thing a person or agent can get done | The product | It says which problem it solves, or what delights, and for whom. It stays when the milestone that delivered it is over |
 | **Requirement** | One rule you can check | A use case, as a criterion in its spec | A rule for the whole product, such as privacy or speed, goes in `technical/policy.md` or the technical file it is about |
 | **Milestone** | The point where one or more use cases work | The product | At least one use case and at least one demo flow |
 | **Demo flow** | The happy path through what is new | A milestone | Someone can walk it, start to end, when the milestone is complete |
@@ -17,9 +17,13 @@ The picture shows the [invoicing example](../examples/invoicing-app/product/mile
 ## How they fit
 
 - **Use cases say what. Milestones say when.** List the use cases first, then choose which ones the next milestone delivers.
-- **A use case is in one milestone at most.** If it needs two, split it into two use cases. If it is in none, it is on the backlog.
+- **List a use case under one milestone.** The files hold one milestone per use case. If it needs two, split it. If it is in none, it is on the backlog.
 - **The demo is not the whole test.** It shows that the new thing works. The exit test also covers the failures and edge cases in the specs.
-- **Most milestones need no project.** Add one when two or more milestones serve one goal and somebody has to follow them together. If a project has one milestone, track the milestone.
+- **A milestone does not need a project.** Add one when several milestones serve a larger effort and somebody has to follow them together. With only one milestone, tracking the milestone is usually enough.
+
+## Problem or delight
+
+Every use case says why it is worth having: the problem it solves, or what delights. This holds for an agent or a program as much as for a person. A tool that tells an agent which input was wrong solves a problem. An API whose errors say how to fix the call delights the developer. Examples are in [format.md](format.md).
 
 ## Is it a use case or a requirement?
 

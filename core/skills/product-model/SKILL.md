@@ -32,7 +32,7 @@ The companion skill is [product-discovery](../product-discovery/SKILL.md). It ch
 
 **Functional** (in `product/functional/`):
 
-- **Use cases** — one YAML file per use case, stable ID `UC-n`. Classic: "As a [role], I can [X] so that [Y]." Agentic: "As a [role], I get [outcome X] so that [Y]."
+- **Use cases** — one YAML file per use case, stable ID `UC-n`. Classic: "As a [role], I can [X] so that [Y]." Agentic: "As a [role], I get [outcome X] so that [Y]." Each one also says which problem it `solves` or what `delights`, and the role can be a person, an agent, or a program.
 - **Specs** — one Markdown file per use case, same ID. Given / When / Then acceptance criteria, which double as test definitions. For agents: evals, including at least one "never do Z" case when there are side effects.
 - **Flows** — end-to-end journeys that cite use case IDs and screens, or human/agent handoffs.
 
@@ -75,7 +75,7 @@ The script is in this skill at `scripts/status.py` (Python 3.10+, stdlib only). 
 1. Read the existing docs and code. Do not invent product decisions. If something is unspecified or sources disagree, record it as an **open question** in the relevant technical or milestone file (and in the use case `notes` if it blocks that UC).
 2. Write `product.yaml`. If the repo already has a vision, roadmap or decision documents, point at them. Write `direction.md` only when there is none, and only from what the sources say.
 3. Draft the technical files from what actually exists or is explicitly specified. Stay at "what exists."
-4. Write use cases, specs, and flows that cover the stated jobs. Give each a traceability block.
+4. Write use cases, specs, and flows that cover the stated jobs. Give each use case a `solves` or `delights` line and a traceability block.
 5. Set statuses **honestly**. A mock, a canvas, a marketing page, or an illustrative screenshot is not `verified`, and is not `done` for the real product. If only a prototype of a slice exists, `building` or a noted prototype-level `done` may be fair; say so in `notes`. Prefer `planned` when nothing runnable exists.
 6. Group use cases into milestones, each with a demo flow, and with exit tests taken from the sources, or drafted as open questions if no exit test was written.
 7. Run `python scripts/status.py --check` and fix warnings. Report the next unverified use case, the open questions, and any contradictions you found.

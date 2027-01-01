@@ -33,6 +33,8 @@ A change is not done, and a PR must not be treated as ready to merge, until all 
 ## What not to do
 
 - Do not rewrite the whole of `product/` because you touched one use case.
+- Every milestone has a demo flow in `flows.md`, marked `Demo: yes`. Walk it before you call the milestone complete.
+- Every use case says which problem it `solves` or what `delights`, for its person, agent, or program.
 - Do not move backlog items into the current milestone on your own.
 - Do not mark a use case `verified` because the code compiles or looks right.
 - Do not use the product model as a place to debate implementation. If two designs satisfy the same use case and spec, pick one and keep the model unchanged.

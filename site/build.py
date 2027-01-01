@@ -34,7 +34,7 @@ def plain(text: str) -> str:
     return re.sub(r"[`*]", "", text)
 
 
-def example_product() -> dict:
+def example_product(errors: list[str]) -> dict:
     """The invoicing example, for the "How a product breaks down" page."""
     skill = ROOT / "core/skills/product-model"
     sys.dont_write_bytecode = True
@@ -45,17 +45,27 @@ def example_product() -> dict:
     meta = status.load_milestones(product)
     cases = {}
     for uc in status.load_use_cases(product):
-        rules = re.findall(r"^## AC-\d+: (.+)$", (product / f"functional/specs/{uc['id']}.md").read_text(), re.M)
-        cases[uc["id"]] = [uc["title"], uc["statement"], rules]
+        spec_file = product / f"functional/specs/{uc['id']}.md"
+        rules = re.findall(r"^## AC-\d+: (.+)$", spec_file.read_text() if spec_file.is_file() else "", re.M)
+        why = next(([k, uc[k]] for k in ("solves", "delights") if uc.get(k)), None)
+        if not (why and rules):
+            errors.append(f"invoicing example: {uc['id']} needs solves or delights, and a spec with criteria")
+        cases[uc["id"]] = [uc["title"], uc["statement"], rules, why]
     demos = {}
     for flow in re.split(r"^## F-\d+: ", (product / "functional/flows.md").read_text(), flags=re.M)[1:]:
         if "\nDemo: yes\n" in flow:
             steps = [re.sub(r" \([^)]*UC-[^)]*\)", "", s) for s in re.findall(r"^\d+\. (.+)$", flow, re.M)]
-            demos.setdefault(re.search(r"^Milestone: (\S+)$", flow, re.M)[1], [flow.split("\n", 1)[0], steps])
+            milestone = re.search(r"^Milestone: (\S+)$", flow, re.M)
+            demos.setdefault(milestone and milestone[1], [flow.split("\n", 1)[0], steps])
+    milestones = meta["milestones"]
+    errors += [f"invoicing example: {m['id']} has no flow marked Demo: yes" for m in milestones if m["id"] not in demos]
+    project = (meta.get("projects") or [{}])[0]
+    if project.get("milestones") != [m["id"] for m in milestones]:
+        errors.append("invoicing example: the page draws one project around every milestone. Change pages.js to draw it differently")
     return {
         "cases": cases,
-        "milestones": [[m["id"], m["name"], m["use_cases"], *demos[m["id"]]] for m in meta["milestones"]],
-        "project": meta["projects"][0]["name"],
+        "milestones": [[m["id"], m["name"], m["use_cases"], *demos.get(m["id"], [])] for m in milestones],
+        "project": project.get("name"),
     }
 
 
@@ -104,6 +114,7 @@ def main() -> None:
     if found != PICK_A_PATH:
         errors.append(f"'Pick a path' in DEPLOYMENT-PATHS.md changed. Update RULES in site/factory.js, then set PICK_A_PATH to {found}")
 
+    example = example_product(errors)
     if errors:
         sys.exit("\n".join(errors))
 
@@ -114,7 +125,7 @@ def main() -> None:
     OUT.mkdir()
     for name in ("index.html", "site.css", "map.js", "factory.js", "pages.js"):
         shutil.copy(SITE / name, OUT / name)
-    data = {"sha": sha, "skills": skills, "groups": list(groups.values()), "brain": brain, "example": example_product(), **content}
+    data = {"sha": sha, "skills": skills, "groups": list(groups.values()), "brain": brain, "example": example, **content}
     (OUT / "data.js").write_text("const DATA=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n")
     print(f"built _site/: {len(skills)} skills, {len(brain)} ideas")
 

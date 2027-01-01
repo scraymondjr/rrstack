@@ -13,7 +13,7 @@ milestones:
     #   architecture: no change
     #   infrastructure: no change
     #   product_map: no change
-# Only when a larger effort needs two or more milestones tracked together:
+# Optional, for a larger effort that tracks several milestones (usually two or more):
 # projects:
 #   - id: P1
 #     name: What the larger effort achieves

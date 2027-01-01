@@ -31,6 +31,7 @@ One file per use case. The filename must start with the stable ID. Files startin
 id: UC-01
 title: Short name
 statement: As a [role], I can [do X] so that [Y].
+solves: The problem the role has without this.   # or delights
 status: planned          # planned | building | done | verified
 milestone: M1            # omit, or use backlog, if unassigned
 roles:
@@ -52,7 +53,25 @@ verified_by:             # optional; used when verifying by human sign-off
 notes: Optional. Keep short.
 ```
 
-For agentic use cases, prefer an outcome statement: "As a [role], I get [outcome X] so that [Y]," and add an `outcome:` line if it helps. Status values:
+For agentic use cases, prefer an outcome statement: "As a [role], I get [outcome X] so that [Y]," and add an `outcome:` line if it helps.
+
+Every use case says why it is worth having, in one line, with at least one of these:
+
+- `solves`: the problem the role has without it.
+- `delights`: what is better than the role expects. Name what they notice, not "a nice experience".
+
+The role can be a person, an agent, or a program. Hold all three to the same standard:
+
+| Role | Example |
+| --- | --- |
+| Person | `solves: Late invoices go unnoticed until money is short.` |
+| Agent using a tool | `solves: It cannot tell a bad input from an outage, so it retries calls that can never work.` |
+| Agent using a tool | `delights: One call returns everything the next step needs.` |
+| Developer using an API | `delights: Every error code says what went wrong and how to fix it, so the first call works without asking anyone.` |
+
+If you cannot fill in either line, the use case is not ready to build. Ask, or leave it on the backlog.
+
+Status values:
 
 | Status     | Meaning                                              |
 | ---------- | ---------------------------------------------------- |
@@ -163,4 +182,4 @@ python scripts/status.py --check          # CI; exit 1 on warnings
 python scripts/status.py path/to/product
 ```
 
-`--check` fails on a `product.yaml` that lacks a name or one-line summary or points at a missing file, missing IDs or specs, invalid statuses, empty traceability, broken technical references, milestone or backlog entries with no use-case file, and milestone-field mismatches. When `product/diagrams/` exists, it also fails on a milestone whose `diagram_updates` does not cover all three core diagrams. It does not yet check demo flows or projects. No third-party packages. Python 3.10+.
+`--check` fails on a `product.yaml` that lacks a name or one-line summary or points at a missing file, missing IDs or specs, invalid statuses, empty traceability, broken technical references, milestone or backlog entries with no use-case file, and milestone-field mismatches. When `product/diagrams/` exists, it also fails on a milestone whose `diagram_updates` does not cover all three core diagrams. It does not yet check `solves`, `delights`, demo flows or projects. No third-party packages. Python 3.10+.
