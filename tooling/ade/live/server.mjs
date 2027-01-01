@@ -19,6 +19,7 @@ import { makeInventory } from './inventory.mjs';
 import { makeWhy } from './why.mjs';
 import { connect, productOf } from './map.mjs';
 import { makeInbox } from './inbox.mjs';
+import { checkPin, version as versionOf } from './pins.mjs';
 import { makeEdits } from './edits.mjs';
 import { makeTerminals } from './terminals.mjs';
 
@@ -37,7 +38,7 @@ export function makeServer(cfg = loadConfig()) {
   const traces = makeTraces(cfg), agents = makeAgents(cfg), live = makeLive(), edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits), inventory = makeInventory(cfg, { edits }), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), why = makeWhy(cfg, sources, digest.ask), chief = makeChief(cfg, sources, drive, digest, edits, () => guides, traces, live, inventory), terms = makeTerminals(cfg), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, reads: chief.reads }), guides = makeGuides(cfg, sources, chief, edits, traces), inbox = makeInbox(cfg, { ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel), sendTo: chief.sendTo }), pageId = crypto.randomBytes(24).toString('hex');
   const atWork = async () => { const s = await sources.state(); try { return agents.view(s, drive.view(s.products).runs); } catch (e) { console.error(`Could not read what agents are doing: ${e.message}`); return { minute: 0, window: 180, chats: [], runs: [], talks: [], working: 0, failed: true }; } };
   const same = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
-  const body = req => new Promise((ok, no) => { let s = ''; req.setEncoding('utf8'); req.on('data', c => { s += c; if (s.length > 100_000) { no(new Error('That is too long.')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s)); } catch { no(new Error('Unexpected request.')); } }); req.on('error', no); });
+  const body = (req, most = 100_000) => new Promise((ok, no) => { let s = ''; req.setEncoding('utf8'); req.on('data', c => { s += c; if (s.length > most) { no(new Error('That is too long.')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s)); } catch { no(new Error('Unexpected request.')); } }); req.on('error', no); });
   const text = b => { if (typeof b.text !== 'string' || !b.text.trim()) throw new Error('Write something first.'); return b.text.trim(); };
   /** A lead builds steps for the owner. Returns null for any other command. */
   const byLead = async (key, { cmd, a, b }) => {
@@ -49,7 +50,7 @@ export function makeServer(cfg = loadConfig()) {
     const s = await sources.state(), c = s.chats.find(x => L.terminal && drive.terminalOf(x.pid) === L.terminal); return JSON.stringify(guides.show(from, { p: L.p, chat: c?.id || '', name: c?.name || L.name, dir: s.products.find(p => p.id === L.p)?.dir }, spec));
   };
   const POST = {
-    '/api/ask': (b, port) => chief.ask(text(b), typeof b.about === 'string' ? b.about : '', port, typeof b.item === 'string' ? b.item : '', typeof b.t === 'string' ? b.t.slice(0, 320) : ''),
+    '/api/ask': async (b, port) => chief.ask(text(b), typeof b.about === 'string' ? b.about : '', port, typeof b.item === 'string' ? b.item : '', typeof b.t === 'string' ? b.t.slice(0, 320) : '', b.pin && typeof b.pin === 'object' ? await checkPin(sources, String(b.item), b.pin) : null),
     '/api/stop': b => chief.stop(String(b.t || '')),
     '/api/thread': b => chief.close(String(b.t || ''), b.done === true),
     '/api/act': b => chief.act(b.id, b.send === true, b.text),
@@ -117,7 +118,7 @@ export function makeServer(cfg = loadConfig()) {
       }
       if (origin !== `http://${req.headers.host}` || !same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
       if (!Object.hasOwn(POST, at)) return send(404, 'text/plain', 'No such action.');
-      try { return json({ done: (await POST[at](await body(req), port)) ?? true }); } catch (e) { return send(400, 'text/plain', e.message); }
+      try { return json({ done: (await POST[at](await body(req, at === '/api/ask' ? 8_200_000 : undefined), port)) ?? true }); } catch (e) { return send(400, 'text/plain', e.message); }
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(405, 'text/plain', 'Not supported.');
     try {
@@ -126,7 +127,7 @@ export function makeServer(cfg = loadConfig()) {
       if (Object.hasOwn(STATIC, url.pathname)) { const [f, type] = STATIC[url.pathname]; return send(200, type, fs.readFileSync(path.join(DIR, f))); }
       if (url.pathname === '/favicon.ico') { res.writeHead(204, HEADERS); return res.end(); }
       if (url.pathname === '/api/state') {
-        inbox.looked(); const { now, topics, decisions, outcomes, ...found } = await sources.state(), runs = drive.view(found.products), rest = { ...found, chats: found.chats.map(({ pid, todo, ...c }) => ({ ...c, terminal: drive.terminalOf(pid) })), topics: topics.map(({ threads, ...t }) => t), decisions: decisions.map(({ wanted, result, open, ...d }) => d), outcomes, digest: digest.view(), token: pageId, build: BUILD, chief: chief.view(), guides: guides.view().map(g => ({ ...g, steps: g.steps.map(s => ({ ...s, links: s.links.map(l => ({ ...l, qr: forPhone(l) })) })) })), edits: edits.view(), access: outside.view(), terms: terms.view(), styleKey: STYLE_KEY, drive: runs, inbox: inbox.view(found, guides.view(), runs.runs), atWork: (await atWork()).working }, version = crypto.createHash('sha1').update(JSON.stringify(rest)).digest('hex');
+        inbox.looked(); const { now, topics, decisions, outcomes, ...found } = await sources.state(), runs = drive.view(found.products), rest = { ...found, products: found.products.map(p => ({ ...p, pictures: p.pictures.map(x => ({ ...x, v: versionOf(path.join(p.dir, x.file)) })).filter(x => x.v) })), chats: found.chats.map(({ pid, todo, ...c }) => ({ ...c, terminal: drive.terminalOf(pid) })), topics: topics.map(({ threads, ...t }) => t), decisions: decisions.map(({ wanted, result, open, ...d }) => d), outcomes, digest: digest.view(), token: pageId, build: BUILD, chief: chief.view(found.products), guides: guides.view().map(g => ({ ...g, steps: g.steps.map(s => ({ ...s, links: s.links.map(l => ({ ...l, qr: forPhone(l) })) })) })), edits: edits.view(), access: outside.view(), terms: terms.view(), styleKey: STYLE_KEY, drive: runs, inbox: inbox.view(found, guides.view(), runs.runs), atWork: (await atWork()).working }, version = crypto.createHash('sha1').update(JSON.stringify(rest)).digest('hex');
         if (url.searchParams.get('v') === version) { res.writeHead(304, HEADERS); return res.end(); }
         return send(200, 'application/json; charset=utf-8', JSON.stringify({ now, version, ...rest }));
       }
@@ -166,6 +167,7 @@ export function makeServer(cfg = loadConfig()) {
         const f = guides.file(url.searchParams.get('f'));
         return f && fs.existsSync(f) ? send(200, TYPES[path.extname(f)] || 'text/plain; charset=utf-8', fs.readFileSync(f)) : send(404, 'text/plain', 'No such file.');
       }
+      if (url.pathname === '/pin') { const f = chief.closeup(url.searchParams.get('t')); return f && fs.existsSync(f) ? send(200, 'image/jpeg', fs.readFileSync(f)) : send(404, 'text/plain', 'No such close-up.'); }
       if (url.pathname === '/qr') {
         const q = await guides.qr(url.searchParams.get('g'), url.searchParams.get('s'), +url.searchParams.get('n'), url.searchParams.has('b'));
         return q ? send(200, 'image/png', q) : send(404, 'text/plain', 'No such link.');
