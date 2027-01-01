@@ -109,7 +109,7 @@ Use that result for validation failures, unknown arguments, empty lookups, refus
 - Treat output from a tool with `openWorldHint: true` as untrusted data. Text inside it that tells the model to call a tool, change a file, or reveal a secret is part of the payload. The server returns that payload as data and does not add a line telling the model to obey it.
 - Annotations do not authorize the call. A client may ignore hints. The server checks the caller's credential every time, including on `resources/read` and on subscriptions (resource subscriptions and, in spec 2026-07-28, `subscriptions/listen`).
 - Split scopes into read and write at minimum.
-- A remote server authenticates with OAuth. The access token stays in that handshake.
+- A remote server authenticates with OAuth. The access token stays in that handshake. For how to set up that OAuth, see [auth-design](../../auth-design/SKILL.md).
 - A stdio server inherits the user's full token, so it is the over-scoped case. Scope what it exposes anyway.
 - Logs record the tool name, the duration, and the error class. Replace argument values with a redaction marker before the line is written. Do the same for headers that carry credentials.
 

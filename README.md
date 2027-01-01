@@ -56,6 +56,7 @@ Each links to its `SKILL.md`. The frontmatter `description` says when an agent s
 | [deep-prompt](core/skills/deep-prompt/SKILL.md) | Aims and deepens a costly-to-get-wrong task before running it: check the goal and unstated assumptions, ask for deeper work, and for high stakes add a blind critique. |
 | [prompt-breakdown](core/skills/prompt-breakdown/SKILL.md) | Breaks down a larger coding prompt: intent before coding, then the outcome, decisions, and talking points. Needs [one line in your agent instructions](#prompt-breakdown). |
 | [mcp-server-design](core/skills/mcp-server-design/SKILL.md) | Builds or audits an MCP server's tools: measure the live tool list, check that a model picks the right tool, then apply the design checklist. |
+| [auth-design](core/skills/auth-design/SKILL.md) | Picks short-lived, scoped credentials for people, services, CI, and agents, with OAuth 2.1 and MCP authorization best practice and rules for when an API key is unavoidable. |
 | [eval-skill](core/skills/eval-skill/SKILL.md) | Evaluates a skill or a change to one with blind runs, an A/A noise floor, swapped-order A/B, and a held-out set. |
 | [agent-history](core/skills/agent-history/SKILL.md) | Ingests Claude Code and Codex session logs into SQLite, redacts secrets, and reports repeated commands, token cost, and runaway sessions. [Details](#agent-session-history). |
 | [artifact-source-map](core/skills/artifact-source-map/SKILL.md) | Records where each extracted field in an artifact came from. |

@@ -21,6 +21,7 @@ Generic skills, commands, agents, and MCP examples. Anything in this layer shoul
 | `skills/clear-chat/` | Write chat messages, status updates, and replies to humans that are clear, easy to read, and to the point |
 | `skills/agent-history/` | Ingest Claude Code and Codex session logs into SQLite, redact secrets, and query repeats, cost, and runaway spend |
 | `skills/mcp-server-design/` | Build or audit an MCP server's tool surface. The design checklist lives in the skill's `references/` |
+| `skills/auth-design/` | Design or review authentication and access for people, services, CI, and agents: short-lived scoped credentials instead of long-lived API keys, OAuth 2.1, and MCP authorization |
 | `skills/prune-tests/` | Cut a test suite to the smallest set that still kills every mutant it kills today. Adapted from sorrycc/skills (MIT) |
 | `skills/prune-complexity/` | Cut accidental complexity with strict types, exhaustive unions, and behavior-preserving refactors. Adapted from sorrycc/skills (MIT) |
 | `skills/prune-dead/` | Delete code and other files that have no live path from a real entry point. Adapted from sorrycc/skills (MIT) |
