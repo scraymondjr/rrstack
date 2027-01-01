@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { serviceEntry } from './inventory.mjs';
+import { madeBy } from './outside.mjs';
 
 const id = () => crypto.randomBytes(4).toString('hex'), copy = x => x === undefined ? undefined : JSON.parse(JSON.stringify(x)), cut = (s, n) => String(s).trim().slice(0, n);
 const obj = (properties, required) => ({ type: 'object', properties, required, additionalProperties: false }), str = description => ({ type: 'string', description }), strs = description => ({ type: 'array', items: { type: 'string' }, description });
@@ -76,7 +77,7 @@ export function makeEdits(cfg, { guides, sources }) {
     /** Steps an undo could bring back. Private ones hold no pieces here. */
     steps: () => E.log.filter(e => e.kind === 'guide' && !e.undone).flatMap(e => e.before?.steps || []),
     /** Records from the chats, with the person's corrections on top. A correction only holds for the text it was made on. */
-    decisions: L => [...L.flatMap(d => { const x = E.decisions[d.id]; return !x || x.was !== d.text ? [d] : x.state === 'removed' ? [] : [{ ...d, text: x.text || d.text, state: x.state || '', edited: !!x.text, editedBy: x.editedBy || '', by: x.text && x.editedBy || d.by }]; }), ...E.added.filter(d => d.state !== 'removed')].sort((a, b) => b.at - a.at),
+    decisions: L => [...L.flatMap(d => { const x = E.decisions[d.id]; return !x || x.was !== d.text ? [d] : x.state === 'removed' ? [] : [{ ...d, text: x.text || d.text, state: x.state || '', edited: !!x.text, editedBy: x.editedBy || '', by: x.text && x.editedBy || d.by }]; }), ...E.added.filter(d => d.state !== 'removed')].map(d => ({ ...d, by: madeBy(d.by), ...(d.editedBy && { editedBy: madeBy(d.editedBy) }) })).sort((a, b) => b.at - a.at),
     /** Services the person or an agent wrote down, for the inventory. */
     services: () => E.services,
     view: () => ({ later: Object.fromEntries(Object.entries(E.later).filter(([, v]) => !v.until || v.until > Date.now())), log: E.log.slice(-60).map(({ before, kind, key, ...e }) => e) }),
