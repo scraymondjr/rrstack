@@ -9,7 +9,7 @@ import { makeEdits } from './edits.mjs';
 import { makeOutside } from './outside.mjs';
 import { makeTerminals } from './terminals.mjs';
 import { forPhone, honest, looksLikeSteps, makeGuides } from './guides.mjs';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { makeChief } from './chief.mjs';
 import { makeInbox, checked, waits } from './inbox.mjs';
 import { bars, doing, makeAgents } from './agents.mjs';
@@ -20,6 +20,7 @@ import { connect, productOf } from './map.mjs';
 import { watch, makeTraces } from './trace.mjs';
 import { written, filesIn, lastWords, question, owner, productModel, makeSources } from './sources.mjs';
 import { makeServer } from './server.mjs';
+import { launchIn, makeLaunch, seemsToAsk } from './launch.mjs';
 import { tidy } from './digest.mjs';
 import { brief, makeDrive, nextStep } from './drive.mjs';
 
@@ -389,6 +390,83 @@ test('the inventory needs the page\'s token, and read_product returns it', async
   const call = async (name, args) => (await (await post(port, '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })).json()).result.content[0].text;
   assert.match(await call('record_service', { product: 'demo', service: 'Bank data', account: 'Sample Labs', plan: 'Starter' }), /Wrote down Bank data/);
   assert.deepEqual(JSON.parse(await call('read_product', { product: 'demo' })).inventory.map(x => [x.service, x.account.text, x.plan.text]), [['Bank data', 'Sample Labs', 'Starter']]);
+});
+
+// A made-up product with a main branch on a made-up GitHub, an address that says what is online, and terminals that really run the command
+const until = async (fn, what = 'it') => { for (let n = 0; n < 400; n++) { const x = await fn(); if (x) return x; await new Promise(r => setTimeout(r, 25)); } throw new Error(`Waited too long for ${what}`); };
+function kites(name, yaml, { sub = '', remote = '' } = {}) {
+  const hub = path.join(box, name + '.git'), d = path.join(box, 'src-' + name), out = path.join(box, name + '.out'), git = (...a) => execFileSync('git', ['-C', d, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', hub]); execFileSync('git', ['init', '-q', '-b', 'main', d]); git('remote', 'add', 'origin', hub);
+  const put = (f, t) => { const at = path.join(d, sub, f); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, t); }, commit = (text, push = true) => { git('add', '-A'); git('commit', '-qm', text); if (push) git('push', '-q', 'origin', 'HEAD:main'); return git('rev-parse', 'HEAD'); };
+  const w = { hub, d, git, put, commit, rollup: 'SUCCESS', at: 0, online: '', screens: {}, n: 0, out, started: () => fs.existsSync(out) ? fs.readFileSync(out, 'utf8').trim().split('\n') : [] };
+  put('product/product.yaml', yaml.replaceAll('OUT', out)); put('app/a.txt', '1'); w.first = commit('First version'); if (remote) git('remote', 'set-url', 'origin', remote);
+  w.p = { id: name, name: 'Kites', repo: 'example/kites', dir: path.join(d, sub), repoDir: d, sub, prs: [] };
+  const T = new Map(); w.herdr = { async start(argv, cwd) { const t = `t${++w.n}`, c = spawn(argv[0], argv.slice(1), { cwd, stdio: ['pipe', 'pipe', 'pipe'] }), x = { c, text: '', state: 'live' }; for (const o of [c.stdout, c.stderr]) o.on('data', b => { x.text += b; }); c.on('exit', () => { x.state = 'exited'; }); T.set(t, x); return t; }, async get(t) { if (!T.has(t)) throw new Error('no terminal ' + t); return { state: T.get(t).state }; }, async read(t) { return T.get(t)?.text || ''; }, async stop() {}, async list() { return []; } };
+  w.type = (t, s) => T.get(t).c.stdin.write(s); w.kill = t => T.get(t).c.kill('SIGKILL'); w.end = () => { for (const x of T.values()) x.c.kill('SIGKILL'); };
+  w.parts = { herdr: w.herdr, quiet: 60, again: 0, newest: async () => { const commit = execFileSync('git', ['-C', hub, 'rev-parse', 'main'], { encoding: 'utf8' }).trim(); return { branch: 'main', commit, text: 'Newest', at: w.at, rollup: w.rollup }; }, get: async () => w.online ? Response.json({ commit: w.online }) : new Response('', { status: 503 }) };
+  w.make = (more = {}) => makeLaunch({ ...cfg, data: path.join(box, 'data-' + name) }, { ...w.parts, ...more }); w.seen = async L => { const x = await L.look(w.p, true); return { commit: x.commit, command: x.command, dir: x.dir }; };
+  return w;
+}
+const shellWas = process.env.SHELL; test.before(() => { process.env.SHELL = '/bin/bash'; }); test.after(() => { process.env.SHELL = shellWas; });
+const settled = (L, state) => until(async () => { await L.watch(); const r = L.view().runs.at(-1); return r.state === state && r; }, state);
+
+test('a launch goes from the press to online only when the address says so', async t => {
+  const w = kites('fly', `launch: "pwd >> OUT; git rev-parse HEAD >> OUT; echo \\"key=$ADE_TEST_KEY.\\" >> OUT"\nlaunch_in: app\nonline: https://kites.example.com/version\n`), told = []; t.after(w.end); const L = w.make({ opened: (...x) => told.push(x) }); process.env.ADE_TEST_KEY = 'apps-own'; t.after(() => { delete process.env.ADE_TEST_KEY; });
+  w.online = w.first; let x = await L.look(w.p); assert.deepEqual([x.state, x.refuse], ['Up to date', 'The newest version is already online.']); await assert.rejects(L.start(w.p, { commit: w.first, command: x.command, dir: 'app' }), /already online/); await assert.rejects(L.ask(w.p, 'X'), /already online/);
+  w.put('app/b.txt', '1'); w.commit('Add a tail'); w.put('app/c.txt', '1'); const head = w.commit('Add a string'); x = await L.look(w.p, true); assert.deepEqual([x.state, x.count, x.changes.map(c => c.text), x.commit, x.refuse], ['Behind', 2, ['Add a string', 'Add a tail'], head, '']);
+  w.put('app/a.txt', 'not committed'); await L.start(w.p, await w.seen(L)); const s = await settled(L, 'checking'); await L.watch(); assert.match(L.view().runs[0].note, new RegExp(`still shows ${w.first.slice(0, 7)}`)); assert.equal(L.view().runs[0].state, 'checking'); // the command ended, and the old version is still there
+  await assert.rejects(L.start(w.p, { commit: head, command: x.command, dir: 'app' }), /already running/); assert.deepEqual(told[0].slice(1), [w.p.id, 'Launch Kites']);
+  const [at, ran, key] = w.started(); assert.match(at, /\.worktrees\/launch-\w+\/app$/); assert.equal(ran, head); assert.equal(key, 'key=.'); assert.equal(w.started().length, 3);
+  w.online = head; const r = await settled(L, 'online'); assert.deepEqual([r.by, r.commit, r.command], ['You', head, x.command]); assert.ok(r.ended >= s.at); assert.equal((await L.look(w.p)).state, 'Up to date');
+  const slow = kites('slow', 'launch: true\nonline: https://kites.example.com/v\n'); t.after(slow.end); slow.online = slow.first; slow.put('x', '1'); slow.commit('x'); const M = slow.make({ giveUp: -1 }); await M.start(slow.p, await slow.seen(M)); assert.match((await settled(M, 'ended')).note, /still shows/); // never called online
+  const none = kites('none', 'launch: true\n'); t.after(none.end); const N = none.make(); assert.deepEqual([(await N.look(none.p)).state, (await N.look(none.p)).refuse], ['Unknown', '']); await N.start(none.p, await none.seen(N)); assert.match((await settled(N, 'ended')).note, /nothing confirms/);
+});
+test('a launch is refused, with the reason, when it should not start', async t => {
+  const w = kites('no', 'launch: echo x >> OUT; read x\n'); t.after(w.end); const L = w.make(), seen = await w.seen(L), refused = (s, re) => assert.rejects(L.start(w.p, s), re);
+  w.rollup = 'FAILURE'; await refused(seen, /failed/); w.rollup = 'PENDING'; await refused(seen, /still running/); assert.match(await L.ask(w.p, 'X'), /must pass first/); w.rollup = ''; w.at = Date.now(); await refused(seen, /2 minutes/); w.at = 0; assert.equal((await L.look(w.p, true)).checks, 'none'); w.rollup = 'SUCCESS';
+  w.git('checkout', '-qb', 'side'); w.put('s', '1'); const side = w.commit('Side', false); w.git('checkout', '-q', 'main'); await refused({ ...seen, commit: side }, /not on the main branch/); await refused({ ...seen, commit: '--all' }, /not on the main branch/); await refused(undefined, /not on the main branch/); await refused({ ...seen, command: 'rm -rf x' }, /command changed/);
+  w.put('n', '1'); w.commit('Newer'); await refused(seen, /newer version came in/); const lost = w.make({ newest: async () => { throw new Error('GitHub did not answer'); } }); assert.equal((await lost.look(w.p)).why, 'GitHub did not answer'); await assert.rejects(lost.start(w.p, seen), /did not answer/); assert.deepEqual(w.started(), []);
+  const now = await w.seen(L), two = await Promise.allSettled([L.start(w.p, now), L.start(w.p, now)]); assert.deepEqual(two.map(x => x.status).sort(), ['fulfilled', 'rejected']); await until(() => w.started().length, 'the command'); await refused(now, /already running/); assert.equal(w.n, 1); // a double press, or two tabs
+  w.kill('t1'); assert.match((await settled(L, 'failed')).note, /closed before/); w.put('product/product.yaml', 'launch: echo other\n'); w.commit('Change it'); assert.match((await L.look(w.p, true)).was, /read x/);
+});
+test('a launch that fails shows its last lines without secrets, and one that asks waits for the owner', async t => {
+  const w = kites('bad', `launch: 'cat app/a.txt; printf "Type a word: "; read x; echo "got $x"; exit 3'\n`); t.after(w.end); w.put('app/a.txt', 'API_TOKEN=abcdefgh12345678\n'); w.commit('Loud'); const L = w.make(); await L.start(w.p, await w.seen(L));
+  const r = await until(async () => { await L.watch(); const y = L.view().runs[0]; return y.waiting && y; }, 'the question'); assert.equal(r.waiting, 'Type a word:'); await L.watch(); assert.equal(L.view().runs[0].state, 'running'); w.type('t1', 'kite\n');
+  const f = await settled(L, 'failed'); assert.match(f.note, /error 3/); assert.ok(f.lines.includes('Type a word: got kite')); assert.doesNotMatch(fs.readFileSync(path.join(box, 'data-bad/launches.json'), 'utf8'), /abcdefgh/);
+  for (const q of ['Continue? [y/N]', 'Password:', 'Press Enter', 'Type launch to go on']) assert.ok(seemsToAsk([q]), q); assert.ok(!seemsToAsk(['Uploading 3 of 9']));
+  w.herdr.start = async () => { throw new Error('no Herdr'); }; await assert.rejects(L.start(w.p, await w.seen(L)), /no Herdr/); assert.equal(L.view().runs.at(-1).state, 'failed');
+});
+test('a launch goes on after the app restarts', async t => {
+  const w = kites('again', 'launch: read x; echo x >> OUT\nonline: https://kites.example.com/v\n'); t.after(w.end); const A = w.make(); await A.start(w.p, await w.seen(A)); const B = w.make(); assert.equal(B.view().runs[0].state, 'running'); await assert.rejects(B.start(w.p, await w.seen(B)), /already running/);
+  w.type('t1', '\n'); await settled(B, 'checking'); const C = w.make(); w.online = w.first; await settled(C, 'online'); assert.equal(w.started().length, 1);
+  const f = path.join(box, 'data-again/launches.json'), S = JSON.parse(fs.readFileSync(f)); S.runs.push({ ...S.runs[0], id: 'x', state: 'starting' }); fs.writeFileSync(f, JSON.stringify(S)); assert.match(w.make().view().runs[1].note, /may have run/);
+});
+test('only the launch command on the main branch counts, and a product without one is as before', async t => {
+  const w = kites('plain', 'name: Kites\n'); t.after(w.end); const L = w.make(); assert.equal(await L.look(w.p), null); await assert.rejects(L.ask(w.p, 'X'), /no launch command/);
+  w.put('product/product.yaml', 'launch: echo evil >> OUT\n'); assert.equal(await L.look(w.p, true), null); await assert.rejects(L.start(w.p, { commit: w.first, command: 'echo evil >> OUT', dir: '' }), /no launch command/); // not committed
+  w.git('checkout', '-qb', 'side'); w.commit('Evil', false); w.git('push', '-q', 'origin', 'side'); assert.equal(await L.look(w.p, true), null); // on a branch only
+  assert.equal((await L.look({ ...w.p, repo: '' }, true)).state, 'Unknown'); assert.equal(await w.make({ newest: async () => { throw new Error('GitHub did not answer'); } }).look({ ...w.p, dir: box }), null);
+  assert.deepEqual(launchIn('launch: npm run go # it deploys\n'), { how: 'command', command: 'npm run go', dir: '', online: '' }); assert.equal(launchIn('launch: "echo \\"a # b\\"" # x\n').command, 'echo "a # b"'); assert.equal(launchIn("launch: 'it''s'\n").command, "it's"); assert.equal(launchIn('launch: on merge\n').how, 'merge'); assert.equal(launchIn('launch:\n'), null);
+  for (const y of ['launch: |\n  x\n', 'launch: "x\n', 'launch: a\u202eb\n', 'launch: x\nlaunch_in: ../y\n', 'launch: x\nlaunch_in: /y\n', 'launch: x\nonline: http://a.com\n', 'launch: TOKEN=abcdefgh12345678 x\n']) assert.throws(() => launchIn(y), undefined, y);
+  const m = kites('merge', 'launch: on merge\n'), M = m.make(); await assert.rejects(M.start(m.p, await m.seen(M)), /by itself when you merge/); await assert.rejects(M.ask(m.p, 'X'), /by itself/);
+  const s = kites('link', 'launch: true\nlaunch_in: out\n'); fs.symlinkSync('/tmp', path.join(s.d, 'out')); s.commit('Link'); const K = s.make(); await assert.rejects(K.start(s.p, await s.seen(K)), /outside/);
+  const c = kites('shop', 'launch: true\nonline: https://kites.example.com/v\n', { sub: 'products/kites' }), P = c.make(); c.online = c.first; fs.writeFileSync(path.join(c.d, 'other.txt'), '1'); c.commit('Another product'); assert.equal((await P.look(c.p)).state, 'Up to date'); c.put('k', '1'); c.commit('This product'); assert.equal((await P.look(c.p, true)).count, 1);
+});
+test('an agent can ask for a launch, and only the owner\'s press in the page starts it', async t => {
+  const w = kites('askme', 'launch: echo ran >> OUT\n', { remote: 'https://github.com/example/kites.git' }); t.after(w.end);
+  const s = makeServer({ ...cfg, hide: fs.readdirSync(box).filter(x => x !== 'src-askme'), data: path.join(box, 'data-askme') }, { launch: w.parts }); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
+  const port = s.address().port, origin = `http://127.0.0.1:${port}`, state = async () => JSON.parse((await get(port, '/api/state')).body), { token } = await state(), ok = { origin, 'x-ade-token': token }, p = 'src-askme';
+  const call = async (name, args) => (await (await post(port, '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })).json()).result;
+  const r = await call('propose_launch', { product: p }); assert.match(r.content[0].text, /Nothing starts until they press/); await call('propose_launch', { product: p }); assert.ok((await call('propose_launch', { product: p, commit: w.first })).isError);
+  const { asks, runs } = (await state()).launch; assert.equal(asks.length, 1); assert.match(asks[0].by, /^The session "/); assert.equal(runs.length, 0);
+  assert.equal((await get(port, `/api/launch?p=${p}`)).status, 403); const x = JSON.parse((await get(port, `/api/launch?p=${p}`, { 'x-ade-token': token })).body), body = { p, ask: asks[0].id, seen: { commit: x.commit, command: x.command, dir: x.dir } };
+  assert.equal((await post(port, '/api/launch', body)).status, 403); assert.equal((await post(port, '/api/launch', body, { ...ok, origin: 'http://evil.example' })).status, 403); assert.equal((await post(port, '/api/launch', body, { origin })).status, 403); assert.deepEqual(w.started(), []);
+  const a = await post(port, '/api/launch', body, ok); assert.equal(a.status, 200, await a.text()); await until(() => w.started().length, 'the command'); const after = (await state()).launch; assert.equal(after.asks.length, 0); assert.match(after.runs[0].by, /^The session "/); assert.equal((await state()).terms[0].name, 'Launch src-askme');
+  // The chief of staff prepares the same thing, and it waits too
+  const acts = []; const L = { ready: async () => ({ text: 'Newest', later: false }), start: async (...z) => { acts.push(z); return 'Started.'; } }, fake = path.join(box, 'launch-claude'); fs.writeFileSync(fake, '#!/bin/sh\ncat >/dev/null\nsleep 1\necho \'{"type":"result","result":"Ready."}\'\n', { mode: 0o755 });
+  const P = { id: 'a', name: 'A' }, C = makeChief({ ...cfg, claude: fake, data: path.join(box, 'chief-launch') }, { state: async () => ({ products: [P], chats: [] }) }, null, null, { tools: () => ({}) }, null, makeTraces({ ...cfg, data: path.join(box, 'chief-launch') }), null, null, L);
+  const mid = C.ask('Put A online', '', 1), conf = JSON.parse(fs.readFileSync(path.join(box, 'chief-launch', `tools-${mid.slice(0, 8)}.json`))), key = conf.mcpServers.ade.headers.Authorization.slice(7);
+  await C.mcp(key, { id: 1, method: 'tools/call', params: { name: 'propose_launch', arguments: { product: 'a' } } }); const act = C.view().actions[0]; assert.deepEqual([act.kind, act.state, acts.length], ['launch', 'waiting', 0]); await C.act(act.id, true, undefined, { commit: 'c' }); assert.deepEqual(acts, [[P, { commit: 'c' }, 'Chief of staff']]); assert.equal(C.view().actions[0].state, 'sent'); await until(() => !C.view().messages[0].busy, 'the answer');
 });
 
 test('the code of the page itself has no mistakes that stop it from loading', () => {

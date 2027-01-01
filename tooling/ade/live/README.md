@@ -19,7 +19,7 @@ It needs Node 24 or later and Herdr Core (`hc`), which runs the agents' terminal
 | Agent | Does one task in its own copy of the repo. It can be Claude Code, Codex, Antigravity, OpenCode, Pi, or Claude in the cloud. |
 | Keep going | Off: work a lead asks for waits for your OK. On: it starts by itself, up to a daily limit. |
 
-An agent on this computer is told not to commit or push. It writes `ADE-DONE.md` when it is finished, and then the ADE saves the work. It opens a pull request by itself only in a private repo whose owner is in `cloudOwners`. Files that look like secrets stop the save, and so does strategy work that touches the app. Nothing merges without your click.
+An agent on this computer is told not to commit or push. It writes `ADE-DONE.md` when it is finished, and then the ADE saves the work. It opens a pull request by itself only in a private repo whose owner is in `cloudOwners`. Files that look like secrets stop the save, and so does strategy work that touches the app. Nothing merges or goes online without your click.
 
 To add another agent, add a line to `HARNESS` in `harness.mjs`.
 
@@ -89,6 +89,15 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 
 **Running now**, on a product's System page, shows its latest build and whether its addresses answer (`live.mjs`). It checks when you open the page and needs no hosting key. A product lists what to check as `live`, `stays_off` and `builds` in `product/product.yaml`. A check that fails says "Unknown", never "off". Agents get the same from `read_product`.
 
+**Launch** puts a product online, by your press only (`launch.mjs`). The Overview and **Running now** say whether the newest version is online: "Up to date", "3 changes are not online yet", or "Unknown" with the reason. A product says how with `launch`, `launch_in` and `online` in `product/product.yaml` ([format](../../../core/skills/product-model/reference/format.md)). With `launch: on merge` the page says "Goes online when you merge", and has no button.
+
+- **Two presses:** the first shows the exact commit, the changes, the checks and the command. The second starts it. It is refused when checks failed or still run, when the commit is not on the main branch or is no longer the newest, when the command changed since you looked, or when a launch is already running.
+- **What runs:** only the command committed on GitHub's main branch, in a clean copy of that commit in `.worktrees/`. It gets your shell's own setup, and none of the app's keys. That copy is removed at the next launch.
+- **Online means the address says so.** When the command ends well but the address still shows the old version, it keeps checking for 15 minutes, then says it is not confirmed.
+- **Waiting:** a command that stops on what looks like a question, or prints nothing for 2 minutes, says "Waiting for you" and opens its terminal. The app never types into it.
+- **Agents can only ask:** the chief of staff, a project's lead (`ade.mjs launch`) and any other agent (`propose_launch`) prepare a card that waits for you.
+- **Record:** who asked, which version, when, and how it ended, in `~/.local/share/ade-live/launches.json`. Lines that look like secrets are left out.
+
 **Inventory**, across all products and on each product's System page, lists every outside service a product uses: its account, its plan, what it is for, where each fact came from and when it was checked (`inventory.mjs`). It looks up only when the page is open, waits at most 10 seconds, and keeps the answer for 2 minutes.
 
 - **Cloudflare:** the product's own installed wrangler, run by this Node from an empty folder, or else the `wrangler` on this computer. One committed to the repo is never run, and nothing is downloaded, installed or signed in to. Signed in to one account says so, without claiming the product is deployed there. Signed in to several, it lists them and says it does not know which.
@@ -126,8 +135,8 @@ claude mcp add --scope user --transport http ade http://127.0.0.1:4750/mcp
 codex mcp add ade --url http://127.0.0.1:4750/mcp
 ```
 
-- **They can:** look across every product, open chats and past decisions; add projects and set goals; start the next step; list work started elsewhere; build steps for you; and change steps and decisions, with Undo.
-- **Still buttons in the app:** merging, approving, publishing, Keep going, terminals, and letting a waiting feature start.
+- **They can:** ask you for a launch; look across every product, open chats and past decisions; add projects and set goals; start the next step; list work started elsewhere; build steps for you; and change steps and decisions, with Undo.
+- **Still buttons in the app:** merging, launching, approving, publishing, Keep going, terminals, and letting a waiting feature start.
 - **Who did what:** the app sees which open chat a call comes from, so changes carry its name and your answers go back to it. This is shown under System. For other programs it knows only the program's name.
 - **Limits:** the daily limit and the at-once limit apply to work they start. A goal an agent writes reaches other agents marked as not written by you.
 - **Waiting for the owner:** a feature marked this way, and what comes after it in its milestone, is not started by a session or by Keep going until you press **I checked it, allow**. A project's lead is told about it, but runs its own work, so for a lead this is an instruction and not a lock.

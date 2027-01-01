@@ -170,6 +170,7 @@ const laterPanel = () => {
 };
 // Only what is stopped until the person does something
 const stopped = () => [
+  ...D.launch.asks.map(a => ({ item: 'launch:' + a.id, p: a.p, title: `Launch ${pn(a.p)}?`, sub: `${a.by} asks for it`, at: a.at })),
   ...D.guides.filter(g => !g.sent && !laterOf(g)).toReversed().map(g => { const n = g.steps.filter(s => s.done).length; return { item: 'guide:' + g.id, p: g.p, title: g.title, sub: n === g.steps.length ? 'All steps done, tell the agent' : `${n} of ${many(g.steps.length, 'step')} done`, pill: 'Steps for you' }; }),
   ...D.drive.runs.filter(r => NEEDS.includes(r.state)).toReversed().map(r => r.state === 'review' ? { item: `pr:${r.p}|${r.pr}`, p: r.p, title: `Merge "${r.title}"?`, sub: 'An agent finished this', at: r.at } : { item: 'run:' + r.id, p: r.p, title: r.title, sub: short(r.note || RUN[r.state]), at: r.at }),
   ...asks(D.chats).filter(c => !chatLater(c)).map(c => ({ item: 'chat:' + c.id, p: c.p, title: ask1(c), sub: c.name, at: c.at }))];
@@ -250,13 +251,47 @@ function crewGraph(L) {
 const lives = {};
 async function readLive(id) { const x = lives[id] ||= {}; if (x.busy || x.at > Date.now() - 60_000) return; x.busy = true; try { const r = await fetch('/api/live?p=' + encodeURIComponent(id)); x.now = r.ok ? await r.json() : null; x.lost = !r.ok; } catch { x.lost = true; } x.busy = false; x.at = Date.now(); if (V.sec === 'system' && getSelection().isCollapsed && !document.activeElement?.dataset.draft) { const now = $('.panel.now'), p = scope()[0]; if (now && one() && p.id === id) now.outerHTML = running(p); } } // only this panel, so the diagram stays as it was
 function running(p) {
-  const L = p.live; if (!L.on.length && !L.off.length && !L.builds) return ''; readLive(p.id); const x = lives[p.id], n = x.now, site = u => u.replace(/^https:\/\/|\/$/g, '');
-  if (!n) return panel('Running now', `<p class="m">${x.lost ? 'Unknown. The check did not finish.' : 'Checking...'}</p>`, { cls: 'now' });
+  const L = p.live, go = launchBox(p.id, 'page'); if (!L.on.length && !L.off.length && !L.builds) return plans[p.id].x ? panel('Running now', go, { cls: 'now' }) : go; readLive(p.id); const x = lives[p.id], n = x.now, site = u => u.replace(/^https:\/\/|\/$/g, '');
+  if (!n) return panel('Running now', go + `<p class="m">${x.lost ? 'Unknown. The check did not finish.' : 'Checking...'}</p>`, { cls: 'now' });
   const row = (name, sub, state, tone) => `<div class="row"><span><b>${name}</b><p>${sub}</p></span><i><em class="pill ${tone}">${state}</em></i></div>`, tone = s => ({ Passed: 'ok', Failed: 'w', 'Needs you': 'w', Building: 'on' })[s] || '', b = n.build;
-  return panel('Running now', (b ? row(`Latest build of ${esc(b.branch || 'the main version')}`, b.commit ? `${esc(b.text)}<br>${b.url ? `<a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">${esc(b.commit)}</a>` : esc(b.commit)}${b.at ? ', ' + low(when(b.at)) : ''}${b.after ? `. ${many(b.after, 'newer change')} did not start a build` : ''}` : esc(b.why), b.state, tone(b.state)) : '')
+  return panel('Running now', go + (b ? row(`Latest build of ${esc(b.branch || 'the main version')}`, b.commit ? `${esc(b.text)}<br>${b.url ? `<a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">${esc(b.commit)}</a>` : esc(b.commit)}${b.at ? ', ' + low(when(b.at)) : ''}${b.after ? `. ${many(b.after, 'newer change')} did not start a build` : ''}` : esc(b.why), b.state, tone(b.state)) : '')
     + n.sites.map(s => row(esc(site(s.url)), `${s.off ? 'Should stay off. ' : ''}${esc(s.why)}${s.commit ? `, running ${esc(s.commit)}` : ''}`, s.state, s.state === 'Unknown' ? '' : s.bad ? 'w' : s.good ? 'ok' : '')).join('')
     + n.branches.map(y => row(`Build of pull request ${y.n}`, `<button class="a" ${open('pr', p.id + '|' + y.n)}>${esc(y.title)}</button>${y.at ? `, ${low(when(y.at))}` : ''}`, y.state, tone(y.state))).join(''), { cls: 'now', note: `Checked ${low(when(n.at))}${x.lost ? '. The last try did not finish' : ''}` });
 }
+
+// ---------- putting a product online: what is not online yet, and the card that shows exactly what a press would launch
+const plans = {}, GOING = ['starting', 'running', 'checking'], LSTATE = { starting: 'Starting', running: 'Launching', checking: 'Checking that it is online', online: 'Online', failed: 'Failed', ended: 'Finished, not confirmed' }, LTONE = { online: 'ok', failed: 'w', ended: 'w' };
+let launching = '', launchErr = {}, cardAt = {}; // whose card is open, what went wrong on a press, and since when each card shows what it shows
+const lastRun = id => D.launch.runs.findLast(r => r.p === id), wantsLaunch = id => D.launch.asks.filter(a => a.p === id).length;
+async function readPlan(id, fresh) {
+  const k = plans[id] ||= {}, r = lastRun(id), key = r ? r.id + r.state : ''; if (k.job) { await k.job; if (!fresh) return; } if (!fresh && k.key === key && k.at > Date.now() - 60_000) return; k.key = key;
+  await (k.job = (async () => { try { const a = await fetch(`/api/launch?p=${encodeURIComponent(id)}${fresh ? '&fresh' : ''}`, { headers: { 'x-ade-token': D.token } }); if (!a.ok) throw 0; k.x = await a.json(); k.lost = false; } catch { k.lost = true; } k.at = Date.now(); k.job = null; })()); paintLaunch(id);
+}
+/** Only these boxes are drawn again, so the rest of the page stays as it was. */
+function paintLaunch(id) { if (!getSelection().isCollapsed) return; for (const e of document.querySelectorAll('[data-plan]')) if (e.dataset.plan === id) { if (e.dataset.kind === 'page') (e.closest('.panel.now') || e).outerHTML = running(D.products.find(p => p.id === id)); else e.outerHTML = launchBox(id, e.dataset.kind, e.dataset.ref); } if (V.sec === 'system') { toc($('#toc'), $('#body')); here(); } }
+/** kind: "line" on the Overview, "page" on System, "ask" for an agent's request, "act" for one the chief of staff prepared. */
+function launchBox(id, kind, ref = '') {
+  readPlan(id); const k = plans[id], x = k.x, r = lastRun(id), on = r && GOING.includes(r.state), card = kind === 'ask' || kind === 'act', box = h => `<div class="lbox ${h ? 'on-' + kind : ''}" data-plan="${esc(id)}" data-kind="${kind}" data-ref="${esc(ref)}">${h}</div>`;
+  if (!x) return box(k.lost && (card || x) ? '<p class="warn">Unknown. The check did not finish.</p>' : card ? `<p class="m">${x === null ? 'This product has no launch command on its main branch.' : 'Checking what would go online...'}</p>${x === null ? launchNo(kind, ref) : ''}` : '');
+  if (card || launching === id && !on) return box(launchCard(id, x, kind, ref));
+  const say = x.state === 'Behind' ? `${many(x.count, 'change')} ${x.count === 1 ? 'is' : 'are'} not online yet` : x.state, sub = x.state === 'Unknown' ? esc(x.why) + '.' : x.state === 'Up to date' ? `${esc(x.commit.slice(0, 7))} ${esc(x.text)}` : '', full = kind === 'page';
+  const ran = r && (on || r.state === 'failed' || r.state === 'ended') ? `<div class="ran"><span><b>${on ? '' : 'Last launch: '}${esc(r.commit.slice(0, 7))} ${esc(r.text)}</b><em class="pill ${LTONE[r.state] || 'on'}">${r.waiting ? 'Waiting for you' : LSTATE[r.state]}</em></span>${r.waiting ? `<p class="warn">It seems to be waiting for you: ${esc(r.waiting)}</p>` : r.note ? `<p class="${r.state === 'failed' ? 'w' : 'm'}">${esc(r.note)}</p>` : ''}${full && r.lines.length ? `<pre>${esc(r.lines.join('\n'))}</pre>` : ''}<p>${r.terminal && D.terms.some(t => t.t === r.terminal) ? `<button class="btn ${r.waiting ? 'main' : ''}" data-term="${esc(r.terminal)}">Open its terminal</button>` : ''}${full || on || !r.lines.length ? '' : '<button class="btn" data-go="system">See the last lines</button>'}</p></div>` : '';
+  return box(`${on && !full ? '' : `<div class="lhead"><span><b class="${x.state === 'Up to date' ? 'ok' : x.state === 'Behind' ? 'w' : ''}">${say}</b>${sub ? `<small>${sub}</small>` : ''}</span>${x.how === 'merge' ? '<span class="m">Goes online when you merge</span>' : on || !x.how || x.state === 'Up to date' ? '' : `<button class="btn main" data-launch="${esc(id)}">Launch</button>`}</div>${full && x.state === 'Behind' ? changed(x) : ''}`}${ran}`);
+}
+const changed = x => `<ul>${x.changes.map(c => `<li>${esc(c.text)} <small>${esc(c.h)}</small></li>`).join('')}${x.count > x.changes.length ? `<li class="m">and ${x.count - x.changes.length} older</li>` : ''}</ul>`;
+const launchNo = (kind, ref) => kind === 'act' ? `<button class="btn" data-drop="${esc(ref)}">Don't launch</button>` : kind === 'ask' ? `<button class="btn" data-launchno="${esc(ref)}">Dismiss</button>` : '<button class="btn" data-launchshut>Not now</button>';
+function launchCard(id, x, kind, ref) {
+  const seen = JSON.stringify({ commit: x.commit, command: x.command, dir: x.dir }), p = D.products.find(y => y.id === id), fact = (a, b) => `<div class="fact"><span class="m">${a}</span><span>${b}</span><span></span></div>`; if (cardAt[id]?.seen !== seen) cardAt[id] = { seen, at: Date.now() };
+  return `${x.commit ? `<h3>What goes online</h3>${fact('Version', `${esc(x.text)}<br><a href="https://github.com/${esc(p?.repo)}/commit/${esc(x.commit)}" target="_blank" rel="noopener noreferrer"><code>${esc(x.commit)}</code></a>`)}${fact('Changes', x.since ? `${x.online ? '' : 'Since the last launch from here:'}${x.count ? changed(x) : ' None'}` : `Not known. ${esc(x.why)}.`)}${fact('Checks', { passed: 'Passed', failed: '<b class="w">Failed</b>', running: 'Still running', none: '<b class="w">Nothing has tested this version</b>' }[x.checks])}${x.command ? fact('Command', `<pre>${esc(x.command)}</pre><small>Runs in ${x.dir ? `${esc(x.dir)}, in ` : ''}a clean copy of this version</small>`) : ''}${x.was ? `<p class="warn">The command changed since the last launch. It was: <code>${esc(x.was)}</code></p>` : ''}` : ''}${launchErr[id] || x.refuse ? `<p class="warn">${esc(launchErr[id] || x.refuse)}</p>` : ''}<p>${x.refuse ? '' : `<button class="btn main" data-launchgo="${esc(id)}" data-kind="${kind}" data-ref="${esc(ref)}" data-seen="${esc(seen)}">Launch it now</button>`}${launchNo(kind, ref)}</p>`;
+}
+async function launchNow(b, d) {
+  const id = d.launchgo; if (Date.now() - cardAt[id].at < 700) return; /* a double press must not launch what was never read */ b.disabled = true; b.textContent = 'Starting...'; delete launchErr[id]; const seen = JSON.parse(d.seen);
+  try { await (d.kind === 'act' ? post('/api/act', { id: d.ref, send: true, seen }) : post('/api/launch', { p: id, ask: d.ref, seen })); launching = ''; if (d.kind === 'ask') go({ sec: 'system', p: id, item: '', f: '' }); } catch (e) { launchErr[id] = e.message; }
+  version = ''; await refresh(); await readPlan(id, true);
+}
+const launches = p => { const L = D.launch.runs.filter(r => r.p === p.id).toReversed().filter((r, i) => i || r.state === 'online'); return L.length ? panel('Launches', L.map(r => `<div class="row"><span><b>${esc(r.commit.slice(0, 7))} ${esc(r.text)}</b><p>${r.by === 'You' ? 'You' : `You, asked by ${esc(r.by[0].toLowerCase() + r.by.slice(1))}`}, ${low(when(r.at))}${r.note ? `. ${esc(r.note)}` : ''}</p></span><i><em class="pill ${LTONE[r.state] || ''}">${LSTATE[r.state]}</em></i></div>`).join('')) : ''; };
+const shownAsking = new Set(); // a launch that waits opens its terminal once, without taking the keyboard, so nothing typed elsewhere can answer it
+function showAsking() { for (const r of D.launch.runs) if (r.waiting && !shownAsking.has(r.id)) { shownAsking.add(r.id); if (!term.open) term.show(r.terminal, `Launch ${pn(r.p)}`, true); } }
 
 // ---------- what each product uses outside, looked up only while System is open
 const stock = {};
@@ -303,7 +338,7 @@ const scope = () => D.products.filter(p => inside(p.id));
 
 // ---------- pages
 function card(p) {
-  const busy = D.chats.filter(c => c.p === p.id && c.state === 'Working'), n = asks(D.chats.filter(c => c.p === p.id)).length + D.drive.runs.filter(r => r.p === p.id && NEEDS.includes(r.state)).length;
+  const busy = D.chats.filter(c => c.p === p.id && c.state === 'Working'), n = asks(D.chats.filter(c => c.p === p.id)).length + D.drive.runs.filter(r => r.p === p.id && NEEDS.includes(r.state)).length + wantsLaunch(p.id);
   const o = D.outcomes.find(x => x.p === p.id && x.text), c = p.commits[0], x = cover(p), at = `data-go="today" data-p="${esc(p.id)}"`;
   return `<button class="card" ${at}><span class="pic">${x ? `<img loading="lazy" alt="" src="${src(p.id, x.file)}">` : `<em>${esc(p.name[0].toUpperCase())}</em>`}</span><span class="in"><span class="nm"><b>${esc(p.name)}</b><i class="${n ? 'w' : busy.length ? 'on' : ''}">${n ? 'Needs you' : busy.length || D.drive.runs.some(r => r.p === p.id && ['starting', 'working'].includes(r.state)) ? 'Working' : day(p.last)}</i></span><span class="clip m">${esc(o && (!c || o.at >= c.at - 36e5) ? o.text : c?.text || 'Nothing in 30 days')}</span></span></button>`;
 }
@@ -322,6 +357,7 @@ const PAGE = {
     const p = scope()[0], m = current(p), x = cover(p), dec = mine(D.decisions).filter(d => d.by === 'You' && !d.state), chats = D.chats.filter(c => inside(c.p) || inside(D.inbox.about[c.id] || c.p)).filter(c => c.state !== 'Asks you'), T = mine(D.topics), left = m ? m.cases.filter(c => !done(c)) : [];
     const now = [...chats.sort((a, b) => ORDER[a.state] - ORDER[b.state]).map(c => line1(open('chat', c.id), `<b>${esc(c.name)}</b><small>${esc(gist(c))}</small>`, c.state === 'Working' ? 'Working' : 'Open chat', TONE[c.state])), ...p.prs.map(y => line1(open('pr', p.id + '|' + y.n), esc(y.title), y.checks === 'Checks failed' ? 'Checks failed' : 'Pull request', y.checks === 'Checks failed' ? 'w' : ''))];
     return `<div class="hero ${x ? '' : 'bare'}">${x ? shot(p, x, 'data-go="product" aria-label="See its pictures"') : ''}<div><h1>${esc(p.name)}</h1><p>${esc(p.about) || 'This repo has no short description yet.'}</p></div></div>
+${launchBox(p.id, 'line')}
 ${needs()}
 ${threadPanel()}
 ${panel('Sessions', `<div class="sessions">${sessions().map(sessRow).join('')}</div>` + newProject(p), { note: 'Who you talk to about this product' })}
@@ -360,7 +396,7 @@ ${T.length ? panel('Recently talked about', T.slice(0, 3).map(t => line1(open('t
   },
   system() {
     const now = one() && running(scope()[0]);
-    return diagrams('system') + (now || '') + inventory() + scope().map(p => {
+    return diagrams('system') + (now || '') + (one() ? launches(one()) : '') + inventory() + scope().map(p => {
       return (one() ? panel('Working copies', `<div class="row"><span><b>${esc(p.branch) || 'No branch'}</b><p>${esc(p.dir)}</p></span><i>${p.unsaved ? many(p.unsaved, 'file') + ' not committed' : 'All committed'}</i></div>${p.copies.map(t => `<div class="row"><span><b>${esc(t.branch) || 'No branch'}</b><p>${esc(t.dir)}</p></span><i></i></div>`).join('')}`) : '');
     }).join('') + agents();
   },
@@ -389,7 +425,7 @@ ${T.length ? panel('Recently talked about', T.slice(0, 3).map(t => line1(open('t
 // ---------- the item beside the page
 const resume = (id, name) => { const c = D.chats.find(x => x.id === id); return c ? `<p><button class="a" ${open('chat', id)}>Open the chat this came from</button></p>` : `<p class="m">From the chat "${esc(name)}".</p><button class="btn" data-copy="claude --resume ${esc(id)}">Copy the command to continue it</button>`; };
 const ACT = { waiting: '', sending: 'Sending...', sent: 'Sent', dropped: 'Not sent', failed: 'Not sent' };
-const action = a => `<div class="act ${a.state}"><b>${{ reply: 'Reply to', work: 'New work in', goal: 'New goal for' }[a.kind]} ${esc(a.title)}</b>${['waiting', 'failed'].includes(a.state) ? `<textarea data-draft="${esc(a.id)}" aria-label="What will be sent" rows="${Math.min(12, 2 + Math.ceil(a.text.length / 52))}">${esc(a.text)}</textarea>` : `<p class="said">${esc(a.text)}</p>`}${a.result ? `<p class="${a.state === 'failed' ? 'w' : 'm'}">${esc(a.result).replace(/https:\/\/claude\.ai\/code\/[\w]+/, u => `<a href="${u}" target="_blank" rel="noreferrer">Open it</a>`)}</p>` : ACT[a.state] ? `<p class="m">${ACT[a.state]}</p>` : ''}${['waiting', 'failed'].includes(a.state) ? `<button class="btn main" data-act="${esc(a.id)}">${a.state === 'failed' ? 'Try again' : 'Send'}</button><button class="btn" data-drop="${esc(a.id)}">Don't send</button>` : ''}</div>`;
+const action = a => a.kind === 'launch' ? `<div class="act ${a.state}"><b>Launch ${esc(a.title)}</b>${a.state === 'failed' ? `<p class="w">${esc(a.result)}</p>` : ''}${['waiting', 'failed'].includes(a.state) ? launchBox(a.product, 'act', a.id) : a.state === 'sent' ? launchBox(a.product, 'line') : `<p class="m">${a.state === 'sending' ? 'Starting...' : 'Not launched'}</p>`}</div>` : `<div class="act ${a.state}"><b>${{ reply: 'Reply to', work: 'New work in', goal: 'New goal for' }[a.kind]} ${esc(a.title)}</b>${['waiting', 'failed'].includes(a.state) ? `<textarea data-draft="${esc(a.id)}" aria-label="What will be sent" rows="${Math.min(12, 2 + Math.ceil(a.text.length / 52))}">${esc(a.text)}</textarea>` : `<p class="said">${esc(a.text)}</p>`}${a.result ? `<p class="${a.state === 'failed' ? 'w' : 'm'}">${esc(a.result).replace(/https:\/\/claude\.ai\/code\/[\w]+/, u => `<a href="${u}" target="_blank" rel="noreferrer">Open it</a>`)}</p>` : ACT[a.state] ? `<p class="m">${ACT[a.state]}</p>` : ''}${['waiting', 'failed'].includes(a.state) ? `<button class="btn main" data-act="${esc(a.id)}">${a.state === 'failed' ? 'Try again' : 'Send'}</button><button class="btn" data-drop="${esc(a.id)}">Don't send</button>` : ''}</div>`;
 const keys = id => `<p class="keys"><span class="m">Answer a question on its screen:</span>${[['up', 'Up'], ['down', 'Down'], ['enter', 'Enter'], ['esc', 'Esc']].map(([k, t]) => `<button class="btn" data-key="${k}" data-id="${esc(id)}">${t}</button>`).join('')}</p>`;
 const chiefTurn = m => `<p class="said you">${esc(m.ask)}</p>${m.about ? `<small>About ${esc(m.about)}</small>` : ''}${m.busy ? `<p class="on">${esc(m.step)}...</p>` : m.failed ? `<p class="w">${esc(m.text)}</p>` : md(m.text)}${changes(m.changes)}${traceBtn(m.trace)}${(m.actions || []).map(id => action(D.chief.actions.find(a => a.id === id))).join('')}`;
 // The pieces an agent built a step from. Only the ADE draws them; an agent never sends HTML.
@@ -405,7 +441,7 @@ const drawBlocks = (g, s) => Array.isArray(s.blocks) ? s.blocks.map((b, k) => { 
 }[b.type]()}</div>`; }).join('') : '';
 // What happened behind an answer. The record is read when it is opened.
 const traces = {}, traceBtn = id => id ? `<p><button class="a small" ${open('trace', id)}>What happened</button></p>` : '';
-const TOOL = { WebSearch: 'Searched the web', WebFetch: 'Read a web page', briefing: 'Looked across every product', read_product: 'Read about a product', read_chat: 'Read a chat', find: 'Searched past chats', write_message: 'Wrote a message for you to send', propose_reply: 'Wrote a reply for you to check', propose_work: 'Wrote a task for you to check', propose_goal: 'Wrote a goal for you to check', change_step: 'Changed a step', add_step: 'Added a step', remove_step: 'Removed a step', save_for_later: 'Saved something for later', bring_back: 'Brought something back', change_decision: 'Changed a decision', add_decision: 'Recorded a decision', ToolSearch: 'Looked up how to use a tool' };
+const TOOL = { propose_launch: 'Prepared a launch for you to check', WebSearch: 'Searched the web', WebFetch: 'Read a web page', briefing: 'Looked across every product', read_product: 'Read about a product', read_chat: 'Read a chat', find: 'Searched past chats', write_message: 'Wrote a message for you to send', propose_reply: 'Wrote a reply for you to check', propose_work: 'Wrote a task for you to check', propose_goal: 'Wrote a goal for you to check', change_step: 'Changed a step', add_step: 'Added a step', remove_step: 'Removed a step', save_for_later: 'Saved something for later', bring_back: 'Brought something back', change_decision: 'Changed a decision', add_decision: 'Recorded a decision', ToolSearch: 'Looked up how to use a tool' };
 const secs = ms => ms < 950 ? 'under a second' : `${Math.round(ms / 1000)} s`;
 async function readTrace(id) { if (traces[id]) return; traces[id] = 'reading'; const r = await fetch('/api/trace?id=' + encodeURIComponent(id)).catch(() => null); traces[id] = r?.ok ? await r.json() : 'gone'; draw(); }
 // ---------- threads. Each is one small conversation about one thing, kept off the page of the thing itself.
@@ -480,6 +516,7 @@ function mapCard(n, M, N, at, p, days) {
   return `<section class="mcard"><header><div><h2>${esc(n.title)}</h2><p class="m">${n.kind === 'product' ? 'Product' : n.kind === 'topic' ? `Topic${n.p ? ' in ' + esc(pn(n.p)) : ''}` : `${SES[n.kind](n)}, ${low(when(n.at))}${n.about ? `, about ${esc(n.about)}` : ''}`}</p></div><span>${n.open ? `<button class="btn main" ${open(...n.open.split(/:(.*)/s))}>Open it</button>` : n.url ? `<a class="btn main" href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">Open it</a>` : n.kind === 'product' ? `<button class="btn main" data-go="today" data-p="${esc(n.p)}">Open it</button>` : ''}</span></header>${mem}${turns}${ties}${topics}</section>`;
 }
 const ITEM = {
+  launch(id) { const a = D.launch.asks.find(x => x.id === id); return ['Launch', a ? `<h1>Launch ${esc(pn(a.p))}?</h1><p class="m">${esc(a.by)} asked ${low(when(a.at))}. Nothing starts until you press Launch.</p>${launchBox(a.p, 'ask', id)}` : '<h1>This request is gone</h1><p class="m">It was launched or dismissed.</p>']; },
   map(id) { return ['How it all connects', mapPage(id)]; },
   view(id) {
     const [p, sec, f = ''] = [id.slice(0, id.indexOf('|')), ...id.slice(id.indexOf('|') + 1).split(/\|(.*)/s)], s = SECTIONS.find(x => x[0] === sec), d = plainUrl(f), x = f && [...(D.products.find(q => q.id === p)?.drawings || []), ...(D.companyDrawings[p] || [])].find(y => d.endsWith('|' + y.file));
@@ -680,7 +717,7 @@ async function submit() {
 }
 
 function menu() {
-  const item = p => { const C = D.chats.filter(c => c.p === p.id), R = D.drive.runs.filter(r => r.p === p.id), a = D.guides.some(g => g.p === p.id && !g.sent && !laterOf(g)) || C.some(c => c.state === 'Asks you' && !chatLater(c)) || R.some(r => NEEDS.includes(r.state)), w = C.some(c => c.state === 'Working') || R.some(r => ['starting', 'working'].includes(r.state)); return `<button data-p="${esc(p.id)}" ${p.id === V.p ? 'aria-current="true"' : ''}>${tile(p.id)}<span>${esc(p.name)}</span>${a ? '<i class="dot w" title="Needs you"></i>' : w ? '<i class="dot" title="Working"></i>' : ''}</button>`; };
+  const item = p => { const C = D.chats.filter(c => c.p === p.id), R = D.drive.runs.filter(r => r.p === p.id), a = wantsLaunch(p.id) || D.guides.some(g => g.p === p.id && !g.sent && !laterOf(g)) || C.some(c => c.state === 'Asks you' && !chatLater(c)) || R.some(r => NEEDS.includes(r.state)), w = C.some(c => c.state === 'Working') || R.some(r => ['starting', 'working'].includes(r.state)); return `<button data-p="${esc(p.id)}" ${p.id === V.p ? 'aria-current="true"' : ''}>${tile(p.id)}<span>${esc(p.name)}</span>${a ? '<i class="dot w" title="Needs you"></i>' : w ? '<i class="dot" title="Working"></i>' : ''}</button>`; };
   const alone = D.products.filter(p => !p.company), old = alone.filter(quiet);
   return alone.filter(p => !quiet(p)).map(item).join('') + Object.entries(D.companies).map(([id, name]) => `<button class="co" data-p="${esc(id)}" ${id === V.p ? 'aria-current="true"' : ''}>${esc(name)}</button>${D.products.filter(p => p.company === id).map(item).join('')}`).join('') + (old.length ? `<p class="co">Quiet</p>${old.map(item).join('')}` : '');
 }
@@ -817,6 +854,10 @@ document.addEventListener('click', async e => {
   else if ('unlead' in d) await act('/api/lead', { p: SID() }, b);
   else if ('fix' in d) await act('/api/fix', { p: d.of, n: +d.fix }, b, 'Starting an agent. This takes up to a minute...');
   else if ('merge' in d) { if (d.sure) await act('/api/merge', { p: d.of, n: +d.merge }, b, 'Merging...'); else { d.sure = 1; b.textContent = 'Press again to merge'; } }
+  else if ('launch' in d) { launching = d.launch; delete launchErr[launching]; b.disabled = true; b.textContent = 'Checking...'; await readPlan(launching, true); }
+  else if ('launchgo' in d) await launchNow(b, d);
+  else if ('launchshut' in d) { const id = launching; launching = ''; paintLaunch(id); }
+  else if ('launchno' in d) { await act('/api/launch/drop', { id: d.launchno }, b); if (V.item.startsWith('launch:')) leave(); }
   else if (b.id === 'swap') { aside = !aside; note = ''; drawAsk(); }
   else if (b.matches('#ask .go')) submit();
   else if ('shut' in d) leave();
@@ -874,13 +915,13 @@ async function refresh() {
         if (D && D.topics[0]?.id + D.topics.length + D.decisions.length !== next.topics[0]?.id + next.topics.length + next.decisions.length) past = null;
         const lost = D && Object.entries(next.inbox.going).find(([id, g]) => g.error && !D.inbox.going[id]?.error);
         D = next; version = D.version; if (lost) toast(`Your answer to ${D.chats.find(c => 'chat:' + c.id === lost[0])?.name || 'a chat'} was not sent. ${lost[1].error}`); if (first && !location.hash) { V.item = 'chief:'; history.replaceState(null, '', urlOf(V)); }
-        draw(); redraft();
+        draw(); redraft(); showAsking();
       }
     } else if (r.status !== 304) throw new Error(await r.text());
     $('#gone')?.remove();
   } catch (e) { if (!$('#gone')) $('#page').insertAdjacentHTML('afterbegin', '<p class="warn" id="gone">The app is not answering, so this page may be out of date.</p>'); }
-  if (V.sec === 'agents' && !document.hidden) await readCrew(); if (V.sec === 'system' && !document.hidden && one()) running(scope()[0]);
+  if (V.sec === 'agents' && !document.hidden) await readCrew(); if (V.sec === 'system' && !document.hidden && one()) running(scope()[0]); if (V.sec === 'today' && !document.hidden && one()) readPlan(one().id);
   if (V.item.startsWith('map:') && !document.hidden) { const m = mapAt(V.item.slice(4)); readMap(m.p, m.days); }
-  drawFloat(); timer = setTimeout(refresh, V.sec === 'agents' ? 4000 : Object.values(D?.inbox.going || {}).some(g => g.state === 'soon' || g.state === 'sending') || D?.chief.messages.some(m => m.busy) || D?.guides.some(g => g.steps.some(s => s.asks.some(q => q.busy))) ? 1200 : 10_000);
+  drawFloat(); timer = setTimeout(refresh, V.sec === 'agents' ? 4000 : D?.launch.runs.some(r => GOING.includes(r.state)) ? 2500 : Object.values(D?.inbox.going || {}).some(g => g.state === 'soon' || g.state === 'sending') || D?.chief.messages.some(m => m.busy) || D?.guides.some(g => g.steps.some(s => s.asks.some(q => q.busy))) ? 1200 : 10_000);
 }
 readUrl(); refresh();

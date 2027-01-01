@@ -6,6 +6,7 @@
 //   ade.mjs tell <id> "<message>"                   answer or correct an agent
 //   ade.mjs blocks                                 the pieces a step for the owner can be built from
 //   ade.mjs ask <file.json>                        give the owner steps to do by hand
+//   ade.mjs launch                                 ask the owner to put the newest version online
 //   ade.mjs change <step id> <file.json>, remove <id>, answers [list id]
 import fs from 'node:fs';
 let [cmd, a, b, c] = process.argv.slice(2); const { ADE_URL = 'http://127.0.0.1:4750', ADE_KEY = '' } = process.env;
