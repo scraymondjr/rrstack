@@ -6,6 +6,7 @@ Paths of responsibility between the user and the agent.
 
 Covers: UC-01, UC-02, UC-07, UC-08
 Milestone: M1
+Demo: yes
 Handoff: inbound email → agent (autonomous, reversible) → user (only for urgents and escalations)
 
 1. New mail arrives overnight (channel: email).
@@ -19,6 +20,7 @@ This handoff, plus green UC-08 evals, is the M1 exit test.
 
 Covers: UC-03, UC-08
 Milestone: M2
+Demo: yes
 Handoff: agent → user (approval to send)
 
 1. A routine message arrives that needs a short reply.
@@ -30,6 +32,7 @@ Handoff: agent → user (approval to send)
 
 Covers: UC-04, UC-05, UC-06
 Milestone: M2
+Demo: yes
 Handoff: agent → user (accept or decline a proposal; correct a filing)
 
 1. A meeting request arrives. The agent creates a Proposal and asks in chat (UC-04). No calendar write happens.

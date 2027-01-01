@@ -15,7 +15,7 @@ A small set of Markdown and YAML files in the repo describes what the product is
 
 If the repo has no `product/` directory yet, bootstrap first (procedure A). Otherwise start with the procedure that matches the request.
 
-Read `reference/format.md` when writing or editing files, `reference/agentic.md` when the product is an agent or a mixed app (screens plus tools), and `reference/tuning.md` when the model is going stale or use cases feel the wrong size. Templates live in `templates/`. Worked examples live in `examples/`.
+Read `reference/breakdown.md` when deciding what is a use case, a requirement, a milestone, or a project, `reference/format.md` when writing or editing files, `reference/agentic.md` when the product is an agent or a mixed app (screens plus tools), and `reference/tuning.md` when the model is going stale or use cases feel the wrong size. Templates live in `templates/`. Worked examples live in `examples/`.
 
 The companion skill is [product-discovery](../product-discovery/SKILL.md). It checks whether this is the right thing to build, and whether what is being built still matches, before the first spec, during the build, and after launch. Its notes live in `product/discovery/`.
 
@@ -38,7 +38,9 @@ The companion skill is [product-discovery](../product-discovery/SKILL.md). It ch
 
 **The connection:** every use case has a **traceability** block naming the screens or tools, channels, entities, workflows, and policies it touches, plus a **status**: `planned` (agreed, not started), `building` (in progress), `done` (implemented, not yet verified), `verified` (see definition below).
 
-**Milestones** (`product/milestones.md`): a named bundle of use case IDs plus an **exit test**. When defining or re-planning milestones, put first those that retire the biggest unknowns (impact × uncertainty; see [decision-tree](../decision-tree/SKILL.md)), each still the smallest slice that delivers a real outcome. For an agentic product, order this way only among outcomes the agent can perform safely; approval-gated outcomes still wait until the safe loop is verified. Reordering after work starts is a human decision. The current milestone is the first one whose exit test is not ready (not every listed use case is `verified`). When `product/discovery/` exists, the exit test also requires that the latest flow-walk audit has no open drift. New ideas go on the **backlog**, not into the current milestone.
+**Milestones** (`product/milestones.md`): one or more use case IDs, at least one **demo flow**, and an **exit test**. The demo flow is the happy path through what is new, and someone can walk it when the milestone is complete. When defining or re-planning milestones, put first those that retire the biggest unknowns (impact × uncertainty; see [decision-tree](../decision-tree/SKILL.md)), each still the smallest slice that delivers a real outcome. For an agentic product, order this way only among outcomes the agent can perform safely; approval-gated outcomes still wait until the safe loop is verified. Reordering after work starts is a human decision. The current milestone is the first one whose exit test is not ready (not every listed use case is `verified`). When `product/discovery/` exists, the exit test also requires that the latest flow-walk audit has no open drift. New ideas go on the **backlog**, not into the current milestone.
+
+**Projects** (optional, also in `milestones.md`): a larger effort that tracks several milestones together, usually at least two. Most milestones need none.
 
 ## What "verified" means
 
@@ -65,7 +67,7 @@ The script is in this skill at `scripts/status.py` (Python 3.10+, stdlib only). 
 1. Copy `templates/product/` to the repo's `product/` for a classic app. For an agentic product, copy `templates/agentic/` to `product/` instead (policy included). For a mixed app (screens plus an operator agent), start from `templates/product/`, keep `policy.md`, and add tools and channels to `interface.md` — one `product/` tree, not two models.
 2. Copy `templates/AGENTS.md` and `templates/CLAUDE.md` to the repo root. Copy `scripts/status.py` to the repo's `scripts/status.py`.
 3. Optionally copy `templates/claude-commands/` into `.claude/commands/` so `/next-uc` and `/update-model` are available in Claude Code.
-4. Fill `product.yaml` and `direction.md` from what the human told you. Fill data, interface, and workflow (and policy if an agent can act). Write use cases and specs, assign a first milestone, leave the rest on the backlog.
+4. Fill `product.yaml` and `direction.md` from what the human told you. Fill data, interface, and workflow (and policy if an agent can act). Write use cases and specs, assign a first milestone with a demo flow, leave the rest on the backlog.
 5. Run `python scripts/status.py --check`. A brand-new scaffold with no use cases yet should pass and tell you to add one.
 
 ### B. Model an existing idea or codebase
@@ -75,7 +77,7 @@ The script is in this skill at `scripts/status.py` (Python 3.10+, stdlib only). 
 3. Draft the technical files from what actually exists or is explicitly specified. Stay at "what exists."
 4. Write use cases, specs, and flows that cover the stated jobs. Give each a traceability block.
 5. Set statuses **honestly**. A mock, a canvas, a marketing page, or an illustrative screenshot is not `verified`, and is not `done` for the real product. If only a prototype of a slice exists, `building` or a noted prototype-level `done` may be fair; say so in `notes`. Prefer `planned` when nothing runnable exists.
-6. Group use cases into milestones with exit tests taken from the sources, or drafted as open questions if no exit test was written.
+6. Group use cases into milestones, each with a demo flow, and with exit tests taken from the sources, or drafted as open questions if no exit test was written.
 7. Run `python scripts/status.py --check` and fix warnings. Report the next unverified use case, the open questions, and any contradictions you found.
 
 ### C. Session start
@@ -102,7 +104,7 @@ The script is in this skill at `scripts/status.py` (Python 3.10+, stdlib only). 
 ### F. Milestone or release check
 
 1. Run `python scripts/status.py`. The current milestone's exit test is ready only when every listed use case is `verified` and `--check` is clean.
-2. Walk the flows named in the exit test. If a flow fails, the milestone is not ready even if statuses say `verified` — fix the gap or revert the status.
+2. Walk the milestone's demo flow and the flows named in the exit test. If a flow fails, the milestone is not ready even if statuses say `verified` — fix the gap or revert the status.
 3. When `product/discovery/` exists, read the latest flow-walk audit in `product/discovery/audits/`. Open drift means the milestone is not ready.
 4. When `product/diagrams/` exists, make the milestone's `diagram_updates` and check them against what was built, using [project-diagrams](../project-diagrams/SKILL.md). Until then the milestone is not ready.
 5. If it is ready, stop and release, or ask the human whether to open the next milestone. When `product/discovery/` exists, record their go / reshape / stop call in `product/discovery/decisions.md`. Do not pull backlog items in to "use the time."

@@ -9,6 +9,7 @@ groups change, or when the deployment rules the page repeats have changed.
 """
 
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -31,6 +32,31 @@ def plain(text: str) -> str:
     text = re.sub(r"\s*Needs \[one line[^\]]*\]\([^)]*\)\.?", "", text)
     text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
     return re.sub(r"[`*]", "", text)
+
+
+def example_product() -> dict:
+    """The invoicing example, for the "How a product breaks down" page."""
+    skill = ROOT / "core/skills/product-model"
+    sys.dont_write_bytecode = True
+    spec = importlib.util.spec_from_file_location("status", skill / "scripts/status.py")
+    status = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(status)
+    product = skill / "examples/invoicing-app/product"
+    meta = status.load_milestones(product)
+    cases = {}
+    for uc in status.load_use_cases(product):
+        rules = re.findall(r"^## AC-\d+: (.+)$", (product / f"functional/specs/{uc['id']}.md").read_text(), re.M)
+        cases[uc["id"]] = [uc["title"], uc["statement"], rules]
+    demos = {}
+    for flow in re.split(r"^## F-\d+: ", (product / "functional/flows.md").read_text(), flags=re.M)[1:]:
+        if "\nDemo: yes\n" in flow:
+            steps = [re.sub(r" \([^)]*UC-[^)]*\)", "", s) for s in re.findall(r"^\d+\. (.+)$", flow, re.M)]
+            demos.setdefault(re.search(r"^Milestone: (\S+)$", flow, re.M)[1], [flow.split("\n", 1)[0], steps])
+    return {
+        "cases": cases,
+        "milestones": [[m["id"], m["name"], m["use_cases"], *demos[m["id"]]] for m in meta["milestones"]],
+        "project": meta["projects"][0]["name"],
+    }
 
 
 def main() -> None:
@@ -88,7 +114,7 @@ def main() -> None:
     OUT.mkdir()
     for name in ("index.html", "site.css", "map.js", "factory.js", "pages.js"):
         shutil.copy(SITE / name, OUT / name)
-    data = {"sha": sha, "skills": skills, "groups": list(groups.values()), "brain": brain, **content}
+    data = {"sha": sha, "skills": skills, "groups": list(groups.values()), "brain": brain, "example": example_product(), **content}
     (OUT / "data.js").write_text("const DATA=" + json.dumps(data, ensure_ascii=False, separators=(",", ":")) + ";\n")
     print(f"built _site/: {len(skills)} skills, {len(brain)} ideas")
 

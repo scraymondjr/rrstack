@@ -13,6 +13,11 @@ milestones:
     #   architecture: no change
     #   infrastructure: no change
     #   product_map: no change
+# Only when a larger effort needs two or more milestones tracked together:
+# projects:
+#   - id: P1
+#     name: What the larger effort achieves
+#     milestones: [M1, M2]
 backlog:
   use_cases: []
   ideas:
@@ -21,7 +26,8 @@ backlog:
 
 # Milestone notes
 
-A milestone is a named bundle of use cases plus an exit test. Copy
+A milestone is one or more use cases, a demo flow in
+`functional/flows.md`, and an exit test. Copy
 `functional/use-cases/_template.yaml` to a `UC-NN-short-slug.yaml` file,
 fill it in, and list the ID here. When `product/discovery/` exists, that
 exit test also requires that the latest flow-walk audit has no open

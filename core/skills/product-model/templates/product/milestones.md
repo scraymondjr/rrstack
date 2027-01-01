@@ -15,6 +15,11 @@ milestones:
   #   name: Next outcome
   #   use_cases: []
   #   exit_test: ""
+# Only when a larger effort needs two or more milestones tracked together:
+# projects:
+#   - id: P1
+#     name: What the larger effort achieves
+#     milestones: [M1, M2]
 backlog:
   use_cases: []
   ideas:
@@ -23,7 +28,7 @@ backlog:
 
 # Milestone notes
 
-A milestone is a named bundle of use cases plus an exit test. The status script treats the first milestone that is not exit-test ready as the current one. When `product/discovery/` exists, that exit test also requires that the latest flow-walk audit has no open drift. Add use case files under `functional/use-cases/`, then list their IDs here. New ideas go under `backlog`, not into the current milestone.
+A milestone is one or more use cases, a demo flow in `functional/flows.md`, and an exit test. The status script treats the first milestone that is not exit-test ready as the current one. When `product/discovery/` exists, that exit test also requires that the latest flow-walk audit has no open drift. Add use case files under `functional/use-cases/`, then list their IDs here. New ideas go under `backlog`, not into the current milestone.
 
 ## M1: First useful outcome
 
