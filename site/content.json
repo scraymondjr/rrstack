@@ -1,0 +1,24 @@
+{
+  "ride": [
+    ["product-discovery", "Is this the right thing to build?", "“I save articles and never read them. Build a reading list.”", "Riskiest guess: a reminder will bring people back to read"],
+    ["decision-tree", "How much planning does it deserve?", "A whole app built on that guess is a big bet", "Test one Sunday email first, then decide go or no-go"],
+    ["product-model", "What exactly is it?", "The email worked. Go", "One use case: “Get one saved article back on Sunday”, with its data and steps"],
+    ["prompt-breakdown", "Did the agent understand?", "A request to build that use case", "The intent in a few lines, before any code"],
+    ["multi-agent-build", "How many agents does it need?", "A spec that fits in one session", "One agent builds it. No team needed"],
+    ["ui-craft", "What can be cut?", "A screen with folders, tags and ratings", "One article and one Read button"],
+    ["review-lenses", "How could it fail in real use?", "A change that passes its tests", "Found: a dead link sends an empty email. Fixed"],
+    ["pr-description", "Can you approve it from a phone?", "A finished, reviewed change", "A short summary with a screenshot, ready for your yes"]
+  ],
+  "people": [
+    [0, "Choose problems", "Find, compare and pick the user problems worth solving. Drop the rest.", "What is worth building, and why", ["product-discovery", "problem-lenses"]],
+    [1, "Instrument usage", "Build and maintain event tracking, dashboards and experiments.", "Which questions the data must answer", []],
+    [2, "Diagnose bugs", "Trace crashes, regressions and error alerts to causes. Suggest fixes.", "Severity, and approving the fix", ["be-unreasonable"]],
+    [0, "Polish the experience", "Adjust flows, wording, layout and defaults until it feels right.", "Taste: when it feels right", ["ui-craft", "better-microcopy"]],
+    [1, "Review changes", "Check designs and code early for bugs, security and accessibility risks.", "Which findings matter, and accepting risk", ["review-lenses", "ux-review"]],
+    [1, "Prototype ideas", "Turn ideas and new capabilities into something users can try.", "Which idea to test, and with whom", ["solution-shootout"]],
+    [1, "Build features", "Develop working features, with tests, in the product’s code.", "What “done” means, and approving the merge", ["prompt-breakdown", "multi-agent-build"]],
+    [0, "Plan launches", "Set success measures, forecast load and support, decide go or no-go.", "The launch call and its consequences", ["decision-tree"]],
+    [0, "Talk to users", "Interview and watch real users to learn what they need and why.", "Trust, listening, noticing what goes unsaid", ["product-discovery"]],
+    [0, "Judge results", "Assess shipped features for user value, cost and side effects.", "Keep, change or remove", ["product-discovery"]]
+  ]
+}

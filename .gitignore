@@ -26,3 +26,4 @@ id_ecdsa
 .privacy-denylist.local
 
 /dist/
+/_site/

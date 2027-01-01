@@ -1,0 +1,39 @@
+name: pages
+
+# Publishes site/ to GitHub Pages. It follows ci instead of push, because a merge
+# by merge-gate does not start a push run on main.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+
+jobs:
+  deploy:
+    # A pull request's ci run never publishes, whatever its branch is called.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Always the latest main, so re-running an old ci run cannot bring back an old site.
+          ref: main
+          persist-credentials: false
+      - run: python3 site/build.py
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5

@@ -53,6 +53,7 @@ python bin/check-privacy
 python bin/check-privacy --self-test
 python bin/merge-gate --self-test
 python bin/enroll-repos --self-test
+python site/build.py
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/invoicing-app
 python core/skills/product-model/scripts/status.py --check core/skills/product-model/examples/inbox-triage-agent
 ```
