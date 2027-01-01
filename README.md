@@ -4,6 +4,8 @@
 
 The skills and working knowledge I, Stephen Raymond Jr, use to build products and businesses with AI agents. It covers the whole loop: deciding what to build, modeling the product, running several agents on one repo, and verifying what they made.
 
+**[See it as a map you can ride](https://scraymondjr.github.io/rrstack/)**, or read on.
+
 It has two parts:
 
 - **Skills** an agent can run, in the open [Agent Skills](https://agentskills.io) format, so the same folder works in Claude Code, Codex, Cursor, and any other client that reads `SKILL.md`.
@@ -180,10 +182,11 @@ brain/        principles, patterns, ideas, and source notes
 references/   one short note per external source, never a full copy
 templates/    scaffolding copied into a project repo
 tooling/      copy-in linters and checks for a target repo
+site/         the GitHub Pages site, rebuilt from this repo after every merge
 bin/          sync, package, new-skill, validate, check-privacy, smoke-sync, merge-gate, enroll-repos
 ```
 
-`brain/`, `references/`, `templates/`, and `tooling/` are not installed by `bin/sync` or the plugin. [`templates/skill/SKILL.md`](templates/skill/SKILL.md) is the blank skill `bin/new-skill` copies. [`tooling/react/no-use-effect/`](tooling/react/no-use-effect/README.md) is a copy-in linter that fails CI when a React project uses `useEffect`; copy it into a repo that has opted in instead of installing it globally.
+`brain/`, `references/`, `templates/`, `tooling/`, and `site/` are not installed by `bin/sync` or the plugin. [`templates/skill/SKILL.md`](templates/skill/SKILL.md) is the blank skill `bin/new-skill` copies. [`tooling/react/no-use-effect/`](tooling/react/no-use-effect/README.md) is a copy-in linter that fails CI when a React project uses `useEffect`; copy it into a repo that has opted in instead of installing it globally.
 
 ## Install and sync
 
