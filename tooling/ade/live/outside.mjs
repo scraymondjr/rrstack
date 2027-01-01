@@ -11,7 +11,7 @@ const cut = (s, n) => String(s || '').trim().slice(0, n);
 const PRODUCT = S('Product ID from briefing'), PROJECT = S('Project ID from status. Leave out for the main one');
 
 /** What to call a caller no open chat was found for. A tool such as python or node says nothing about who ran it, and neither does a bare version number. */
-export const NOT_KNOWN = 'An agent, chat not known', TOOL = /^(?:(?:python|ipython|pypy|node|nodejs|deno|bun|bunx|npm|npx|tsx|uv|uvx|ruby|perl|php|java|curl|wget|bash|zsh|sh|dash|ksh|fish|env|mainthread)?[\d.]*|an agent)$/i;
+export const NOT_KNOWN = 'An agent, chat not known', TOOL = /^(?:(?:python|ipython|pypy|node|nodejs|deno|bun|bunx|npm|npx|tsx|uv|uvx|ruby|perl|php|java|go|curl|wget|http|bash|zsh|sh|dash|ksh|tcsh|fish|pwsh|osascript|env|mainthread)?[\d.]*t?(?:-intel64)?(?:\.exe)?|an agent)$/i;
 /** The same for who made an older record, which may still hold such a name. */
 export const madeBy = by => TOOL.test((String(by || '').match(/^The session "(.*)"$/) || [])[1] ?? '-') ? NOT_KNOWN : by;
 
@@ -22,7 +22,7 @@ export const programAt = (port, to) => new Promise(ok => execFile(LSOF, ['-nP', 
 }));
 /** The programs that started this one, nearest first. */
 const startedBy = pid => new Promise(ok => execFile('/bin/ps', ['-A', '-o', 'pid=', '-o', 'ppid='], { timeout: 5000, maxBuffer: 8e6, env: { LC_ALL: 'C' } }, (e, out) => {
-  const up = new Map(String(out || '').trim().split('\n').map(l => l.trim().split(/\s+/).map(Number))), L = []; while (L.length < 12 && up.get(pid) > 1) L.push(pid = up.get(pid)); ok(L);
+  if (e) return ok(null); const up = new Map(String(out || '').trim().split('\n').map(l => l.trim().split(/\s+/).map(Number))), L = []; while (L.length < 12 && up.get(pid) > 1) L.push(pid = up.get(pid)); ok(L);
 }));
 
 export function makeOutside(cfg, { sources, drive, guides = null, edits = null, reads = {} }) {
@@ -78,7 +78,7 @@ export function makeOutside(cfg, { sources, drive, guides = null, edits = null, 
       const open = (await sources.state()).chats; let c = program && open.find(x => x.pid === program.pid);
       if (program && !c && !(Date.now() - notChat.get(program.pid) < 60_000)) {
         const [L, up] = await Promise.all([sources.freshChats(), startedBy(program.pid)]); // read now, so a chat opened a moment ago is not taken for the one that started it
-        c = [program.pid, ...up].map(pid => L.find(x => x.pid === pid)).find(Boolean); c = c && open.find(x => x.id === c.id) || c; if (!c) notChat.set(program.pid, Date.now());
+        const failed = !up || !L.length && open.length; c = [program.pid, ...up || []].map(pid => (L.length ? L : open).find(x => x.pid === pid)).find(Boolean); c = c && open.find(x => x.id === c.id) || c; if (!c && !failed) notChat.set(program.pid, Date.now());
       }
       const said = cut(String(c?.name || program?.name || '').replace(/["\u0000-\u001f\u007f]/g, ' '), 60), name = c ? said || 'Unnamed chat' : TOOL.test(said) ? NOT_KNOWN : said;
       return { id: c ? 'agent:' + c.id : program ? `agent:${said}:${program.pid}:${program.since || ''}` : '', name, chat: c || null };
