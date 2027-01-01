@@ -504,9 +504,9 @@ function came(r, p, id) {
   const all = few(r.decisions, d => line1(open('choice', p + '|' + d.i), `${esc(d.title)}<small>Written decision</small>`, '')) + prs(r.prs) + commits(r.commits) + few(files, f => out(f.url, `${esc(lastName(f.file))}<small>${/\.html?$/i.test(f.file) ? 'Page' : 'File'}</small>`, '')) + (pics.length ? `<div class="grid">${few(pics, pic)}</div>` : '');
   return `${top}<div class="came">${all || none('No commits or files found for this.')}` + (r.later.prs.length + r.later.commits.length ? `<h3>Later in the same chat</h3><p class="m">Not known to come from this.</p>${prs(r.later.prs)}${commits(r.later.commits)}` : '') + '</div>';
 }
-const SAID = r => `<h2>What was said</h2>${r?.said?.some(x => x.id) ? '<p class="m">Your exact words. Press one to read it in full.</p>' : ''}`;
+const SAID = r => `<h2>What was said</h2>${r?.said?.some(x => x.id) ? '<p class="m">Words in quotes are exactly yours. Press one to read it in full.</p>' : ''}`;
 /** One exchange in the owner's own words, opening in full. Without a clear match, its summary. */
-const saidRow = (t, q, x) => x?.id ? row(open('past', t.chat + '|' + x.id), esc(short(x.words)) + (x.more ? '…' : ''), esc(q.gist), when(q.at)) : `<div class="row"><span>${esc(q.ask)}<p>${esc(q.gist)}</p>${x ? '<small class="m">Summary only. The exact message could not be found for certain.</small>' : ''}</span><i>${when(q.at)}</i></div>`;
+const saidRow = (t, q, x) => x?.id ? row(open('past', t.chat + '|' + x.id), `“${esc(short(x.words))}${x.more ? '…' : ''}”`, esc(q.gist), when(q.at)) : `<div class="row"><span>${esc(q.ask)}<p>${esc(q.gist)}</p>${x ? '<small class="m">Summary only. The exact message could not be found for certain.</small>' : ''}</span><i>${when(q.at)}</i></div>`;
 const ITEM = {
   map(id) { return ['How it all connects', mapPage(id)]; },
   view(id) {
