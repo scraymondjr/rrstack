@@ -458,7 +458,7 @@ test('each always-high kind is found by code, and a reviewer that says low canno
   is(/may put/, ok, { tree: ['vercel.json'] }); is(/too large/, ok, { partial: true }); is(/GitHub wants/, ok, { approval: true }); is(/main branch/, ok, { main: false });
   // And the rest stays low, or the owner would be asked about everything
   for (const r of [{}, flow('push:\n    tags: [v*]'), flow('pull_request:'), flow('push:', 'npm test'), yaml('launch: npm run deploy\nonline: https://a.example.com/v'), { tree: ['examples/vercel.json'] }]) assert.deepEqual(always({ files: ok, repo: { ...OPENLY, ...r } }), []);
-  for (const f of [change('src/author.ts', 'const designing = 1'), change('README.md', 'How to delete from a list and log in'), change('b.html', '<a role="button">')]) assert.deepEqual(always({ files: [f], repo: OPENLY }), [], f.file);
+  for (const f of [change('src/author.ts', 'const designing = 1'), change('README.md', 'How to delete from a list and log in'), change('b.html', '<a role="button">'), change('b.js', 'getSelection().removeAllRanges()')]) assert.deepEqual(always({ files: [f], repo: OPENLY }), [], f.file);
   assert.deepEqual(always({ files: [change('README.md', `https://github.com/a/b/tree/${'a1'.repeat(20)}`)], repo: OPENLY }), []);
   assert.deepEqual([judge([], FINE).risk, judge([], FINE).next], ['low', 'merge']);
 });
