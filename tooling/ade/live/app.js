@@ -307,9 +307,21 @@ function card(p) {
   const o = D.outcomes.find(x => x.p === p.id && x.text), c = p.commits[0], x = cover(p), at = `data-go="today" data-p="${esc(p.id)}"`;
   return `<button class="card" ${at}><span class="pic">${x ? `<img loading="lazy" alt="" src="${src(p.id, x.file)}">` : `<em>${esc(p.name[0].toUpperCase())}</em>`}</span><span class="in"><span class="nm"><b>${esc(p.name)}</b><i class="${n ? 'w' : busy.length ? 'on' : ''}">${n ? 'Needs you' : busy.length || D.drive.runs.some(r => r.p === p.id && ['starting', 'working'].includes(r.state)) ? 'Working' : day(p.last)}</i></span><span class="clip m">${esc(o && (!c || o.at >= c.at - 36e5) ? o.text : c?.text || 'Nothing in 30 days')}</span></span></button>`;
 }
+// What is in this product's folder and its other copies, and whether any of it could be lost. The person does not work with branches, so none are named.
+const COPY = { unsaved: ['Not saved', 'w'], local: ['Only on this Mac', 'w'], unread: ['Not known', 'w'], waiting: ['Waiting to merge', ''], saved: ['Saved', ''] };
+function copies(p) {
+  const W = p.work, on = p.repo ? 'GitHub' : 'its online copy', title = 'Work on this Mac'; if (!W) return panel(title, none(W === null ? 'This could not be read, so some work here may not be saved.' : 'Reading...'));
+  const only = x => `${many(x.only, 'commit')} only on this Mac`, say = x => ({ unsaved: () => `${many(x.files, 'file')} changed and not committed${x.only ? `, and ${only(x)}` : ''}.${x.at ? ` Last commit ${low(day(x.at))}${sameDay(x.at, D.now) ? ' at ' + when(x.at) : ''}.` : ''}`, local: () => `${only(x)}.${x.unsure ? ' GitHub could not be asked if they were merged.' : ''}`, unread: () => 'This could not be read, so it may hold work that is not saved.',
+    waiting: () => `Pull request ${x.pr}`, saved: () => `Saved on ${on}${x.unsure ? '. GitHub could not be asked about a pull request.' : p.repo ? ', with no open pull request.' : '.'}` })[x.state]();
+  const line = x => { const [t, tone] = COPY[x.state], [tag, at] = x.state !== 'waiting' ? ['div', ''] : p.prs.some(y => y.n === x.pr) ? ['button', open('pr', p.id + '|' + x.pr)] : ['a', `href="${esc(/^https:\/\/github\.com\//.test(x.url) ? x.url : '#')}" target="_blank" rel="noreferrer"`]; // an old one is not listed in the app
+    return `<${tag} class="row" ${at}><span><b>${esc(x.title) || 'No commits yet'}</b><p>${say(x)}</p>${tone ? `<small>${x.main ? 'Main folder, ' : ''}${esc(x.dir)}</small>` : ''}</span><i class="${tone}">${t}</i></${tag}>`; };
+  const risk = W.gone || W.lines.some(x => COPY[x.state][1]), plain = t => `<div class="row"><span>${t}</span></div>`;
+  return panel(title, (risk ? '' : plain(`Everything here is saved on ${on}.`)) + W.lines.map(line).join('') + (W.gone ? plain(`${many(W.gone, 'copy', 'copies')} whose ${W.gone === 1 ? 'folder is' : 'folders are'} gone. Commits made there are not known to be on ${on}.`) : '') + (W.done ? plain(W.done === 1 ? '1 finished copy. Its work is merged and nothing in it is unsaved.' : `${W.done} finished copies. Their work is merged and nothing in them is unsaved.`) : '') + (p.sub ? `<p class="m">This covers only this product's part of the main folder. Other copies of the repo are shared with other products and are not listed.</p>` : ''));
+}
 // Any agent on this Mac can use the ADE's tools. This shows what they did.
 const agents = () => {
-  const A = D.access.log.filter(e => !V.p || inside(e.p)).reverse(), did = L => L.map(e => `<div class="line"><span>${esc(e.text.replace(/ \([\w#-]+\)(?=\.)/, ''))}<small>${esc(e.name)}</small></span><i>${when(e.at)}</i></div>`).join(''), E = A.filter(e => !e.no).slice(0, 20), R = A.filter(e => e.no).slice(0, 5);
+  const by = e => { const c = e.chat && D.chats.find(x => x.id === e.chat); return c ? `<button class="a" ${open('chat', c.id)}>${esc(c.name)}</button>` : esc(e.name); };
+  const A = D.access.log.filter(e => !V.p || inside(e.p)).reverse(), did = L => L.map(e => `<div class="line"><span>${esc(e.text.replace(/ \([\w#-]+\)(?=\.)/, ''))}<small>${by(e)}</small></span><i>${when(e.at)}</i></div>`).join(''), E = A.filter(e => !e.no).slice(0, 20), R = A.filter(e => e.no).slice(0, 5);
   return panel('What your agents did here', (did(E) || none('Nothing yet. Any of your agents on this Mac can use the ADE.')) + (R.length ? `<h3>Did not work</h3>${did(R)}` : ''));
 };
 const PAGE = {
@@ -360,9 +372,7 @@ ${T.length ? panel('Recently talked about', T.slice(0, 3).map(t => line1(open('t
   },
   system() {
     const now = one() && running(scope()[0]);
-    return diagrams('system') + (now || '') + inventory() + scope().map(p => {
-      return (one() ? panel('Working copies', `<div class="row"><span><b>${esc(p.branch) || 'No branch'}</b><p>${esc(p.dir)}</p></span><i>${p.unsaved ? many(p.unsaved, 'file') + ' not committed' : 'All committed'}</i></div>${p.copies.map(t => `<div class="row"><span><b>${esc(t.branch) || 'No branch'}</b><p>${esc(t.dir)}</p></span><i></i></div>`).join('')}`) : '');
-    }).join('') + agents();
+    return diagrams('system') + (now || '') + inventory() + (one() ? copies(one()) : '') + agents();
   },
   inventory,
   knowledge() {

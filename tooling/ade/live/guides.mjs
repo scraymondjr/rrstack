@@ -10,6 +10,7 @@ import { answer, answers, build, filesOf, inWords, plainLink } from './blocks.mj
 import { claudeEnv, speak } from './chief.mjs';
 import { filesIn } from './sources.mjs';
 import { herdr } from './harness.mjs';
+import { NOT_KNOWN, TOOL } from './outside.mjs';
 import { watch } from './trace.mjs';
 
 const S = { type: 'string' }, arr = items => ({ type: 'array', items }), obj = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
@@ -66,6 +67,7 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
   const need = (v, k) => { if (typeof v !== 'string' || !v.trim()) throw new Error(`"${k}" is missing.`); return v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim(); };
   const tidy = make => { try { return make(); } catch (e) { sweep(); throw e; } }; // a refused step leaves no pictures behind
   const mineOf = (from, id) => { const g = G.list.find(x => x.from === from && (x.id === id || x.steps.some(s => s.id === id))); if (!g) throw new Error('That is not a list you made.'); return g; };
+  const nameOf = g => g.from?.startsWith('agent:') && !g.chat && TOOL.test(g.name) ? NOT_KNOWN : g.name;
   /** Hand answers to the chat that asked, as soon as it is free. One without a chat reads them itself. */
   async function deliver() {
     for (const g of G.list.filter(x => x.from && x.chat)) for (const s of g.steps.filter(x => x.deliver)) {
@@ -116,10 +118,10 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
     value(id, sid, k, v) { const s = step(id, sid)[1]; (s.values ||= {})[k] = answer(s.blocks?.[k], v); save(); },
     async answer(id, sid, values) {
       const [g, s] = step(id, sid); for (const [k, v] of Object.entries(values || {})) (s.values ||= {})[k] = answer(s.blocks?.[k], v);
-      s.result = answers(s); s.answered = Date.now(); s.done = true; s.deliver = !!g.chat; save(); await deliver(); return s.told ? `Sent to "${g.name}".` : s.deliver ? `Saved. "${g.name}" gets it when it stops working.` : `Saved. "${g.name}" can read it here.`;
+      s.result = answers(s); s.answered = Date.now(); s.done = true; s.deliver = !!g.chat; save(); await deliver(); return s.told ? `Sent to "${g.name}".` : s.deliver ? `Saved. "${g.name}" gets it when it stops working.` : `Saved. "${nameOf(g)}" can read it here.`;
     },
     all: () => G.list, get: id => G.list.find(g => g.id === id), save,
-    view: () => G.list.map(({ dir, from, ...g }) => ({ ...g, made: !!from, sent: g.sent || (from && g.steps.every(s => s.done) ? Math.max(g.at, ...g.steps.map(s => s.answered || 0)) : 0), steps: g.steps.map(({ later, ...s }) => later && (!later.until || later.until > Date.now()) ? { ...s, later } : s) })),
+    view: () => G.list.map(({ dir, from, ...g }) => ({ ...g, name: nameOf({ ...g, from }), made: !!from, sent: g.sent || (from && g.steps.every(s => s.done) ? Math.max(g.at, ...g.steps.map(s => s.answered || 0)) : 0), steps: g.steps.map(({ later, ...s }) => later && (!later.until || later.until > Date.now()) ? { ...s, later } : s) })),
     drop(id) { G.list = G.list.filter(g => g.id !== id); save(); },
     file: as => G.list.some(g => g.steps.some(s => s.files?.some(f => f.as === as) || filesOf(s).includes(as))) ? path.join(shelf, as) : null,
     /** A picture of a step's phone link. Drawn on this Mac, and never for a link that seems to carry a secret. */
