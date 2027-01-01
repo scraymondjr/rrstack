@@ -24,7 +24,7 @@ online: https://app.example.com/version.json # optional; an address that says wh
 
 `launch`, `launch_in` and `online` let a tool put the product online when the owner says so.
 
-- `launch` is one command. A tool reads it from the main branch only, and runs it in a clean copy of the commit that goes online. So nothing is installed yet, and files that are not committed are not there. Never put a key in it.
+- `launch` is one command. A tool reads it from the main branch only, and runs it in a clean copy of the commit that goes online. So nothing is installed yet, and files that are not committed are not there, such as a saved link to a hosting project. Put `npm ci` and the project and service flags in the command. Never put a key in it. A variable such as `$DEPLOY_TOKEN` is fine.
 - Write `launch: on merge` when a merge already puts the product online by itself.
 - `launch_in` starts at the folder that holds `product/`, and must stay inside it. Leave it out to run there.
 - `online` returns JSON with the full commit as `commit`, `sha` or `version`, such as `{"commit": "4f2a..."}`. Without it, nothing can confirm which version is online.

@@ -164,13 +164,14 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces, li
     me.stdin.end(said);
     return m.id;
   }
+  const product = async id => { const p = (await sources.state()).products.find(x => x.id === id); if (!p) throw new Error('No such product.'); return p; };
   async function act(id, send, text, seen) {
     const a = S.actions.find(x => x.id === id);
     if (!a || !['waiting', 'failed'].includes(a.state)) throw new Error('That was already handled.');
     if (!send) { a.state = 'dropped'; save(); return; }
     if (typeof text === 'string' && text.trim()) a.text = text.trim();
     a.state = 'sending'; a.was = a.result; a.result = ''; save();
-    try { a.result = a.kind === 'reply' ? await sendTo(a.chat, a.text, a.seenAt) : a.kind === 'launch' ? await launch.start((await sources.state()).products.find(p => p.id === a.product) || {}, seen, 'Chief of staff') : a.kind === 'goal' ? (await drive.set(a.product, { goal: a.text }), 'Saved as the goal.') : await drive.work(a.product, cut(a.what, 90), a.text, /ignore-local|would not see/.test(a.was || '')); a.state = 'sent'; }
+    try { a.result = a.kind === 'reply' ? await sendTo(a.chat, a.text, a.seenAt) : a.kind === 'launch' ? await launch.start(await product(a.product), seen, 'Chief of staff') : a.kind === 'goal' ? (await drive.set(a.product, { goal: a.text }), 'Saved as the goal.') : await drive.work(a.product, cut(a.what, 90), a.text, /ignore-local|would not see/.test(a.was || '')); a.state = 'sent'; }
     catch (e) { a.state = 'failed'; a.result = e.message; }
     save();
   }

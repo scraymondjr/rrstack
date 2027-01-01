@@ -261,7 +261,7 @@ function running(p) {
 
 // ---------- putting a product online: what is not online yet, and the card that shows exactly what a press would launch
 const plans = {}, GOING = ['starting', 'running', 'checking'], LSTATE = { starting: 'Starting', running: 'Launching', checking: 'Checking that it is online', online: 'Online', failed: 'Failed', ended: 'Finished, not confirmed' }, LTONE = { online: 'ok', failed: 'w', ended: 'w' };
-let launching = '', launchErr = {}, cardAt = {}; const cardKey = (...x) => x.join('|'); // whose card is open, what went wrong on a press, and since when each card shows what it shows
+let launching = '', launchErr = {}; const cardAt = {}, cardKey = (...x) => x.join('|'); // whose card is open, what went wrong on a press, and since when each card shows what it shows
 const lastRun = id => D.launch.runs.findLast(r => r.p === id), wantsLaunch = id => D.launch.asks.filter(a => a.p === id).length;
 async function readPlan(id, fresh) {
   const k = plans[id] ||= {}, r = lastRun(id), key = r ? r.id + r.state : ''; if (k.job) { await k.job; if (!fresh) return; } if (!fresh && k.key === key && k.at > Date.now() - 60_000) return; k.key = key;
@@ -272,7 +272,7 @@ function paintLaunch(id) { if (!getSelection().isCollapsed) return; for (const e
 /** kind: "line" on the Overview, "page" on System, "ask" for an agent's request, "act" for one the chief of staff prepared. */
 function launchBox(id, kind, ref = '') {
   readPlan(id); const k = plans[id], x = k.x, r = lastRun(id), on = r && GOING.includes(r.state), card = kind === 'ask' || kind === 'act', box = h => `<div class="lbox ${h ? 'on-' + kind : ''}" data-plan="${esc(id)}" data-kind="${kind}" data-ref="${esc(ref)}">${h}</div>`;
-  if (!x) return box(k.lost && (card || x) ? '<p class="warn">Unknown. The check did not finish.</p>' : card ? `<p class="m">${x === null ? 'This product has no launch command on its main branch.' : 'Checking what would go online...'}</p>${x === null ? launchNo(kind, ref) : ''}` : '');
+  if (!x) return box(k.lost && card ? '<p class="warn">Unknown. The check did not finish.</p>' : card ? `<p class="m">${x === null ? 'This product has no launch command on its main branch.' : 'Checking what would go online...'}</p>${x === null ? launchNo(kind, ref) : ''}` : '');
   if (card || launching === id && !on) return box(launchCard(id, x, kind, ref));
   const say = x.state === 'Behind' ? x.count ? `${many(x.count, 'change')} ${x.count === 1 ? 'is' : 'are'} not online yet` : 'Only other parts of the repo changed since the version online' : x.state, sub = x.state === 'Unknown' ? esc(x.why) + '.' : x.state === 'Up to date' ? `${esc(x.commit.slice(0, 7))} ${esc(x.text)}` : '', full = kind === 'page';
   const ran = r && (on || r.state === 'failed' || r.state === 'ended') ? `<div class="ran"><span><b>${on ? '' : 'Last launch: '}${esc(r.commit.slice(0, 7))} ${esc(r.text)}</b><em class="pill ${LTONE[r.state] || 'on'}">${r.waiting ? 'Waiting for you' : LSTATE[r.state]}</em></span>${r.waiting ? `<p class="warn">It seems to be waiting for you: ${esc(r.waiting)}</p>` : r.note ? `<p class="${r.state === 'failed' ? 'w' : 'm'}">${esc(r.note)}</p>` : ''}${full && r.lines.length ? `<pre>${esc(r.lines.join('\n'))}</pre>` : ''}<p>${r.terminal && D.terms.some(t => t.t === r.terminal) ? `<button class="btn ${r.waiting ? 'main' : ''}" data-term="${esc(r.terminal)}">Open its terminal</button>` : ''}${full || on || !r.lines.length ? '' : '<button class="btn" data-go="system">See the last lines</button>'}</p></div>` : '';
@@ -281,8 +281,8 @@ function launchBox(id, kind, ref = '') {
 const changed = x => `<ul>${x.changes.map(c => `<li>${esc(c.text)} <small>${esc(c.h)}</small></li>`).join('')}${x.count > x.changes.length ? `<li class="m">and ${x.count - x.changes.length} older</li>` : ''}</ul>`;
 const launchNo = (kind, ref) => kind === 'act' ? `<button class="btn" data-drop="${esc(ref)}">Don't launch</button>` : kind === 'ask' ? `<button class="btn" data-launchno="${esc(ref)}">Dismiss</button>` : '<button class="btn" data-launchshut>Not now</button>';
 function launchCard(id, x, kind, ref) {
-  const seen = JSON.stringify({ commit: x.commit, command: x.command, dir: x.dir }), p = D.products.find(y => y.id === id), fact = (a, b) => `<div class="fact"><span class="m">${a}</span><span>${b}</span><span></span></div>`, at = cardKey(id, kind, ref), shows = seen + x.refuse; if (cardAt[at]?.shows !== shows) cardAt[at] = { shows, at: Date.now() };
-  return `${x.commit ? `<h3>What goes online</h3>${fact('Version', `${esc(x.text)}<br><a href="https://github.com/${esc(p?.repo)}/commit/${esc(x.commit)}" target="_blank" rel="noopener noreferrer"><code>${esc(x.commit)}</code></a>`)}${fact('Changes', x.since ? `${x.online ? '' : 'Since the last launch from here:'}${x.count ? changed(x) : ' None in this product\'s own folder'}` : `Not known. ${esc(x.why)}.`)}${fact('Checks', { passed: 'Passed', failed: '<b class="w">Failed</b>', running: 'Still running', none: '<b class="w">Nothing has tested this version</b>' }[x.checks])}${x.command ? fact('Command', `<pre>${esc(x.command)}</pre><small>Runs in ${x.dir ? `${esc(x.dir)}, in ` : ''}a clean copy of this version</small>`) : ''}${x.was ? `<p class="warn">The command changed since the last launch. It was: <code>${esc(x.was)}</code></p>` : ''}` : ''}${launchErr[id] || x.refuse ? `<p class="warn">${esc(launchErr[id] || x.refuse)}</p>` : ''}<p>${x.state === 'Up to date' || x.how === 'merge' ? '' : `<button class="btn main" ${x.refuse ? 'disabled' : ''} data-launchgo="${esc(id)}" data-kind="${kind}" data-ref="${esc(ref)}" data-seen="${esc(seen)}">Launch it now</button>`}${launchNo(kind, ref)}</p>`;
+  const seen = JSON.stringify({ repo: x.repo, commit: x.commit, command: x.command, dir: x.dir }), fact = (a, b) => `<div class="fact"><span class="m">${a}</span><span>${b}</span><span></span></div>`, at = cardKey(id, kind, ref), shows = seen + x.refuse; if (cardAt[at]?.shows !== shows) cardAt[at] = { shows, at: Date.now() };
+  return `${x.commit ? `<h3>What goes online</h3>${fact('Repo', `${esc(x.repo)}${x.wasRepo ? `<br><b class="w">The last launch was from ${esc(x.wasRepo)}</b>` : ''}`)}${fact('Version', `${esc(x.text)}<br><a href="https://github.com/${esc(x.repo)}/commit/${esc(x.commit)}" target="_blank" rel="noopener noreferrer"><code>${esc(x.commit)}</code></a>`)}${fact('Changes', x.since ? `${x.online ? '' : 'Since the last launch from here:'}${x.count ? changed(x) : ' None in this product\'s own folder'}` : `Not known. ${esc(x.why)}.`)}${fact('Checks', { passed: 'Passed', failed: '<b class="w">Failed</b>', running: 'Still running', none: '<b class="w">Nothing has tested this version</b>' }[x.checks])}${x.command ? fact('Command', `<pre>${esc(x.command)}</pre><small>Runs in ${x.dir ? `${esc(x.dir)}, in ` : ''}a clean copy of this version</small>`) : ''}${x.was ? `<p class="warn">The command changed since the last launch. It was: <code>${esc(x.was)}</code></p>` : ''}` : ''}${launchErr[id] || x.refuse ? `<p class="warn">${esc(launchErr[id] || x.refuse)}</p>` : ''}<p>${x.state === 'Up to date' || x.how === 'merge' ? '' : `<button class="btn main" ${x.refuse ? 'disabled' : ''} data-launchgo="${esc(id)}" data-kind="${kind}" data-ref="${esc(ref)}" data-seen="${esc(seen)}">Launch it now</button>`}${launchNo(kind, ref)}</p>`;
 }
 async function launchNow(b, d) {
   const id = d.launchgo; if (Date.now() - cardAt[cardKey(id, d.kind, d.ref)].at < 700) return; /* neither a double press, nor a press on a card that just changed, may launch what was never read */ b.disabled = true; b.textContent = 'Starting...'; delete launchErr[id]; const seen = JSON.parse(d.seen);
@@ -854,7 +854,7 @@ document.addEventListener('click', async e => {
   else if ('unlead' in d) await act('/api/lead', { p: SID() }, b);
   else if ('fix' in d) await act('/api/fix', { p: d.of, n: +d.fix }, b, 'Starting an agent. This takes up to a minute...');
   else if ('merge' in d) { if (d.sure) await act('/api/merge', { p: d.of, n: +d.merge }, b, 'Merging...'); else { d.sure = 1; b.textContent = 'Press again to merge'; } }
-  else if ('launch' in d) { launching = d.launch; cardAt = {}; delete launchErr[launching]; b.disabled = true; b.textContent = 'Checking...'; await readPlan(launching, true); }
+  else if ('launch' in d) { launching = d.launch; for (const k of ['line', 'page']) delete cardAt[cardKey(launching, k, '')]; delete launchErr[launching]; b.disabled = true; b.textContent = 'Checking...'; await readPlan(launching, true); }
   else if ('launchgo' in d) await launchNow(b, d);
   else if ('launchshut' in d) { const id = launching; launching = ''; paintLaunch(id); }
   else if ('launchno' in d) { await act('/api/launch/drop', { id: d.launchno }, b); if (V.item.startsWith('launch:')) leave(); }
@@ -906,7 +906,7 @@ let timer = 0;
 async function refresh() {
   clearTimeout(timer);
   try {
-    const r = await fetch('/api/state?v=' + version);
+    const r = await fetch('/api/state?v=' + version, { headers: D ? { 'x-ade-token': D.token } : {} });
     if (r.status === 200) {
       const next = await r.json(), first = !D, sel = getSelection();
       const typing = floating || $('#ask textarea').value || Object.values(drafts).some(Boolean) || document.activeElement?.closest('#term');
