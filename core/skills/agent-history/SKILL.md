@@ -53,6 +53,8 @@ bin/agent-history report --scope NAME
 
 Claude Code files are `~/.claude/projects/<encoded-cwd>/<session-id>.jsonl`, plus `subagents/**/*.jsonl` under the session directory. The encoded directory name is lossy, so the project path is the `cwd` field inside the file. Codex rollouts under `~/.codex/sessions/**/rollout-*.jsonl` are ingested too. Pass `--only claude` or `--only codex` to limit that. Missing default roots are skipped.
 
+Harnesses delete old sessions on their own schedule (Claude Code deletes transcripts older than `cleanupPeriodDays`, 30 days by default). To keep sessions past that, archive first with [`trace-vault`](../../../tooling/trace-vault/README.md). Its README shows how to restore archived files into a scratch folder and ingest them with `--claude-root`.
+
 Subagent transcripts are their own sessions, linked to the parent. Their tokens are their own API calls and are included in cost. `--no-subagents` hides them.
 
 ## Weekly review

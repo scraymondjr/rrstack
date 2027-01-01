@@ -26,3 +26,8 @@ id_ecdsa
 .privacy-denylist.local
 
 /dist/
+
+# trace-vault staging archives and config backups must never be committed.
+agent-traces/
+trace-vault-archive/
+*.trace-vault-backup-*
