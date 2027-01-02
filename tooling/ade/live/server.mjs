@@ -171,7 +171,10 @@ export function makeServer(cfg = loadConfig(), parts = {}) {
         if (!same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
         return terms.show(res, HEADERS, String(url.searchParams.get('t')), url.searchParams.get('rows'), url.searchParams.get('cols'));
       }
-      if (url.pathname === '/screen') return send(200, 'text/plain; charset=utf-8', await drive.screen(String(url.searchParams.get('id') || ''), guides.owns));
+      if (url.pathname === '/screen') { // the same, for an agent's terminal
+        if (!same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
+        return send(200, 'text/plain; charset=utf-8', await drive.screen(String(url.searchParams.get('id') || ''), guides.owns));
+      }
       if (url.pathname === '/api/why') { const w = await why.look(url.searchParams.get('p'), url.searchParams.get('f')); return w ? send(200, 'application/json; charset=utf-8', JSON.stringify(w)) : send(404, 'text/plain', 'No such diagram.'); }
       if (url.pathname === '/drawing') {
         const d = await sources.drawing(url.searchParams.get('p'), url.searchParams.get('f'));
