@@ -51,7 +51,7 @@ export function checked(out, items, products) {
   return L;
 }
 
-export function makeInbox(cfg, { ask, sendTo }) {
+export function makeInbox(cfg, { ask, sendTo, tell }) {
   const file = path.join(cfg.data, 'inbox.json'); fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 });
   const I = { cards: {}, order: [], hand: [], back: [], notes: [], about: {}, world: '', next: 0, tries: 0, ...(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}) }, going = {}; // going: answers on their way, by item
   const save = () => { fs.writeFileSync(file + '.new', JSON.stringify(I), { mode: 0o600 }); fs.renameSync(file + '.new', file); };
@@ -88,13 +88,14 @@ export function makeInbox(cfg, { ask, sendTo }) {
     learn({ text }) { const t = cut(text, 300); if (!t) throw new Error('Say what to remember.'); I.notes = [...I.notes.filter(n => n.text !== t), { id: crypto.randomBytes(4).toString('hex'), at: Date.now(), text: t }].slice(-40); save(); return 'I will remember that.'; },
     forget({ id }) { I.notes = I.notes.filter(n => n.id !== id); save(); },
     back({ id }) { const c = I.cards[known(id)]; if (!I.back.includes(id)) I.back.push(id); if (c) Object.assign(c, { put: 'decide', reason: '' }); save(); },
-    /** Send an answer to the chat that asked, after a pause in which it can be taken back. */
-    answer({ id, text, seenAt }, pause = 6000) {
-      if (typeof id !== 'string' || !id.startsWith('chat:')) throw new Error('Only a chat can be answered here.'); const said = String(text ?? '').trim().slice(0, 8000); if (!said) throw new Error('Write something first.');
-      if (going[id] && !going[id].error && going[id].seenAt === seenAt) throw new Error('That was already answered.');
+    /** Send an answer to the chat that asked, after a pause in which it can be taken back. Anything else only takes the person's own words: they go to whoever asked, and it keeps waiting. */
+    answer({ id, text, seenAt, own }, pause = 6000, again = 5000) {
+      const chat = typeof id === 'string' && id.startsWith('chat:'); if (!chat && !(tell && own === true && /^(run|pr|launch|guide):/.test(id))) throw new Error('Only a chat can be answered here.'); const said = String(text ?? '').trim().slice(0, 50_000); // up to 6 answers of 8000 if (!said) throw new Error('Write something first.');
+      if (going[id] && !going[id].error && (!chat && going[id].state !== 'sent' || chat && going[id].seenAt === seenAt)) throw new Error('That was already answered.');
       clearTimeout(going[id]?.timer); const g = going[id] = { text: said, seenAt, state: 'soon', error: '' };
-      g.timer = setTimeout(async () => { g.state = 'sending'; try { await sendTo(id.slice(5), said, seenAt); g.state = 'sent'; g.at = Date.now(); } catch (e) { g.state = 'failed'; g.error = e.message; } }, pause);
+      const go = async () => { g.state = 'sending'; try { await (chat ? sendTo(id.slice(5), said, seenAt) : tell(id, said)); g.state = 'sent'; g.at = Date.now(); } catch (e) { if (!chat && /working right now/.test(e.message)) { g.state = 'held'; g.timer = setTimeout(go, again); return; } g.state = 'failed'; g.error = e.message; } };
+      g.timer = setTimeout(go, pause);
     },
-    unsend({ id }) { const g = going[id]; if (!g || g.state !== 'soon') throw new Error('It was already sent.'); clearTimeout(g.timer); delete going[id]; },
+    unsend({ id }) { const g = going[id]; if (!g || !['soon', 'held'].includes(g.state)) throw new Error('It was already sent.'); clearTimeout(g.timer); delete going[id]; },
   };
 }
