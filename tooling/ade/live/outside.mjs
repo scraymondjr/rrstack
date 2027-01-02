@@ -10,8 +10,8 @@ const S = d => ({ type: 'string', description: d }), obj = (properties, required
 const cut = (s, n) => String(s || '').trim().slice(0, n);
 const PRODUCT = S('Product ID from briefing'), PROJECT = S('Project ID from status. Leave out for the main one');
 
-/** What to call a caller no open chat was found for. A tool such as python or node says nothing about who ran it, and neither does a bare version number. */
-export const NOT_KNOWN = 'An agent, chat not known', TOOL = /^(?:(?:python|ipython|pypy|node|nodejs|deno|bun|bunx|npm|npx|tsx|uv|uvx|ruby|perl|php|java|go|curl|wget|http|bash|zsh|sh|dash|ksh|tcsh|fish|pwsh|osascript|env|mainthread)?[\d.]*t?(?:-intel64)?(?:\.exe)?|an agent)$/i;
+/** What to call a caller no open chat was found for. A tool such as python or node says nothing about who ran it, and neither does a bare version number. Capitals count: "Go" is a chat's name, "go" is the program. */
+export const NOT_KNOWN = 'An agent, chat not known', TOOL = /^(?:(?:[Pp]ython|ipython|pypy|node|nodejs|deno|bun|bunx|npm|npx|tsx|uv|uvx|ruby|perl|php|java|go|curl|wget|http|bash|zsh|sh|dash|ksh|tcsh|fish|pwsh|osascript|env|[Mm]ain[Tt]hread)?[\d.]*t?(?:-intel64)?(?:\.exe)?|[Aa]n agent)$/;
 /** The same for who made an older record, which may still hold such a name. */
 export const madeBy = by => TOOL.test((String(by || '').match(/^The session "(.*)"$/) || [])[1] ?? '-') ? NOT_KNOWN : by;
 
