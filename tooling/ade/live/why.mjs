@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Diagram } from './diagram.js';
+import { stillHolds } from './decisions.mjs';
 
 const S = { type: 'string' }, arr = items => ({ type: 'array', items }), obj = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const WHY = obj({ parts: arr(obj({ part: { type: 'integer' }, why: S, sources: arr(obj({ record: S, quote: S })) })) }), HOURS = 36e5;
@@ -13,7 +14,7 @@ const flat = s => s.toLowerCase().replace(/[*_`#>|[\]]/g, '').replace(/[\u2018\u
 export function records(s, id) {
   const here = p => p === id || String(p || '').startsWith(id + '/'), P = s.products.filter(p => here(p.id));
   return [
-    ...P.flatMap(p => (p.choices || []).map((c, i) => ({ item: `choice:${p.id}|${i}`, title: c.title, text: c.text.slice(0, 7000) }))),
+    ...P.flatMap(p => (p.choices || []).map((c, i) => ({ item: `choice:${p.id}|${i}`, title: c.title, text: c.text.slice(0, 7000), at: c.at || 0, c })).filter(({ c }) => !c.replacedBy || stillHolds(c)).sort((a, b) => b.at - a.at).map(({ at, c, ...r }) => r)),
     ...P.filter(p => p.direction).map(p => ({ item: `view:${p.id}|direction|`, title: `${p.name}'s direction`, text: p.direction.parts.map(x => `${x.title}\n${x.text}`).join('\n\n').slice(0, 8000) })),
     ...s.decisions.filter(d => here(d.p) && !d.state).slice(0, 80).map(d => ({ item: 'decision:' + d.id, title: d.text, text: [d.text, ...(d.wanted || []), ...(d.result || [])].join('\n').slice(0, 900) })),
     ...s.topics.filter(t => here(t.p)).slice(0, 40).map(t => ({ item: 'topic:' + t.id, title: t.name, text: [t.outcome, ...t.threads.flatMap(h => [h.summary, ...h.points])].join('\n').slice(0, 2200) })),
@@ -45,11 +46,11 @@ export function makeWhy(cfg, sources, ask) {
       // Decisions and the drawing itself count at once or within 6 hours. New chats alone wait a day, since each search is a large request.
       const due = !k ? true : k.tries ? Date.now() > k.next : k.sign !== sign ? lost || Date.now() > k.at + 6 * HOURS : k.all !== all && Date.now() > k.at + 24 * HOURS;
       if (B.length && R.length && due && !running.size) { // one at a time, so the computer stays quick
-        running.add(key);
+        running.add(key); let room = 60_000; // a long log of decisions must not crowd out the rest, so only its newest are read
         ask(WHY, `Below are the parts of a diagram of ${s.products.find(p => p.id === id)?.name || s.companies[id]}, then what was decided and said about it.
 For each part, say why it is there or why it was done this way: the reason, need, trade-off or rule behind it, in 1 or 2 short plain sentences. Do not say what the part does. The diagram already shows that.
 Give 1 to 3 sources for each: the record's number, and a quote of 4 to 40 words copied from it exactly, which states the reason.
-Leave out every part whose reason the records do not state. A guess is worse than nothing.\n\n# Parts\n${B.map((b, i) => `${i + 1}. ${b.words.join(' / ')}`).join('\n')}\n\n# Records\n${R.map(r => `[${r.n}] ${r.title}\n${r.text}`).join('\n\n')}`.slice(0, 160_000), undefined, cfg.chiefModel)
+Leave out every part whose reason the records do not state. A guess is worse than nothing.\n\n# Parts\n${B.map((b, i) => `${i + 1}. ${b.words.join(' / ')}`).join('\n')}\n\n# Records\n${R.filter(r => !r.item.startsWith('choice:') || (room -= r.text.length) > 0).map(r => `[${r.n}] ${r.title}\n${r.text}`).join('\n\n')}`.slice(0, 160_000), undefined, cfg.chiefModel)
           .then(out => { kept[key] = { sign, all, at: Date.now(), parts: checked(out, B, R) }; }, e => { console.error(`Could not look for reasons in ${key}: ${e.killed ? 'it took too long' : e.message.slice(-300)}`); const tries = (k?.tries || 0) + 1; kept[key] = { ...k, tries, next: Date.now() + Math.min(24, 4 ** (tries - 1) / 2) * HOURS }; })
           .finally(() => { running.delete(key); save(); });
       }
