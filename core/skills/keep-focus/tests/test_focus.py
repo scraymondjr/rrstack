@@ -209,6 +209,19 @@ class FocusTest(unittest.TestCase):
         self.assertIsNotNone(self.stop())
         self.focus("waiting", "", code=1)
 
+    def test_a_failed_save_still_shows_the_goal(self):
+        self.set_opted_in()
+        self.focus("waiting", "which plan to buy")
+        command = HOOKS["UserPromptSubmit"][0]["hooks"][0]["command"]
+        event = json.dumps({"session_id": "one", "hook_event_name": "UserPromptSubmit", "prompt": "the small one"})
+        done = subprocess.run(  # No file can be written, as on a full disk.
+            f"ulimit -f 0; {command}", shell=True, input=event.encode(), capture_output=True, env=self.env(),
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("\nGoal: ", done.stdout.decode())
+        self.assertNotIn("State: waiting", done.stdout.decode())
+        self.assertEqual(json.loads(self.record().read_text())["state"], "waiting")  # The save did fail.
+
     def test_done_stops_push_backs_but_keeps_the_goal(self):
         self.set_opted_in()
         self.focus("decide", "Use sqlite\nWhy: no server\nUndo: swap the store")
