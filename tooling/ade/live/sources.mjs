@@ -69,22 +69,32 @@ function about(dir) {
 export const plain = s => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]{1,3}/g, '').replace(/\s+/g, ' ').trim();
 
 // ---------- milestones and use cases, from a product/ folder
-const top = (text, key) => (text.match(new RegExp(`^${key}:[ \\t]*(.*)$`, 'm')) || [])[1]?.trim().replace(/^(['"])(.*)\1$/, '$2') || '';
+const bare = (s = '') => { const q = s.trim().match(/^(['"])(.*?)\1\s*(#.*)?$/); return q ? q[2] : s.replace(/(^|\s)#.*$/, '').trim(); }; // a value without its quotes or the comment after it
+const top = (text, key) => bare((text.match(new RegExp(`^${key}:[ \\t]*(.*)$`, 'm')) || [])[1]);
+/** Every use case, each with the milestone that will deliver it, if any. Milestones hold the same use cases. Where a use case's own file and the milestones file disagree, `clash` says so and no milestone is chosen. */
 export function productModel(dir) {
   const base = path.join(dir, 'product'), text = read(path.join(base, 'milestones.md'));
-  if (!text) return [];
   const folder = path.join(base, 'functional/use-cases'), cases = {};
   if (fs.existsSync(folder)) for (const f of fs.readdirSync(folder)) {
     if (!/^[^_].*\.ya?ml$/.test(f)) continue;
     const y = read(path.join(folder, f)), id = top(y, 'id');
-    if (id) cases[id] = { id, title: top(y, 'title'), statement: top(y, 'statement'), status: top(y, 'status'), notes: top(y, 'notes') };
+    if (id) cases[id] = { id, title: top(y, 'title'), statement: top(y, 'statement'), status: top(y, 'status'), notes: top(y, 'notes'), says: top(y, 'milestone').replace(/^(null|~)$/i, '') };
   }
   const front = text.startsWith('---') ? text.split(/^---\s*$/m)[1] : text;
-  return front.split(/^(?:projects|backlog):/m)[0].split(/^\s*- id:\s*/m).slice(1).map(b => ({
-    id: b.split('\n')[0].trim(),
-    name: (b.match(/^\s*name:\s*(.*)$/m) || [])[1]?.trim().replace(/^(['"])(.*)\1$/, '$2') || '',
-    cases: ((b.match(/use_cases:([\s\S]*?)(?=\n\s*[a-z_]+:|$)/) || [])[1]?.match(/[A-Z]+-\d+/g) || []).map(id => cases[id] || { id, title: id, status: '' }),
+  const milestones = front.split(/^(?:projects|backlog):/m)[0].split(/^\s*- id:\s*/m).slice(1).map(b => ({
+    id: bare(b.split('\n')[0]),
+    name: bare((b.match(/^\s*name:\s*(.*)$/m) || [])[1]),
+    cases: ((b.match(/use_cases:([\s\S]*?)(?=\n\s*[a-z_]+:|$)/) || [])[1]?.replace(/(^|\s)#.*$/gm, '').match(/[A-Z]+-\d+/g) || []).map(id => cases[id] ||= { id, title: id, statement: '', status: '', notes: '', says: '' }),
   }));
+  const name = id => { const m = milestones.find(x => x.id === id); return m ? `"${m.name}" (${id})` : id; };
+  const useCases = Object.values(cases).sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
+  for (const c of useCases) {
+    const L = milestones.filter(m => m.cases.includes(c)).map(m => m.id), says = c.says === 'backlog' ? '' : c.says;
+    c.clash = L.length > 1 || c.says && says !== (L[0] || '') ? `Its own file says ${says ? name(says) : c.says ? 'no milestone (backlog)' : 'nothing about a milestone'}. ${L.length ? `The milestones file lists it under ${L.map(name).join(' and ')}` : text ? 'The milestones file does not list it under any milestone' : 'There is no milestones file'}.` : '';
+    c.milestone = c.clash ? '' : L[0] || '';
+    delete c.says;
+  }
+  return { milestones, useCases };
 }
 
 // ---------- what the repo says about itself: product/product.yaml, and the files it points at
@@ -148,7 +158,7 @@ export async function readRepo(p, asked = {}) {
   return {
     ...p, repo, about: own.about || about(p.dir), direction: own.direction, choices: own.choices, missing: own.missing, live: own.live,
     commits: log.split('\n').filter(Boolean).map(l => { const [h, t, who, ...s] = l.split('\t'); return { h, at: t * 1000, who, text: s.join(' ') }; }),
-    prs, runPrs, prStates: Object.fromEntries(all.map(x => [x.n, x.state])), milestones: productModel(p.dir), pictures: await pictures(p, files), drawings: await drawings(p.dir, files), work: await work,
+    prs, runPrs, prStates: Object.fromEntries(all.map(x => [x.n, x.state])), ...productModel(p.dir), pictures: await pictures(p, files), drawings: await drawings(p.dir, files), work: await work,
     hosts: HOSTS.flatMap(([name, re]) => files.filter(f => re.test(f) && !NOTPROD.test(f)).map(f => ({ name, file: f }))),
   };
 }
@@ -268,9 +278,9 @@ export function owner(products, where, folders = {}) {
   return P.filter(([d]) => s === slugOf(d) || s.startsWith(slugOf(d) + '-')).sort((a, b) => b[0].length - a[0].length)[0]?.[1] || '';
 }
 export function makeSources(cfg, edits = null) {
-  // Start from what was read last time, so the first page is quick, and read again behind it
+  // Start from what was read last time, so the first page is quick, and read again behind it. Repos an older version saved, without use cases, are read first
   const file = path.join(cfg.data, 'read.json'), kept = {};
-  try { for (const [k, value] of Object.entries(JSON.parse(fs.readFileSync(file, 'utf8')))) kept[k] = { at: 0, value, job: null }; } catch { /* first run */ }
+  try { for (const [k, value] of Object.entries(JSON.parse(fs.readFileSync(file, 'utf8')))) if (k !== 'repos' || value.every(p => p.useCases)) kept[k] = { at: 0, value, job: null }; } catch { /* first run */ }
   const keep = () => { try { fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 }); fs.writeFileSync(file + '.new', JSON.stringify(Object.fromEntries(Object.entries(kept).filter(([, k]) => k.value).map(([n, k]) => [n, k.value]))), { mode: 0o600 }); fs.renameSync(file + '.new', file); } catch (e) { console.error(e.message); } };
   const every = (key, ms, fn) => {
     const k = kept[key] ||= { at: 0, value: null, job: null };

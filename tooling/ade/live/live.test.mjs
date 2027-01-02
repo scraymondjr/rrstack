@@ -85,12 +85,39 @@ test('a repo says its own direction and decisions, and can point at files it alr
   assert.deepEqual(w.choices.map(c => c.title), ['Keep it']);
 });
 test('milestones keep their order, and a feature with no file still shows', () => {
-  const [m, ...rest] = productModel(dir); assert.deepEqual(rest, []); // a project is not a milestone
+  const { milestones: [m, ...rest], useCases } = productModel(dir); assert.deepEqual(rest, []); // a project is not a milestone
   assert.deepEqual(m.cases.map(c => [c.id, c.title, c.status]), [['UC-01', 'See it', 'done'], ['UC-02', 'UC-02', '']]);
+  assert.deepEqual(useCases, m.cases); assert.deepEqual(useCases.map(c => [c.milestone, c.clash]), [['M1', ''], ['M1', '']]); // also one whose file does not name its milestone
+});
+test('every use case is read on its own, with its milestone if it has one, and a disagreement is said', async () => {
+  const d = path.join(box, 'cases'), U = 'product/functional/use-cases', put = (f, s) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), s); };
+  const uc = (n, milestone = '') => put(`${U}/UC-0${n}-x.yaml`, `id: UC-0${n}\ntitle: T${n}\nstatus: planned          # planned | building\n${milestone}`), by = () => Object.fromEntries(productModel(d).useCases.map(c => [c.id, c]));
+  uc(1); uc(2, 'milestone: backlog\n'); put(`${U}/_template.yaml`, 'id: UC-00\ntitle: Short name\nmilestone: M1\n');
+  let m = productModel(d); assert.deepEqual(m.milestones, []); assert.deepEqual(m.useCases.map(c => [c.id, c.milestone, c.clash]), [['UC-01', '', ''], ['UC-02', '', '']]); // no milestones file
+  uc(3, 'milestone: M1\n'); assert.match(by()['UC-03'].clash, /says M1\. There is no milestones file/);
+  uc(3, 'milestone: "M1"            # omit, or use backlog\n'); uc(4, 'milestone: M2\n'); uc(5, 'milestone: backlog\n'); uc(6, 'milestone: M2\n'); uc(7); uc(8, 'milestone:\n');
+  put('product/milestones.md', '---\nmilestones:\n  - id: M1 # now\n    name: First\n    use_cases: # not UC-01\n      - UC-03\n      # - UC-02 moved out\n      - UC-04\n      - UC-05\n      - UC-07\n      - UC-09\n  - id: M2\n    name: Second\n    use_cases: [UC-07]\n---\n');
+  const c = by(); assert.deepEqual(Object.values(c).filter(x => !x.clash).map(x => [x.id, x.milestone]), [['UC-01', ''], ['UC-02', ''], ['UC-03', 'M1'], ['UC-08', ''], ['UC-09', 'M1']]);
+  assert.equal(c['UC-04'].clash, 'Its own file says "Second" (M2). The milestones file lists it under "First" (M1).'); assert.match(c['UC-05'].clash, /no milestone \(backlog\).*"First"/); assert.match(c['UC-06'].clash, /"Second".*not list it under any/); assert.match(c['UC-07'].clash, /"First" \(M1\) and "Second" \(M2\)/);
+  for (const id of ['UC-04', 'UC-05', 'UC-06', 'UC-07']) assert.equal(c[id].milestone, ''); // neither side is chosen
+  const p = { id: 'a', name: 'A', about: '', hosts: [], prs: [], runPrs: {}, commits: [], ...productModel(d) }, s = { products: [p], chats: [], topics: [], decisions: [], outcomes: [], companies: {} }, conf = { ...cfg, data: path.join(box, 'cases-data') }, sources = { state: async () => s }, drive = makeDrive(conf, sources);
+  const took = []; for (let n; (n = nextStep(p, '', took));) took.push({ p: 'a', step: n.step, state: 'merged' });
+  assert.deepEqual(took.map(x => x.step), ['UC-03:planned', 'UC-04:planned', 'UC-05:planned', 'UC-07:planned', 'UC-09:']); assert.match(nextStep(p, '', took.slice(0, 1)).text, /unclear.*"Second"/); // only what a milestone lists
+  assert.match(nextStep(p, 'Everything', took).text, /No milestone lists them yet: UC-01, UC-02, UC-06, UC-08\./);
+  assert.equal(nextStep({ ...p, milestones: [] }, ''), null);
+  await drive.hold('a', 'UC-01', 'Ask me'); assert.equal(drive.view([p]).holds[0].feature, 'UC-01'); assert.equal(drive.view([p]).products.a.held, null); drive.lift('a', 'UC-01'); assert.deepEqual(drive.view([p]).holds, []); // a hold on it stops nothing in a milestone
+  await drive.set('a', { goal: 'G' }); const all = p.milestones; p.milestones = []; await drive.hold('a', 'UC-01', 'Ask me'); assert.equal(drive.view([p]).products.a.held.why, 'Ask me'); p.milestones = all; // but it does stop a free choice of step
+  const T = makeOutside(conf, { sources, drive, reads: makeChief(conf, sources, drive, { view: () => ({}) }, null, () => ({ all: () => [] })).reads }).tools({ id: 'agent:1', name: 'N', chat: null });
+  const told = JSON.parse(await T.read_product[2]({ product: 'a' })).useCases; assert.equal(told.length, 9); assert.equal(told[0].milestone, 'no milestone'); assert.equal(told[2].milestone, 'First'); assert.match(told[3].milestone, /^Unclear.*"Second".*"First"/);
+  assert.match(await T.briefing[2]({}), /no milestone, or an unclear one: UC-01 T1; UC-02 T2; UC-04 T4 \(unclear\);/); await T.wait_for_owner[2]({ product: 'a', feature: 'UC-02', why: 'Ask' }); assert.equal(drive.view([p]).holds.length, 2);
 });
 
 const get = (port, url, headers = {}, method = 'GET') => new Promise((ok, no) => http.request({ port, host: '127.0.0.1', path: url, headers, method }, r => { let b = ''; r.on('data', c => b += c); r.on('end', () => ok({ status: r.statusCode, body: b })); }).on('error', no).end());
 const cfg = { root: box, chats: box, topicsDb: '', activeDays: 45, hide: [], names: {}, companies: {}, chatFolders: {}, cloudOwners: [], stepsADay: 3, leadStepsADay: 2, atOnce: 3, worker: 'cloud', harnesses: [], data: path.join(box, 'data'), keepGoing: false, claude: '', chiefModel: 'sonnet' };
+test('products saved by an older version, without use cases, are read again before they are shown', async () => {
+  const data = path.join(box, 'old-data'); fs.mkdirSync(data); fs.writeFileSync(path.join(data, 'read.json'), JSON.stringify({ repos: [{ id: 'demo', name: 'Old', milestones: [] }] }));
+  const { products } = await makeSources({ ...cfg, data }).state(); assert.ok(products.length && products.every(p => p.useCases));
+});
 test('the server answers only this computer, and shows only listed files', async t => {
   const s = makeServer(cfg); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
   const port = s.address().port, is = async (want, ...a) => assert.equal((await get(port, ...a)).status, want, JSON.stringify(a));
@@ -129,15 +156,15 @@ test('nothing acts without this page\'s token, and the page\'s token does not op
 
 const kase = (id, status) => ({ id, title: id, statement: '', status });
 test('the next step is what is being built, then planned, then built but not checked, and never one already tried', () => {
-  const p = { id: 'a', milestones: [{ name: 'M', cases: [kase('1', 'done'), kase('2', 'specced'), kase('3', 'building'), kase('4', 'verified')] }] };
+  const p = { id: 'a', milestones: [{ name: 'M', cases: [kase('1', 'done'), kase('2', 'specced'), kase('3', 'building'), kase('4', 'verified')] }], useCases: [] };
   const took = []; for (let s; (s = nextStep(p, '', took));) took.push({ p: 'a', step: s.step, state: 'merged' });
   assert.deepEqual(took.map(x => x.step), ['3:building', '2:specced', '1:done']);
-  assert.equal(nextStep({ id: 'b', milestones: [] }, ''), null); assert.ok(nextStep({ id: 'b', milestones: [] }, 'A goal'));
+  assert.equal(nextStep({ id: 'b', milestones: [], useCases: [] }, ''), null); assert.ok(nextStep({ id: 'b', milestones: [], useCases: [] }, 'A goal'));
 });
 test('Keep going takes one step at a time, waits for the merge, stops at the daily limit, and turns off when a start fails', async () => {
   const log = path.join(box, 'sent'), cloudTask = path.join(box, 'cloud-task');
   fs.writeFileSync(cloudTask, `#!/bin/sh\n[ -f "${box}/broken" ] && { echo "no access" >&2; exit 4; }\necho x >> "${log}"\necho https://claude.ai/code/session_abc\n`, { mode: 0o755 });
-  const p = { id: 'a', name: 'A', dir: box, repo: 'me/a', sub: 'products/a', milestones: [], prs: [], runPrs: {} }, state = async () => ({ products: [p] });
+  const p = { id: 'a', name: 'A', dir: box, repo: 'me/a', sub: 'products/a', milestones: [], useCases: [], prs: [], runPrs: {} }, state = async () => ({ products: [p] });
   const d = makeDrive({ ...cfg, data: path.join(box, 'data3'), cloudTask, cloudOwners: ['me'], stepsADay: 2 }, { state }), sent = () => fs.existsSync(log) ? fs.readFileSync(log, 'utf8').length / 2 : 0, last = () => d.view([p]).runs.at(-1);
   await assert.rejects(d.set('a', { on: true }), /goal/);
   await d.set('a', { goal: 'G' }); await d.tick(); assert.equal(sent(), 0);
@@ -162,7 +189,7 @@ test('sorting never loses a topic, repeats one, or points at one that does not e
 test('any agent works in its own copy, the ADE saves its work, secrets are never saved, and a question comes to the person', async () => {
   const sh = {}, sent = []; let n = 0;
   const fake = { async start(argv, cwd) { const t = 't' + ++n; sh[t] = { argv, cwd, state: 'live', status: { state: 'working' } }; return t; }, async get(t) { return sh[t]; }, async send(t, x) { sent.push([t, x]); }, async stop(t) { sh[t].state = 'exited'; }, async list() { return []; }, async read() { return ''; } };
-  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], prs: [], runPrs: {} }, d = makeDrive({ ...cfg, data: path.join(box, 'data4'), worker: 'codex|gpt-x' }, { state: async () => ({ products: [p] }) }, fake);
+  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], useCases: [], prs: [], runPrs: {} }, d = makeDrive({ ...cfg, data: path.join(box, 'data4'), worker: 'codex|gpt-x' }, { state: async () => ({ products: [p] }) }, fake);
   const last = () => d.view([p]).runs.at(-1), stop = t => { sh[t].status.state = 'done'; }, before = fs.readdirSync(dir).join();
   await d.work('demo', 'Add a page', 'Do it'); const r = last();
   assert.equal(r.state, 'working'); assert.deepEqual(sh.t1.argv.slice(0, 3), ['codex', '-m', 'gpt-x']); assert.notEqual(sh.t1.cwd, dir);
@@ -174,7 +201,7 @@ test('any agent works in its own copy, the ADE saves its work, secrets are never
   assert.ok(fs.readdirSync(dir).join().replace(',.worktrees', '') === before.replace(',.worktrees', '')); // the person's own copy is untouched
 });
 test('a lead only reaches its own product, and only starts work itself while Keep going is on', async () => {
-  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], prs: [], runPrs: {} }, data = path.join(box, 'data5'); let started = 0;
+  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], useCases: [], prs: [], runPrs: {} }, data = path.join(box, 'data5'); let started = 0;
   const fake = { async start() { started++; return 't' + started; }, async get() { return { state: 'live', status: { state: 'working' } }; }, async send() {}, async list() { return [{ address: 't9', agent: 'codex' }]; }, async stop() {}, async read() { return ''; } };
   const d = makeDrive({ ...cfg, data, worker: 'claude|haiku' }, { state: async () => ({ products: [p] }) }, fake);
   const sid = await d.addProject('demo', { name: 'Go live' }); await d.lead(sid, { terminal: 't9' }); const key = fs.readFileSync(path.join(data, 'leads', fs.readdirSync(path.join(data, 'leads'))[0]), 'utf8').match(/ADE_KEY=(\w+)/)[1];
@@ -185,7 +212,7 @@ test('a lead only reaches its own product, and only starts work itself while Kee
 });
 
 test('a product keeps its strategy apart from its projects, and strategy work cannot change the app', async () => {
-  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], prs: [], runPrs: {} };
+  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], useCases: [], prs: [], runPrs: {} };
   const fake = { async start() { return 't1'; }, async get() { return { state: 'live', status: { state: 'done' } }; }, async send() {}, async list() { return [{ address: 't1', agent: 'x' }]; }, async stop() {}, async read() { return ''; } };
   const d = makeDrive({ ...cfg, data: path.join(box, 'data6'), worker: 'claude' }, { state: async () => ({ products: [p] }) }, fake);
   await d.addProject('demo', { name: 'Go live', goal: 'Online' }); await d.set('demo#strategy', { goal: 'Roadmap' });
@@ -223,7 +250,7 @@ test('a step or decision can be changed, saved for later and undone, and a helpe
   await X.change_decision[2]({ decision: mine.id, text: 'Ship it twice' }); assert.equal(E.decisions(past).find(d => d.id === mine.id).by, 'The session "X"');
 });
 test('any agent can plan and start work without a key, and never passes a step that waits for the owner', async () => {
-  const c = (id, status) => ({ id, title: id, status, statement: '' }), P = id => ({ id, name: id, dir: box, repo: 'me/' + id, sub: '', milestones: [{ id: 'M1', name: 'M', cases: [c('UC-1', 'building'), c('UC-2', '')] }], prs: [{ n: 7, title: 'x' }], runPrs: {}, prStates: { 7: 'OPEN' } });
+  const c = (id, status) => ({ id, title: id, status, statement: '' }), P = id => ({ id, name: id, dir: box, repo: 'me/' + id, sub: '', milestones: [{ id: 'M1', name: 'M', cases: [c('UC-1', 'building'), c('UC-2', '')] }], useCases: [c('UC-1', 'building'), c('UC-2', '')], prs: [{ n: 7, title: 'x' }], runPrs: {}, prStates: { 7: 'OPEN' } });
   const cloud = path.join(box, 'cloud2'); fs.writeFileSync(cloud, '#!/bin/sh\necho https://claude.ai/code/session_x\n', { mode: 0o755 });
   const ps = [P('a'), P('b')], sources = { state: async () => ({ products: ps, chats: [] }), forget() {} }, conf = { ...cfg, data: path.join(box, 'out'), cloudTask: cloud, stepsADay: 2 }, drive = makeDrive(conf, sources), O = makeOutside(conf, { sources, drive }), who = { id: 'agent:1', name: 'Other', chat: null };
   const T = O.tools(who);
@@ -269,7 +296,7 @@ test('a script is taken for the chat that started it, and two chats never share 
   const log = O.view().log; assert.deepEqual(log.slice(0, 2).map(e => e.name), [NOT_KNOWN, 'Codex']); assert.deepEqual(log.filter(e => !e.no).slice(2).map(e => [e.name, e.chat]), [['Night shift', 'A'], ['Night shift', 'A']]); assert.deepEqual(JSON.parse(fs.readFileSync(path.join(data, 'access.json'), 'utf8')).log.slice(0, 2), old); // what is stored stays as it was
 });
 test('an agent whose chat is not known still has the daily limit across projects', async () => {
-  const c = id => ({ id, title: id, status: '', statement: '' }), ps = [{ id: 'a', name: 'a', dir: box, repo: 'me/a', sub: '', milestones: [{ id: 'M1', name: 'M', cases: [c('UC-1'), c('UC-2')] }], prs: [], runPrs: {}, prStates: {} }], cloud = path.join(box, 'cloud3'); fs.writeFileSync(cloud, '#!/bin/sh\necho https://claude.ai/code/session_y\n', { mode: 0o755 });
+  const c = id => ({ id, title: id, status: '', statement: '' }), ps = [{ id: 'a', name: 'a', dir: box, repo: 'me/a', sub: '', useCases: [], milestones: [{ id: 'M1', name: 'M', cases: [c('UC-1'), c('UC-2')] }], prs: [], runPrs: {}, prStates: {} }], cloud = path.join(box, 'cloud3'); fs.writeFileSync(cloud, '#!/bin/sh\necho https://claude.ai/code/session_y\n', { mode: 0o755 });
   const sources = { state: async () => ({ products: ps, chats: [] }), forget() {} }, conf = { ...cfg, data: path.join(box, 'out4'), cloudTask: cloud, stepsADay: 1 }, drive = makeDrive(conf, sources), T = makeOutside(conf, { sources, drive }).tools({ id: 'agent:node:1:1', name: NOT_KNOWN, chat: null });
   await T.start_next[2]({ product: 'a' }); assert.equal(drive.view(ps).runs[0].by, NOT_KNOWN); await T.add_project[2]({ product: 'a', name: 'More', goal: 'G' }); await assert.rejects(T.start_next[2]({ product: 'a', project: drive.view(ps).sessions.find(d => d.name === 'More').id }), /daily limit/);
 });
@@ -335,7 +362,7 @@ test('an agent builds a step from pieces, gets answers back as data, and cannot 
 });
 
 test('what needs the person is sorted, never answered for them, and never shown for a newer question', async () => {
-  const data = path.join(box, 'inbox'), chat = (id, at = 1) => ({ id, p: 'a', name: 'N', state: 'Asks you', at, asked: '', said: '', question: 'Ship?' }), P = [{ id: 'a', name: 'A', about: '', prs: [], milestones: [], pictures: [{ file: 'x.png' }] }];
+  const data = path.join(box, 'inbox'), chat = (id, at = 1) => ({ id, p: 'a', name: 'N', state: 'Asks you', at, asked: '', said: '', question: 'Ship?' }), P = [{ id: 'a', name: 'A', about: '', prs: [], milestones: [], useCases: [], pictures: [{ file: 'x.png' }] }];
   const state = { products: P, chats: [chat('1'), chat('2'), chat('3')] }, one = (id, more) => ({ id, label: 'L', title: 'T', why: 'W', facts: [], product: 'a', picture: 'nope.png', asks: [{ name: 'q', options: [{ label: 'Yes', note: '' }, { label: 'No', note: '' }], best: 5 }], put: 'decide', reason: '', same: '', ...more });
   let answer = [one('chat:2'), one('chat:1'), one('chat:9'), one('chat:3', { put: 'outdated', reason: 'Settled' })], asked = 0; const sent = [];
   const I = makeInbox({ ...cfg, data }, { ask: async () => { asked++; return { items: answer }; }, sendTo: async (...x) => { if (x[0] === '2') throw new Error('It moved on.'); sent.push(x); } });
