@@ -280,6 +280,10 @@ test('any agent can plan and start work without a key, and never passes a step t
   await assert.rejects(O2.tools(await O2.caller(null)).ask_owner[2]({ product: 'a', title: 't', steps: [] }), /could not tell/);
   await T3.ask_owner[2]({ product: 'a', title: 't', steps: [] }); await assert.rejects(T3.ask_owner[2]({ product: 'a', title: 't', steps: [], chat: 'theirs' })); assert.deepEqual(asked, ['mine']);
 });
+test('a chat named like a language keeps its name, and the program of that name is still not known', () => {
+  for (const x of ['Go', 'Java', 'Fish', 'Ruby', 'Node']) assert.equal(madeBy(`The session "${x}"`), `The session "${x}"`);
+  for (const x of ['go', 'java', 'fish', 'ruby', 'node', 'Python', 'Python3.12', 'MainThread', 'An agent', 'an agent']) assert.equal(madeBy(`The session "${x}"`), NOT_KNOWN, x);
+});
 /** A process that starts two scripts, as a chat does. Their own process IDs are real. */
 const family = async t => { const c = spawn('/bin/sh', ['-c', `for i in 1 2; do /bin/sh -c 'echo $$; sleep 60; :' & done; wait`], { detached: true }); t.after(() => process.kill(-c.pid)); let s = ''; for await (const d of c.stdout) if ((s += d).trim().split('\n').length === 2 && s.endsWith('\n')) break; return [c.pid, ...s.trim().split('\n').map(Number)]; };
 test('a script is taken for the chat that started it, and two chats never share a list', async t => {
@@ -392,6 +396,11 @@ test('a record of what an assistant did is kept, and only read by its ID', () =>
   T.keep(id, w); const t = T.read(id); assert.deepEqual([t.model, t.could, t.steps[0].tool, t.steps[0].got, t.read, t.wrote], ['m', ['find'], 'find', 'found', 3, 3]); assert.equal(T.read('../inbox'), null); assert.equal(T.read('ffffffff00'), null);
 });
 
+test('an answer that was cut off says so in its record, and one that finished does not', () => {
+  const T = makeTraces({ data: path.join(box, 'cut-off') }), of = (id, ...E) => { const w = watch({ who: 'Step helper', rules: 'R', given: 'G' }); E.forEach(w.event); T.keep(id, w); return T.read(id).failed; };
+  assert.match(of('aaaaaaaa01', { type: 'system', subtype: 'init' }), /ran out of time|was stopped/); assert.equal(of('aaaaaaaa02', { type: 'result', result: 'Done' }), ''); assert.equal(of('aaaaaaaa03', { type: 'result', is_error: true, result: 'Limit reached' }), 'Limit reached'); assert.ok(of('aaaaaaaa04', { type: 'result', is_error: true }));
+});
+
 test('what each agent is doing is read from its own record, a piece at a time', async () => {
   const chats = path.join(box, 'crew'), dir = path.join(chats, '-x-y'), at = m => new Date(Date.now() - m * 60_000).toISOString(), row = (type, content, m, more = {}) => JSON.stringify({ type, timestamp: at(m), message: { content, ...more } }) + '\n', use = (name, input, m) => row('assistant', [{ type: 'tool_use', name, input }], m), a = path.join(dir, 'a.jsonl');
   fs.mkdirSync(path.join(dir, 'a', 'subagents'), { recursive: true }); fs.writeFileSync(a, use('Bash', { description: 'Too old' }, 400) + use('Read', { file_path: '/x/one.md' }, 30) + use('Edit', { file_path: '/x/two.md' }, 28) + JSON.stringify({ type: 'attachment', timestamp: at(2), attachment: { type: 'queued_command', prompt: '<pasted_content id="1">\n<hc from="t9 name">hello</hc>' } }) + '\n' + row('user', 'It said <hc from="t5">', 2)); fs.writeFileSync(path.join(dir, 'b.jsonl'), use('Bash', { description: 'Running tests' }, 5) + row('assistant', [{ type: 'text', text: 'Done' }], 4, { stop_reason: 'end_turn' }));
@@ -497,6 +506,12 @@ test('a service can be written down and undone, and a value that looks like a se
   await assert.rejects(E.call('record_service', { product: 'demo', service: 'Bank data', url: 'https://bank.example.com/x?token=abc' }), /plain https/);
   for (const v of ['Example Studio', ID1, 'Pro plan, billed yearly']) assert.ok(!looksSecret(v), v); assert.deepEqual(E.services(), []);
   assert.equal(E.tools({ by: 'helper', guide: 'g1' }).record_service, undefined); // a step's helper reaches only its checklist
+});
+test('a service written down joins the one found in the repo only when it is the same one', async () => {
+  const names = ['Fly.io', 'Vercel', 'Container'], look = async (...typed) => (await makeInventory({ ...cfg, data: path.join(box, 'inv-same') }, { edits: { services: () => typed.map((service, i) => ({ id: i, p: 'a', service, account: service, by: 'You', at: 1 })) } }).look({ id: 'a', hosts: names.map(name => ({ name, file: 'x' })) })).rows.map(r => [r.service, r.account.text]);
+  assert.deepEqual(await look('Fly', 'vercel'), [['Fly.io', 'Fly'], ['Vercel', 'vercel'], ['Container', 'Not known']]);
+  assert.deepEqual((await look('Vercel Postgres', 'Container Registry', 'V', 'Co', 'Stripe Tax', 'Stripe')).slice(0, 3).map(r => r[1]), ['Not known', 'Not known', 'Not known']);
+  assert.deepEqual((await look('Stripe Tax', 'Stripe')).slice(3), [['Stripe Tax', 'Stripe Tax'], ['Stripe', 'Stripe']]); // two that were written down are never one
 });
 test('the inventory needs the page\'s token, and read_product returns it', async t => {
   const s = makeServer({ ...cfg, data: path.join(box, 'data5') }); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
@@ -627,6 +642,25 @@ test('the code of the page itself has no mistakes that stop it from loading', ()
   for (const f of ['app.js', 'diagram.js', 'terminal.js']) { const copy = path.join(box, f.replace('.js', '.mjs')); fs.copyFileSync(path.join(import.meta.dirname, f), copy); const r = spawnSync(process.execPath, ['--check', copy], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); }
 });
 
+/** Runs one part of the page's code with stand-ins for the rest of the page. */
+const fromPage = (a, b, gives, has) => { const src = fs.readFileSync(path.join(import.meta.dirname, 'app.js'), 'utf8'), i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return new Function(...Object.keys(has), `${src.slice(i, j + b.length)}; return ${gives};`)(...Object.values(has)); };
+test('a product that lists builds but is not on GitHub says so, and does not check forever', async () => {
+  const p = { id: 'a', live: { on: [], off: [], builds: 'B' } }; let now = null;
+  const running = fromPage('const lives = {};', '\n}\n', 'running', { fetch: async () => ({ ok: true, json: async () => now }), launchBox: () => '', plans: {}, panel: (t, html) => html, V: { sec: '' } });
+  assert.match(running(p), /Checking\.\.\./); await new Promise(r => setTimeout(r, 5)); assert.match(running(p), /Unknown.*not on GitHub/); assert.doesNotMatch(running(p), /Checking/);
+});
+test('Undo stays until the answer is sent', async t => {
+  let ms = 0; const has = { nowCard: () => ({ c: {}, item: 'chat:a', sub: 'A', at: 1 }), inView: { at: 0 }, words: () => 'Yes', post: async () => {}, ring: (html, n) => { ms = n; }, esc: x => x, go() {}, toast() {}, refresh: async () => {}, version: '' };
+  await fromPage('async function reply(n)', '\n}\n', 'reply', { ...has })(-1);
+  t.mock.timers.enable({ apis: ['setTimeout'] }); let sent = 0; makeInbox({ ...cfg, data: path.join(box, 'undo') }, { sendTo: async () => { sent++; } }).answer({ id: 'chat:a', text: 'Yes', seenAt: 1 }); t.mock.timers.tick(ms - 1); assert.equal(sent, 0); t.mock.timers.tick(1); assert.equal(sent, 1);
+});
+test('a copy the browser refuses is said, in the page and in the small window', async () => {
+  const no = { clipboard: { writeText: async () => { throw new Error('Not allowed'); } } }, said = []; let click; const el = { textContent: 'npm test', closest: q => q === 'code' ? el : null, classList: { add() { said.push('marked as copied'); }, remove() {} } };
+  const copy = fromPage('const copy = ', '\n', 'copy', { window: { navigator: no }, toast: x => said.push(x) }); assert.equal(await copy('x'), false); assert.match(said.pop(), /could not copy/i);
+  const win = { navigator: no, CSSStyleSheet: class { replaceSync() {} }, document: { documentElement: {}, body: {}, addEventListener: (k, f) => { click = f; } }, addEventListener() {} };
+  await fromPage('async function floatStep(', '\n}\n', 'floatStep', { floating: null, documentPictureInPicture: { requestWindow: async () => win }, document: { styleSheets: [] }, drawFloat: x => x && said.push(x), copy: fromPage('const copy = ', '\n', 'copy', { window: {}, toast: () => said.push('wrong window') }) })('g', 's');
+  await click({ target: el }); assert.equal(said.length, 1); assert.match(said[0], /could not copy/i);
+});
 test('a part of a diagram gets a reason only when a record really says it', async () => {
   const s = { products: [{ id: 'c/a', name: 'A', choices: [{ title: 'Use D1', text: 'We chose **D1** because it costs nothing at this size.' }], direction: null }, { id: 'x', name: 'X', choices: [{ title: 'Other', text: 'no' }] }], companies: { c: 'C' }, topics: [{ id: 't', p: 'c/a', name: 'Sign-in', outcome: 'Settled', threads: [{ summary: 'Talked', points: ['A phone unlocks it'] }] }], decisions: [{ id: 'd', p: 'c/a', text: 'Phone first', state: 'reversed' }] };
   const R = records(s, 'c/a'); assert.deepEqual(R.map(r => r.item), ['choice:c/a|0', 'topic:t']); assert.equal(records(s, 'c').length, 2); // a company covers its products, and an overturned decision is not a reason

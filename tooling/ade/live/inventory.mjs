@@ -80,7 +80,7 @@ export function makeInventory(cfg, { edits, limit = SLOW }) {
       }));
       for (const x of typed) { // written down by the person or an agent
         const fact = text => text ? { text, from: x.by === 'You' ? 'You wrote it down' : `${madeBy(x.by)} wrote it down`, at: x.at } : null, n = x.service.toLowerCase();
-        let r = rows.find(y => y.service.toLowerCase().startsWith(n) || n.startsWith(y.service.toLowerCase()));
+        const is = y => y.service.toLowerCase(); let r = rows.find(y => is(y) === n) || rows.find(y => y.found.length && is(y).startsWith(n) && /^\W/.test(is(y).slice(n.length))); // "Fly" is Fly.io, but "Vercel Postgres" is not Vercel
         if (!r) rows.push(r = { service: x.service, found: [], purpose: null, account: null, accounts: [], plan: null, url: '' });
         r.typed = x.id; r.purpose = fact(x.purpose) || r.purpose; r.plan = fact(x.plan) || r.plan; r.url = x.url || r.url;
         if (x.account && !r.account?.from.startsWith('account_id')) { r.account = fact(x.account); r.accounts = []; } // the repo's own config is stronger evidence
