@@ -2,6 +2,7 @@
 // The app works out which chat is calling, so its changes carry its name and answers go back to it.
 // Agents can look, plan and start work here. Merging, approving, launching, Keep going and terminals stay buttons in the app.
 import { STEP } from './blocks.mjs';
+import { NOTE } from './notes.mjs';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,7 +26,7 @@ const startedBy = pid => new Promise(ok => execFile('/bin/ps', ['-A', '-o', 'pid
   if (e) return ok(null); const up = new Map(String(out || '').trim().split('\n').map(l => l.trim().split(/\s+/).map(Number))), L = []; while (L.length < 12 && up.get(pid) > 1) L.push(pid = up.get(pid)); ok(L);
 }));
 
-export function makeOutside(cfg, { sources, drive, guides = null, edits = null, launch = null, reads = {} }) {
+export function makeOutside(cfg, { sources, drive, guides = null, edits = null, launch = null, note = null, reads = {} }) {
   const file = path.join(cfg.data, 'access.json'); fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 });
   const A = { log: fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).log || [] : [] };
   const notChat = new Map(); // programs looked up in the last minute that are not open chats
@@ -55,6 +56,7 @@ export function makeOutside(cfg, { sources, drive, guides = null, edits = null, 
       link_pull_request: ['Say which pull request belongs to work listed with add_run.', obj({ product: PRODUCT, run: S('ID from status'), pull_request: S('Its number') }, ['product', 'run', 'pull_request']), async a => { const [p] = await product(a.product); drive.link(p, a.run, +a.pull_request); return `Linked pull request ${+a.pull_request} in ${p.name}.`; }],
       wait_for_owner: ['Stop a feature from being started until the owner has checked something. Only the owner can lift it.', obj({ product: PRODUCT, feature: S('Feature ID that must wait, such as UC-02'), why: S('What the owner has to check first, in one sentence') }, ['product', 'feature', 'why']), async a => { const [p] = await product(a.product), c = feature(p, a.feature); await drive.hold(p.id, c.id, a.why, by); return `"${c.title}" in ${p.name} now waits for the owner.`; }],
     };
+    if (note) T.note_choice = [...NOTE, async a => { if (!who.chat) throw new Error('The app could not tell which chat is calling, so it cannot say whose choice this is.'); return note(who.chat, a); }]; // only ever the chat that is calling
     if (launch) T.propose_launch = ['Ask the owner to put a product\'s newest version online. It prepares a card with the exact commit and command, and nothing starts until the owner presses it. Use this instead of a step that says to run a command.', obj({ product: PRODUCT }, ['product']), async a => launch.ask((await product(a.product))[0], by)];
     if (guides) Object.assign(T, {
       ask_owner: ['Build steps the owner must do by hand, out of ready pieces: pictures, QR codes, checklists, choices, answer boxes and more. Use this instead of listing steps in chat. To put a product online, use propose_launch, not a step with a command to run. Their answers come back as data.', { type: 'object', additionalProperties: false, required: ['product', 'title', 'steps'], properties: { product: PRODUCT, title: S('What the whole list achieves, under 9 words'), why: S('One sentence on what it unlocks'), steps: { type: 'array', items: STEP, description: '1 to 12 steps' } } }, async a => {
@@ -66,7 +68,7 @@ export function makeOutside(cfg, { sources, drive, guides = null, edits = null, 
       read_answers: ['The steps you built with ask_owner, whether they are done, and what the owner answered.', obj({ list: S('List ID. Leave out for all') }, []), async a => JSON.stringify(guides().read(who.id, a.list))],
     });
     if (edits) Object.assign(T, edits.tools({ by, agent: who.id || 'unknown', note() {} }));
-    const quiet = n => Object.hasOwn(reads, n) || ['status', 'read_answers'].includes(n), fits = (v, t) => t === 'array' ? Array.isArray(v) : typeof v === t;
+    const quiet = n => Object.hasOwn(reads, n) || ['status', 'read_answers', 'note_choice'].includes(n), fits = (v, t) => t === 'array' ? Array.isArray(v) : typeof v === t;
     return Object.fromEntries(Object.entries(T).map(([n, [d, shape, run]]) => [n, [d, shape, async a => {
       const note = (text, no = false) => { if (quiet(n)) return; A.log.push({ at: Date.now(), name: who.name, ...(who.chat && { chat: who.chat.id }), p: typeof a.product === 'string' ? cut(a.product, 100) : who.chat?.p || '', text: cut(text, 400), ...(no && { no }) }); A.log = [...A.log.filter(e => !e.no).slice(-200), ...A.log.filter(e => e.no).slice(-50)].sort((x, y) => x.at - y.at); save(); };
       try { for (const [x, v] of Object.entries(a)) if (!fits(v, shape.properties[x]?.type)) throw new Error(`"${x}" must be ${shape.properties[x]?.type || 'left out'}.`); const r = await run(a); note(n === 'ask_owner' ? `Asked you to: ${a.title}` : r); return r; } catch (e) { note(`Did not work: ${n}. ${e.message}`, true); throw e; }

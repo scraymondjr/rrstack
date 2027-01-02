@@ -4,7 +4,7 @@ How the local app in [`../live`](../live/README.md) works today, and how rrstack
 
 | Diagram | Question it answers | Read from | Update when |
 | --- | --- | --- | --- |
-| [How the ADE fits together](ade-how-it-fits-together.excalidraw) | What are the parts, what does it read, and what may it write? | `server.mjs`, `sources.mjs`, `drive.mjs`, `outside.mjs` | A part, a source, or a place it writes is added or removed |
+| [How the ADE fits together](ade-how-it-fits-together.excalidraw) | What are the parts, what does it read, and what may it write? | `server.mjs`, `sources.mjs`, `steps.mjs`, `drive.mjs`, `outside.mjs` | A part, a source, or a place it writes is added or removed |
 | [From a question to an answer](ade-question-to-answer.excalidraw) | What happens after an agent asks, and where can an answer get stuck? | `outside.mjs`, `blocks.mjs`, `guides.mjs`, `chief.mjs`, `inbox.mjs` | Asking, saving, sending or retrying changes |
 | [From a goal to merged work](ade-work-to-merge.excalidraw) | How does work start, get checked and get merged? | `drive.mjs`, `chief.mjs`, `review.mjs`, `risk.mjs` | Starting, saving, reviewing or merging changes |
 | [Putting a product online](ade-launch.excalidraw) | What runs, and what stops it? | `launch.mjs`, `live.mjs`, `outside.mjs`, `app.js` | A launch step or a reason to refuse changes |

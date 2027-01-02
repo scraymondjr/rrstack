@@ -27,6 +27,9 @@ import { launchIn, makeLaunch, seemsToAsk } from './launch.mjs';
 import { brief, makeDrive, nextStep } from './drive.mjs';
 import { always, judge, ownerRule, scripts, signs, starts } from './risk.mjs';
 import { facts, makeReview, review } from './review.mjs';
+import { decidedIn, makeNotes } from './notes.mjs';
+import { command, makeSteps } from './steps.mjs';
+import { makeView } from './steps.js';
 
 const line = (type, content, more = {}) => JSON.stringify({ type, timestamp: '2026-01-02T03:04:05Z', message: { content }, ...more });
 
@@ -517,6 +520,73 @@ test('what each agent is doing is read from its own record, a piece at a time', 
   assert.deepEqual(bars([1, 3, 9, 2]), [[1, 3], [9, 9]]); assert.equal(doing('mcp__x__read_product', {}), 'Using read product'); assert.equal(doing('WebFetch', { url: 'nonsense' }), 'Reading a web page');
 });
 
+// A made-up session: each use is a call and its result, one minute apart
+const session = (dir, t = Date.parse('2026-01-02T03:00:00Z')) => { const L = []; let n = 0; const add = (type, content, more = {}) => L.push(JSON.stringify({ type, timestamp: new Date(t += 30_000).toISOString(), cwd: dir, message: { content, ...(type === 'assistant' && { stop_reason: 'tool_use' }) }, ...more })); return { L, add, use(name, input, out = 'ok', bad = false, more = {}) { const id = 'tu' + ++n; add('assistant', [{ type: 'tool_use', id, name, input }]); add('user', [{ type: 'tool_result', tool_use_id: id, content: out, is_error: bad }], more); } }; };
+const stepsIn = (t, name, { agent = 'claude|sonnet', summary = '' } = {}) => {
+  const root = path.join(box, name), copy = path.join(root, 'copy'), conf = { ...cfg, chats: path.join(root, 'chats'), data: path.join(root, 'data') }, file = path.join(conf.chats, copy.replace(/[^A-Za-z0-9]/g, '-'), 'one.jsonl'); fs.mkdirSync(path.dirname(file), { recursive: true });
+  const p = { id: 'tea', dir: path.join(root, 'tea'), sub: '', prs: [], pictures: [], choices: [{ id: 'D-4', title: 'D-4: Half stars', say: 'Half stars', by: 'You' }] }, run = { id: 'r1', p: 'tea', agent, copy, state: 'working', summary, files: '', pr: 0 }, notes = makeNotes(conf);
+  return { copy, file, notes, run, conf, S: makeSteps(conf, { sources: { state: async () => ({ products: [p], chats: [], decisions: [] }) }, drive: { view: () => ({ runs: [run], sessions: [] }) }, notes }) };
+};
+test('hundreds of tool calls become a few plain entries, and a failure that was fixed is one quiet line', async t => {
+  const { copy, file, S } = stepsIn(t, 'steps-long'), R = session(copy);
+  for (let i = 0; i < 22; i++) R.use('Bash', { command: `cat docs/g${i}.md | head -50` }); // no description on any of them
+  R.use('Bash', { command: 'ls nowhere' }, 'No such file', true);
+  for (let k = 0; k < 9; k++) { for (let i = 0; i < 20; i++) R.use('Edit', { file_path: `${copy}/src/p${i + k}.js` }); R.use('Write', { file_path: `${copy}/src/new${k}.js` }, 'ok', false, { toolUseResult: { type: 'create' } }); R.use('Bash', { command: 'npm test 2>&1 | tail -5' }, '# fail 2'); R.use('Edit', { file_path: copy + '/src/p1.js' }); R.use('Bash', { command: 'npm test' }, '# fail 0'); }
+  fs.writeFileSync(file, R.L.join('\n') + '\n'); const x = await S.look('run:r1');
+  assert.ok(x.calls > 200); assert.ok(x.steps.length <= 12, x.steps.length); assert.match(x.steps[0].title, /^Read 22 documents$/); assert.equal(x.steps[0].quiet, '1 step did not work, and it went on'); assert.ok(x.steps.some(s => /Ran the tests: 2 failed, then passed/.test(s.title + s.sub))); assert.ok(x.steps.every(s => !s.bad));
+  assert.deepEqual(x.files, { n: 37, made: 9 }); assert.equal(x.stage, 'Check'); assert.ok(x.spent.Understand > 0 && x.spent.Write > x.spent.Check); assert.equal(x.groups.find(g => g.g === 'docs').n, 22);
+  const red = session('/w'); red.use('Bash', { command: 'npm test' }, '# fail 3'); // a check still failing is not called recovered
+  fs.writeFileSync(file, red.L.join('\n') + '\n'); const y = (await S.look('run:r1')).steps.at(-1); assert.deepEqual([y.title, y.bad], ['Ran the tests: 3 failed', true]);
+});
+test('only the new end of a long record is read, also when it stops in the middle of a line', async t => {
+  const { copy, file, S } = stepsIn(t, 'steps-more'), R = session(copy); for (let i = 0; i < 300; i++) R.use('Read', { file_path: `${copy}/src/a${i}.js` }, 'x'.repeat(500)); fs.writeFileSync(file, R.L.join('\n') + '\n'); assert.equal((await S.look('run:r1')).calls, 300);
+  const size = fs.statSync(file).size, real = fs.readSync, asked = []; fs.readSync = (...a) => { asked.push(a); return real(...a); }; t.after(() => { fs.readSync = real; });
+  const at = R.L.length; R.use('Read', { file_path: copy + '/docs/é.md' }); const more = Buffer.from(R.L.slice(at).join('\n') + '\n'), cutAt = more.indexOf('é') + 1;
+  fs.appendFileSync(file, more.subarray(0, cutAt)); assert.equal((await S.look('run:r1')).calls, 300); fs.appendFileSync(file, more.subarray(cutAt)); const x = await S.look('run:r1'); assert.equal(x.calls, 301); assert.equal(x.groups.find(g => g.g === 'docs').L[0].t, 'é.md');
+  assert.ok(asked.length && asked.every(a => a[4] >= size), 'the old part is not read again');
+});
+test('file names come from a command only when its words say them', () => {
+  const c = (s, cwd = '/w') => { const { read, wrote, unsure, check } = command(s, cwd); return [read, wrote, unsure, check]; };
+  assert.deepEqual(c(`sed -n '1,9p' a.js && grep -n "x/y.js" b.js docs/c.md`), [['/w/a.js', '/w/b.js', '/w/docs/c.md'], [], false, '']);
+  assert.deepEqual(c('cat src/*.js; grep -rn star src'), [[], [], true, '']); assert.deepEqual(c('cat "$F"'), [[], [], true, '']);
+  const text = command("cat > notes.md <<'EOF'\ncat secret.txt\nnpm test\nEOF", '/w'); assert.deepEqual([text.read, text.wrote, text.check], [[], ['/w/notes.md'], '']); // text handed to a command is not a command
+  assert.deepEqual(c('cd sub && cat a.md 2>/dev/null'), [['/w/sub/a.md'], [], false, '']); assert.deepEqual(c('echo "npm test"')[3], ''); assert.equal(c('CI=1 npm test')[3], 'tests'); assert.deepEqual(c('cat a.md', '/tmp/w')[0], ['/tmp/w/a.md']); assert.deepEqual(c('cat /tmp/out.txt')[0], []);
+});
+const viewOf = async (x, page = {}) => { let html = ''; const e = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`), box = { dataset: { steps: 'run:r1' }, set innerHTML(h) { html = h; }, get innerHTML() { return html; } }, was = Object.fromEntries(['document', 'fetch', 'getSelection'].map(k => [k, globalThis[k]]));
+  Object.assign(globalThis, { document: { querySelector: () => box, addEventListener() {}, activeElement: null }, getSelection: () => ({ isCollapsed: true }), fetch: async () => ({ ok: true, status: 200, text: async () => JSON.stringify(x) }) });
+  try { const v = makeView({ esc: e, open: (k, id) => `data-item="${k}:${e(id)}"`, many: (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, when: () => 'then', token: () => 't', after() {}, page: () => ({ title: 'T', sub: '', ask: '', buttons: '', terminal: '<pre>raw</pre>', now: '', needs: '', made: '', ...page }) }); await v.read('run:r1'); return html; } finally { Object.assign(globalThis, was); } };
+test('a choice is kept with its reason, shown as the agent\'s and escaped, and points at what it rests on', async t => {
+  const { copy, file, notes, conf, S } = stepsIn(t, 'steps-choice'), R = session(copy); R.use('Read', { file_path: copy + '/docs/a.md' }); fs.writeFileSync(file, R.L.join('\n') + '\n');
+  notes.add('run:r1', { what: '<img src=x onerror=1> stars\u202e', why: 'w'.repeat(900), instead_of: '<b>slider</b>', based_on: ['docs/a.md', 'd-4', 'docs/never.md', 'javascript:alert(1)'] });
+  for (const bad of [{}, { what: 'x' }, { what: 'x', why: ' ' }, { what: 'x', why: 'y', based_on: 'a' }, null]) assert.throws(() => notes.add('run:r1', bad));
+  const [n] = makeNotes(conf).of('run:r1'); assert.equal(n.what, '<img src=x onerror=1> stars'); assert.equal(n.why.length, 400); assert.equal(fs.statSync(path.join(conf.data, 'choices.json')).mode & 0o777, 0o600);
+  const x = await S.look('run:r1'), by = Object.fromEntries(x.groups.flatMap(g => g.L.map(y => [y.k, [g.g, y.said]]))); assert.equal(x.choices[0].on.length, 4); assert.deepEqual(x.choices[0].on.slice(0, 2).map(k => by[k][0]), ['docs', 'you']); assert.deepEqual(by['docs/never.md'], ['docs', true]); // never shown as read when it was not
+  const html = await viewOf(x); assert.doesNotMatch(html, /<img|<b>slider|href="javascript/); assert.match(html, /It chose[^]*Why: www[^]*Instead of/); assert.doesNotMatch(html, /<pre>raw/); assert.match(html, /Show its terminal/);
+  for (let i = 1; i < 40; i++) notes.add('run:r1', { what: 'c' + i, why: 'y' }); assert.throws(() => notes.add('run:r1', { what: 'more', why: 'y' }), /already has 40/);
+});
+test('without noted choices its closing note speaks, and without that the page says there are none', async t => {
+  const { copy, file, run, S } = stepsIn(t, 'steps-none'), R = session(copy); R.use('Read', { file_path: copy + '/a.md' }); fs.writeFileSync(file, R.L.join('\n') + '\n');
+  assert.match(await viewOf(await S.look('run:r1')), /It has not noted any choices/); run.summary = 'Done.\n\n## What I decided\n- Sort by name\n\n## How I checked\n- Ran it'; const x = await S.look('run:r1'); assert.deepEqual(x.ends, ['Sort by name']); assert.match(await viewOf(x), /from its closing note[^]*Sort by name/); assert.deepEqual(decidedIn('I changed the page and decided nothing.'), []);
+});
+test('an agent without a record shows what is known, and says its steps are not', async t => {
+  const { copy, notes, run, S } = stepsIn(t, 'steps-codex', { agent: 'codex|gpt-x' }); fs.mkdirSync(copy, { recursive: true }); const g = (...a) => execFileSync('git', ['-C', copy, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...a]).toString().trim(); g('init', '-q'); fs.writeFileSync(copy + '/a.js', '1'); g('add', '.'); g('commit', '-qm', 'Start'); run.base = g('rev-parse', 'HEAD'); fs.writeFileSync(copy + '/a.js', '2'); fs.writeFileSync(copy + '/b.js', '1'); notes.add('run:r1', { what: 'Two files', why: 'Smaller' });
+  const x = await S.look('run:r1'); assert.deepEqual([x.record, x.steps, x.files, x.stage, x.choices.length], ['none', [], { n: 2, made: 1 }, 'Write', 1]); const html = await viewOf(x); assert.match(html, /The steps of this agent are not available[^]*Two files/); assert.match(html, /2 files changed/); assert.match(html, /class="track"/);
+});
+test('an old address of work leads to what it was started as, and its key only notes choices', async t => {
+  const sh = {}; let n = 0; const fake = { async start(argv) { const t = 't' + ++n; sh[t] = { argv, state: 'live', status: { state: 'working' } }; return t; }, async get(t) { return sh[t]; }, async send() {}, async stop() {}, async list() { return []; }, async read() { return ''; } };
+  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], useCases: [], prs: [], runPrs: {} }, conf = { ...cfg, data: path.join(box, 'moved'), worker: 'codex|gpt-x' }, d = makeDrive(conf, { state: async () => ({ products: [p] }) }, fake);
+  await d.work('demo', 'Add a page', 'Do it'); const file = path.join(conf.data, 'drive.json'), S = JSON.parse(fs.readFileSync(file, 'utf8')); S.runs.push({ id: 'asked', p: 'demo', sid: S.runs[0].sid, title: 'Later', task: 'Do that', agent: 'codex|gpt-x', state: 'proposed', by: 'The lead', at: 1, pr: 0 }, { id: 'broke', p: 'demo', sid: S.runs[0].sid, title: 'Again', task: 'Do this', agent: 'codex|gpt-x', state: 'failed', by: 'You', at: 1, pr: 0 }); fs.writeFileSync(file, JSON.stringify(S));
+  const e = makeDrive(conf, { state: async () => ({ products: [p] }) }, fake), R = () => e.view([p]).runs; await e.approve('asked'); await e.again('broke'); const now = R(), latest = fromPage('const latest = ', '; };', 'latest', { D: { drive: { runs: now } } });
+  assert.ok(!now.some(r => r.id === 'asked')); assert.equal(latest('asked').title, 'Later'); assert.notEqual(latest('broke').id, 'broke'); assert.equal(latest('broke').title, 'Again'); assert.equal(latest('nope'), undefined);
+  const made = latest('asked'), env = path.join(conf.data, 'runs', made.id + '.env'), key = /ADE_KEY=(\w+)/.exec(fs.readFileSync(env, 'utf8'))[1]; assert.equal(fs.statSync(env).mode & 0o777, 0o600); assert.equal(e.workOf(key), made.id); assert.equal(e.workOf('x'.repeat(key.length)), ''); assert.doesNotMatch(JSON.stringify(e.view([p])), new RegExp(key)); assert.ok(!e.leadOf(key));
+  e.drop(made.id); assert.equal(e.workOf(key), '');
+});
+test('what an agent did needs this page\'s token, and only a known chat can note a choice', async t => {
+  const s = makeServer(cfg); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close()); const port = s.address().port, { token } = JSON.parse((await get(port, '/api/state')).body);
+  assert.equal((await get(port, '/api/timeline?item=run:x')).status, 403); assert.equal((await get(port, '/api/timeline?item=run:x', { 'x-ade-token': token })).status, 404); assert.equal((await get(port, '/steps.js')).status, 200);
+  const kept = [], O = makeOutside({ ...cfg, data: path.join(box, 'out3') }, { sources: {}, drive: {}, note: (chat, a) => { kept.push(chat.id); return 'Noted'; } }); await assert.rejects(async () => O.tools({ id: 'agent:1', name: 'x', chat: null }).note_choice[2]({ what: 'a', why: 'b' }), /could not tell/); await O.tools({ id: 'c', name: 'x', chat: { id: 'mine' } }).note_choice[2]({ what: 'a', why: 'b' }); assert.deepEqual(kept, ['mine']);
+});
+
 test('each thread has its own memory, with the step helper and with the chief of staff', async () => {
   const data = path.join(box, 'threads'), fake = path.join(box, 'fake-claude'), log = path.join(box, 'said.jsonl'); fs.mkdirSync(data, { recursive: true });
   fs.writeFileSync(fake, `#!/usr/bin/env node\nlet s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=process.argv,i=a.indexOf('--resume'),n=a.indexOf('--session-id');require('fs').appendFileSync(${JSON.stringify(log)},JSON.stringify({resumed:i>0?a[i+1]:'',s})+'\\n');setTimeout(()=>console.log(JSON.stringify({type:'result',result:'Answer',session_id:i>0?a[i+1]:a[n+1]})),60)})\n`, { mode: 0o755 });
@@ -775,7 +845,7 @@ test('an agent can ask for a launch, and only the owner\'s press in the page sta
 });
 
 test('the code of the page itself has no mistakes that stop it from loading', () => {
-  for (const f of ['app.js', 'decisions.mjs', 'diagram.js', 'terminal.js']) { const copy = path.join(box, f.replace('.js', '.mjs')); fs.copyFileSync(path.join(import.meta.dirname, f), copy); const r = spawnSync(process.execPath, ['--check', copy], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); }
+  for (const f of ['app.js', 'decisions.mjs', 'diagram.js', 'steps.js', 'terminal.js']) { const copy = path.join(box, f.replace('.js', '.mjs')); fs.copyFileSync(path.join(import.meta.dirname, f), copy); const r = spawnSync(process.execPath, ['--check', copy], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); }
 });
 
 /** Runs one part of the page's code with stand-ins for the rest of the page. */

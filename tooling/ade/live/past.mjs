@@ -33,6 +33,7 @@ function whose(j, text) {
   const kind = (j.origin ?? j.attachment?.origin)?.kind; text = typed(text); // a program can write as 'human', so a message that starts with a tag is never the owner's, unless it is something they pasted in
   return kind && kind !== 'human' || /^(<pasted_content[^>]*>\s*)?<hc[\s>]/.test(text) || /^<[a-z]/i.test(text) && !/^<pasted_content/.test(text) || BRIEF.test(text) ? { other: true } : { owner: text };
 }
+export { whose, bare, textOf };
 
 const T = `(?:[^\\s"';&|]|"(?:\\\\[^]|[^"\\\\])*"|'[^']*')+`, HERE = n => `<<-?\\s*\\\\?['"]?(\\w+)['"]?[^\\n]*\\n([^]*?)\\n\\s*\\${n}\\b`;
 const GIT = `(?:^|[;&|(\\n])\\s*cd\\s+(${T})|\\bgit((?:\\s+-[cC]\\s+${T}|\\s+(?!-[cC]\\s)--?[\\w-]+(?:=${T})?)*)\\s+commit(?![\\w-])(?:\\s+(?!-\\w*[mF]|--message|--file)${T})*`;

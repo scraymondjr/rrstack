@@ -25,9 +25,11 @@ import { checkPin, version as versionOf } from './pins.mjs';
 import { makeEdits } from './edits.mjs';
 import { makeTerminals } from './terminals.mjs';
 import { makeLaunch } from './launch.mjs';
+import { makeNotes } from './notes.mjs';
+import { makeSteps } from './steps.mjs';
 
 const DIR = import.meta.dirname;
-const STATIC = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/terminal.js': ['terminal.js', 'text/javascript; charset=utf-8'], '/vendor/xterm.mjs': ['vendor/xterm.mjs', 'text/javascript; charset=utf-8'], '/vendor/xterm.css': ['vendor/xterm.css', 'text/css; charset=utf-8'], '/decisions.mjs': ['decisions.mjs', 'text/javascript; charset=utf-8'], '/diagram.js': ['diagram.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
+const STATIC = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/terminal.js': ['terminal.js', 'text/javascript; charset=utf-8'], '/vendor/xterm.mjs': ['vendor/xterm.mjs', 'text/javascript; charset=utf-8'], '/vendor/xterm.css': ['vendor/xterm.css', 'text/css; charset=utf-8'], '/decisions.mjs': ['decisions.mjs', 'text/javascript; charset=utf-8'], '/diagram.js': ['diagram.js', 'text/javascript; charset=utf-8'], '/steps.js': ['steps.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
 // The terminal display adds style sheets of its own, so it needs this run's key. Scripts can never be added.
 const STYLE_KEY = crypto.randomBytes(18).toString('base64');
 const HEADERS = {
@@ -38,7 +40,7 @@ const BUILD = crypto.createHash('sha256').update(Object.values(STATIC).map(([f])
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
 export function makeServer(cfg = loadConfig(), parts = {}) {
-  const launch = makeLaunch(cfg, { opened: (...x) => terms.add(...x), ...parts.launch }), traces = makeTraces(cfg), agents = makeAgents(cfg), live = makeLive(), edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits, () => past.ties()), inventory = makeInventory(cfg, { edits }), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), why = makeWhy(cfg, sources, digest.ask), past = makePast(cfg, sources), chief = makeChief(cfg, sources, drive, digest, edits, () => guides, traces, live, inventory, launch, past), terms = makeTerminals(cfg, parts.terminals), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, launch, reads: chief.reads }), guides = makeGuides(cfg, sources, chief, edits, traces), inbox = makeInbox(cfg, { ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel), sendTo: chief.sendTo }), review = makeReview(cfg, { sources, drive, ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel) }), pageId = crypto.randomBytes(24).toString('hex');
+  const launch = makeLaunch(cfg, { opened: (...x) => terms.add(...x), ...parts.launch }), traces = makeTraces(cfg), agents = makeAgents(cfg), live = makeLive(), edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits, () => past.ties()), inventory = makeInventory(cfg, { edits }), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), why = makeWhy(cfg, sources, digest.ask), past = makePast(cfg, sources), chief = makeChief(cfg, sources, drive, digest, edits, () => guides, traces, live, inventory, launch, past), terms = makeTerminals(cfg, parts.terminals), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, launch, note: async (chat, a) => notes.add(steps.placeOf(chat, drive.view((await sources.state()).products).runs), a), reads: chief.reads }), notes = makeNotes(cfg), steps = makeSteps(cfg, { sources, drive, notes }), guides = makeGuides(cfg, sources, chief, edits, traces), inbox = makeInbox(cfg, { ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel), sendTo: chief.sendTo }), review = makeReview(cfg, { sources, drive, ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel) }), pageId = crypto.randomBytes(24).toString('hex');
   const atWork = async () => { const s = await sources.state(); try { return agents.view(s, drive.view(s.products).runs); } catch (e) { console.error(`Could not read what agents are doing: ${e.message}`); return { minute: 0, window: 180, chats: [], runs: [], talks: [], working: 0, failed: true }; } };
   const same = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
   const body = (req, most = 100_000) => new Promise((ok, no) => { let s = ''; req.setEncoding('utf8'); req.on('data', c => { s += c; if (s.length > most) { no(new Error('That is too long.')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s)); } catch { no(new Error('Unexpected request.')); } }); req.on('error', no); });
@@ -46,12 +48,15 @@ export function makeServer(cfg = loadConfig(), parts = {}) {
   /** A lead builds steps for the owner. Returns null for any other command. */
   const byLead = async (key, { cmd, a, b }) => {
     if (cmd === 'launch') { const L = drive.leadOf(key); return L ? launch.ask(await product(L.p), `The ${L.name}`) : null; }
+    const json = t => { try { return JSON.parse(t); } catch { throw new Error('That file is not valid JSON.'); } }, chatOf = (s, L) => s.chats.find(x => L.terminal && drive.terminalOf(x.pid) === L.terminal);
+    const work = drive.workOf(key); if (work) { if (cmd !== 'note_choice') throw new Error('This key only notes choices: note_choice <file.json>.'); return notes.add('run:' + work, json(a)); }
+    if (cmd === 'note_choice') { const L = drive.leadOf(key), c = L && chatOf(await sources.state(), L); if (L && !c) throw new Error('The app could not find your chat, so it cannot say whose choice this is.'); return L ? notes.add('chat:' + c.id, json(a)) : null; }
     if (!['ask', 'change', 'remove', 'answers', 'blocks'].includes(cmd)) return null; const L = drive.leadOf(key); if (!L) return null; const from = 'lead:' + L.id;
     if (cmd === 'blocks') return `ask takes a JSON file: {"title": "...", "why": "...", "steps": [step]}. change takes a step ID and a file with title, blocks, private or done. A step is:\n${JSON.stringify(STEP, null, 1)}`;
     if (cmd === 'remove') { guides.remove(from, a); return 'Removed.'; } if (cmd === 'answers') return JSON.stringify(guides.read(from, a), null, 1);
-    let spec; try { spec = JSON.parse(cmd === 'ask' ? a : b); } catch { throw new Error('That file is not valid JSON.'); }
+    const spec = json(cmd === 'ask' ? a : b);
     if (cmd === 'change') return `Changed "${guides.change(from, a, spec)}".`;
-    const s = await sources.state(), c = s.chats.find(x => L.terminal && drive.terminalOf(x.pid) === L.terminal); return JSON.stringify(guides.show(from, { p: L.p, chat: c?.id || '', name: c?.name || L.name, dir: s.products.find(p => p.id === L.p)?.dir }, spec));
+    const s = await sources.state(), c = chatOf(s, L); return JSON.stringify(guides.show(from, { p: L.p, chat: c?.id || '', name: c?.name || L.name, dir: s.products.find(p => p.id === L.p)?.dir }, spec));
   };
   const product = async id => { const p = (await sources.state()).products.find(x => x.id === id); if (!p) throw new Error('No such product.'); return p; };
   const POST = {
@@ -155,6 +160,10 @@ export function makeServer(cfg = loadConfig(), parts = {}) {
         const s = await sources.state(), runs = drive.view(s.products).runs, view = await atWork(), list = guides.view(), only = url.searchParams.get('p') || '', days = Math.min(30, Math.max(1, +url.searchParams.get('days') || 3)), of = item => productOf(item, s, list, runs);
         const threads = [...chief.threads().map(t => ({ ...t, id: 'c:' + t.t, by: 'Chief of staff', p: of(t.item) })), ...list.flatMap(g => g.steps.flatMap(x => [...new Set(x.asks.map(q => q.t || ''))].map(t => { const L = x.asks.filter(q => (q.t || '') === t); return { id: `s:${g.id}|${x.id}|${t}`, by: 'Step helper', p: g.p, item: 'chat:' + g.chat, about: x.title, title: L[0].q, memory: '', turns: L.map(q => ({ at: q.at, ask: q.q, busy: q.busy, trace: q.trace, changes: q.changes })) }; })))];
         return send(200, 'application/json; charset=utf-8', JSON.stringify(connect({ s, threads, talks: view.talks, runs: view.runs, know: digest.view(), trace: id => traces.read(id) }, only, days)));
+      }
+      if (url.pathname === '/api/timeline') { // what an agent did and was told is private, so this needs the page's token like a terminal does
+        if (!same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
+        const x = await steps.look(String(url.searchParams.get('item'))); return x ? send(200, 'application/json; charset=utf-8', JSON.stringify(x, safe)) : send(404, 'text/plain', 'Not listed.');
       }
       if (url.pathname === '/api/agents') return send(200, 'application/json; charset=utf-8', JSON.stringify(await atWork()));
       if (url.pathname === '/api/choice') { const c = (await sources.state()).products.find(x => x.id === url.searchParams.get('p'))?.choices[+url.searchParams.get('i')]; return c ? send(200, 'application/json; charset=utf-8', JSON.stringify({ title: c.title, text: c.text })) : send(404, 'text/plain', 'No such decision.'); }

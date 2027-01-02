@@ -5,6 +5,7 @@ import path from 'node:path';
 import { herdr } from './harness.mjs';
 
 const MINUTE = 60_000, WINDOW = 180, GAP = 4, FIRST = 12_000_000; // minutes shown, the longest pause inside one bar, and how much of an old record is read
+export const slug = d => d.replace(/[^A-Za-z0-9]/g, '-'); // how Claude Code names its chat folders
 const base = f => String(f || '').split('/').filter(Boolean).at(-1) || '', cut = (s, n) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + '…' : t; };
 const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return 'a web page'; } };
 /** What a tool call means, in words. */
@@ -12,18 +13,22 @@ export function doing(name, i = {}) {
   const tool = String(name || 'a tool').replace(/^mcp__.*?__/, '').replace(/_/g, ' ');
   return cut({ Bash: i.description || 'Running a command', Read: `Reading ${base(i.file_path)}`, Edit: `Changing ${base(i.file_path)}`, Write: `Writing ${base(i.file_path)}`, NotebookEdit: `Changing ${base(i.notebook_path)}`, Grep: 'Searching the files', Glob: 'Looking for files', WebSearch: `Searching the web: ${i.query || ''}`, WebFetch: `Reading ${host(i.url)}`, Agent: `Starting a helper: ${i.description || ''}`, Task: `Starting a helper: ${i.description || ''}`, SendMessage: 'Writing to another agent', Skill: `Using the ${i.skill || ''} skill`, ToolSearch: 'Looking for a tool', AskUserQuestion: 'Asking you a question', Workflow: 'Running a workflow' }[name] || `Using ${tool}`, 140);
 }
+/** The whole lines added to a record since the last look, up to a size. `r` keeps how far it was read and the piece of a line left over. */
+export function added(file, r, to) {
+  const fd = fs.openSync(file, 'r'), b = Buffer.alloc(to - r.at); let n; try { n = fs.readSync(fd, b, 0, b.length, r.at); } finally { fs.closeSync(fd); }
+  const all = Buffer.concat([r.rest, b.subarray(0, n)]), end = all.lastIndexOf(10) + 1; r.at += n; r.rest = all.length - end > 20e6 ? Buffer.alloc(0) : Buffer.from(all.subarray(end)); return all.subarray(0, end).toString('utf8').split('\n');
+}
 /** Minutes with something in them, as bars of [first, last]. */
 export function bars(minutes) { const L = []; for (const m of [...minutes].sort((a, b) => a - b)) if (L.length && m - L.at(-1)[1] <= GAP) L.at(-1)[1] = m; else L.push([m, m]); return L; }
 
 export function makeAgents(cfg, find = async t => (await herdr.get(t))?.foreground?.pid) {
-  const R = new Map(), names = new Map(), slug = d => d.replace(/[^A-Za-z0-9]/g, '-'); // R: what is known of each record, by file
+  const R = new Map(), names = new Map(); // R: what is known of each record, by file
   function read(file) {
     let s; try { s = fs.statSync(file); } catch { return null; }
     let r = R.get(file); if (!r || s.size < r.at) R.set(file, r = { at: Math.max(0, s.size - FIRST), rest: Buffer.alloc(0), minutes: new Set(), now: '', ended: false, pending: false, heard: new Map() });
     if (s.size > r.at) {
-      const fd = fs.openSync(file, 'r'), b = Buffer.alloc(s.size - r.at); let n; try { n = fs.readSync(fd, b, 0, b.length, r.at); } finally { fs.closeSync(fd); }
-      const all = Buffer.concat([r.rest, b.subarray(0, n)]), end = all.lastIndexOf(10) + 1; r.at += n; r.rest = all.length - end > 20e6 ? Buffer.alloc(0) : Buffer.from(all.subarray(end)); const since = Date.now() - WINDOW * MINUTE;
-      for (const l of all.subarray(0, end).toString('utf8').split('\n')) {
+      const since = Date.now() - WINDOW * MINUTE;
+      for (const l of added(file, r, s.size)) {
         let j; try { j = JSON.parse(l); } catch { continue; } const t = Date.parse(j?.timestamp), m = j?.message; if (!(t > since)) continue;
         if (j.type === 'assistant' || j.type === 'user') r.minutes.add(Math.floor(t / MINUTE));
         if (j.type === 'assistant' && Array.isArray(m?.content)) { const T = m.content.filter(c => c?.type === 'tool_use'); if (T.length) r.now = doing(T.at(-1).name, T.at(-1).input || {}); r.pending = T.length > 0; r.ended = !T.length && !!m.stop_reason && m.stop_reason !== 'tool_use'; }

@@ -1,6 +1,7 @@
 import { Diagram } from './diagram.js';
 import { byNeed, forCase, groupsOf, listOf, stillHolds, yours } from './decisions.mjs';
 import { makePanel } from './terminal.js';
+import { makeView } from './steps.js';
 const $ = q => document.querySelector(q);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SECTIONS = [['needs', 'Needs you'], ['agents', 'Agents'], ['today', 'Chat', 'Overview'], ['direction', 'Direction'], ['decisions', 'Decisions'], ['work', 'Work'], ['product', 'Product'], ['system', 'System'], ['knowledge', 'Knowledge'], ['history', 'History'], ['inventory', 'Inventory']];
@@ -617,11 +618,8 @@ const ITEM = {
   },
   session(id) { const d = sess(id); return d && [d.strategy ? `Strategy for ${pn(d.p)}` : `Project in ${pn(d.p)}`, session(d)]; },
   run(id) {
-    const r = D.drive.runs.find(x => x.id === id); if (!r) return;
-    const b = (k, t, main) => `<button class="btn ${main ? 'main' : ''}" data-run="${k}" data-id="${r.id}">${t}</button>`;
-    return [`Agent work in ${pn(r.p)}`, `<h1>${esc(r.title)}</h1><p class="${NEEDS.includes(r.state) ? 'w' : 'on'}">${RUN[r.state]}</p><p class="m">${esc(r.who)}, ${r.state === 'proposed' ? 'asked for' : 'started'} ${when(r.at)} by ${r.by === 'You' ? 'you' : r.by === 'The lead' ? 'the lead' : r.by === 'Keep going' ? 'Keep going' : esc(r.by[0].toLowerCase() + r.by.slice(1))}</p>${r.note ? `<p class="warn said">${esc(short(r.note))}</p>` : ''}
-<p>${r.state === 'proposed' ? b('approve', 'Start it', 1) : ''}${r.state === 'ready' && r.repo ? b('publish', 'Open a pull request', 1) : ''}${r.state === 'failed' ? b('again', r.unsynced ? 'Start from the GitHub copy anyway' : 'Try again', 1) : ''}${r.url ? `<a class="btn" href="${esc(/^https:/.test(r.url) ? r.url : '#')}" target="_blank" rel="noreferrer">${r.pr ? 'See it on GitHub' : 'Watch or talk to the agent'}</a>` : ''}${['merged', 'closed', 'review'].includes(r.state) ? '' : b('drop', r.state === 'working' ? 'Stop it' : 'Drop it')}</p>
-${reviewBox(r).replace('<h2>What the agent says</h2>', '')}${r.summary ? `<h2>What it did</h2>${md(r.summary)}` : ''}${r.files ? `<h2>Files changed</h2><pre>${esc(r.files)}</pre>` : ''}${r.terminal && !['merged', 'closed'].includes(r.state) ? `<h2>Its screen</h2><pre class="screen" data-screen="${r.id}">Reading...</pre>${keys(r.id)}` : ''}<h2>What it was asked</h2><p class="said">${esc(short(r.task))}</p>${r.copy ? `<p class="m"><small>Its copy: ${esc(lastName(r.copy))}</small></p>` : ''}`];
+    const r = latest(id); if (!r) return;
+    return [`Agent work in ${pn(r.p)}`, `${steps.html('run:' + r.id)}${reviewBox(r).replace('<h2>What the agent says</h2>', '')}${r.summary ? `<h2>What it wrote when it finished</h2>${md(r.summary)}` : ''}${r.files ? `<h2>Files changed</h2><pre>${esc(r.files)}</pre>` : ''}${short(r.task).length > 300 ? `<h2>What it was asked, in full</h2><p class="said">${esc(short(r.task))}</p>` : ''}${r.copy ? `<p class="m"><small>Its copy: ${esc(lastName(r.copy))}</small></p>` : ''}`];
   },
   pr(id) {
     const n = id.lastIndexOf('|'), p = D.products.find(x => x.id === id.slice(0, n)), x = p?.prs.find(y => y.n === +id.slice(n + 1)); if (!x) return ['Pull request', '<h1>This pull request is no longer open</h1>'];
@@ -644,8 +642,7 @@ ${g.next.length ? `<h2>What the agent does next</h2><ol class="after">${g.next.m
   },
   chat(id) {
     const c = D.chats.find(x => x.id === id); if (!c) return ITEM.past(id);
-    const said = c.question ? c.said.slice(0, Math.max(0, c.said.lastIndexOf('\n>' ) > 0 ? c.said.indexOf('\n> ' + c.question.split('\n')[0]) : c.said.lastIndexOf(c.question))) || c.said : c.said;
-    return [`Chat${c.p ? ' in ' + pn(c.p) : ''}`, `<h1>${esc(c.name)}</h1><p class="${TONE[c.state] || 'm'}">${c.state}, ${when(c.at)}</p>${c.question ? askCard(c.question.split('\n')) + `<p>${chatLater(c) ? `<button class="btn" ${edit('bring_back', { item: c.id })}>Saved for later. Bring it back</button>` : `<button class="btn" ${edit('save_for_later', { item: c.id })}>Answer later</button>`}</p>` : ''}<h2>You asked</h2><div class="you">${esc(short(c.asked)) || 'Not found in the recent part of the chat.'}</div><h2>${c.state === 'Working' ? 'It last said' : 'It answered'}</h2>${said ? md(said) + papers(c) : none(c.state === 'Working' ? 'Nothing yet.' : 'Nothing found.')}<h2>Folder</h2><p class="m">${esc(lastName(c.dir))}</p>`];
+    return [`Chat${c.p ? ' in ' + pn(c.p) : ''}`, `${steps.html('chat:' + id)}<h2>The conversation</h2>${talk(c, c.name)}`];
   },
   subject(id) { const n = id.indexOf('|'), s = D.digest['know:' + id.slice(0, n)]?.subjects.find(x => x.name === id.slice(n + 1)); return s && ['Subject', `<h1>${esc(s.name)}</h1>${subject(s)}`]; },
   topic(id) {
@@ -691,6 +688,25 @@ ${g.next.length ? `<h2>What the agent does next</h2><ol class="after">${g.next.m
     return [`Picture in ${p.name}`, `<h1>${esc(x.name)}</h1><div class="dbar"><small>${x.at ? 'Changed ' + low(day(x.at)) : 'No date'}</small><span class="tools2"><button class="btn" data-max="picture">Maximize</button>${sourceBtn(p.id, x.file)}</span></div>${hint('picture:' + id)}${pane('picture:' + id, x)}<p class="m">${esc(x.file)}</p>`];
   },
 };
+/** Work keeps its page when it is started again under a new ID, so an older address leads to the newest. */
+const latest = id => { const n = D.drive.runs.find(x => x.was === id); return n ? latest(n.id) : D.drive.runs.find(x => x.id === id); };
+// What the page of an agent or a chat says around its steps: who it is, what it needs from you, and its buttons
+const WORKER = {
+  run(id) {
+    const r = D.drive.runs.find(x => x.id === id); if (!r) return; const b = (k, t, main) => `<button class="btn ${main ? 'main' : ''}" data-run="${k}" data-id="${r.id}">${t}</button>`, live = r.terminal && !['merged', 'closed'].includes(r.state), c = live && r.copy && D.chats.find(x => x.dir === r.copy || x.dir.startsWith(r.copy + '/')), asks = c?.question || '', again = r.state === 'failed' ? b('again', r.unsynced ? 'Start from the GitHub copy anyway' : 'Try again', 1) : '', screen = (more = '') => `<pre class="screen" data-screen="${r.id}" ${more}>Reading...</pre>${keys(r.id)}`, stuck = ['asks', 'blocked', 'failed', 'late'].includes(r.state);
+    return { title: esc(r.title), sub: `${esc(pn(r.p))}${sess(r.sid) ? ' / ' + esc(sess(r.sid).name) : ''}. ${esc(r.who)}, ${r.state === 'proposed' ? 'asked for' : 'started'} ${low(when(r.at))} by ${r.by === 'You' ? 'you' : r.by === 'The lead' ? 'the lead' : r.by === 'Keep going' ? 'Keep going' : esc(r.by[0].toLowerCase() + r.by.slice(1))}`, task: short(r.task),
+      ask: asks && r.state !== 'blocked' ? askCard(asks.split('\n')) : stuck ? `<div class="ask"><p class="q">${esc(short(r.note || RUN[r.state]))}</p>${r.state === 'blocked' ? screen('data-tail="16"') : again || (live ? '<p>Write to it in the box below. What it last said is on its terminal.</p>' : '')}</div>` : '',
+      buttons: `${r.state === 'proposed' ? b('approve', 'Start it', 1) : ''}${r.state === 'ready' && r.repo ? b('publish', 'Open a pull request', 1) : ''}${r.url ? `<a class="btn" href="${esc(/^https:/.test(r.url) ? r.url : '#')}" target="_blank" rel="noreferrer">${r.pr ? 'See it on GitHub' : 'Watch or talk to the agent'}</a>` : ''}${['merged', 'closed', 'review'].includes(r.state) ? '' : b('drop', r.state === 'working' ? 'Stop it' : 'Drop it')}`, terminal: live ? screen() : '',
+      needs: asks ? esc(ask1(c)) : { review: `<button class="a" ${open('pr', r.p + '|' + r.pr)}>Look at pull request ${r.pr}</button>`, ready: r.repo ? 'Open a pull request?' : 'Look at what it made', proposed: 'Your OK to start it', failed: 'It stopped. Try again?', late: 'No result after 6 hours', asks: 'It waits for you', blocked: 'It asks for permission' }[r.state] || '', needsSub: asks || stuck ? 'See the top of this page' : '',
+      now: asks ? 'Waiting for you' : r.state === 'working' ? '' : RUN[r.state], made: r.pr ? r.state === 'review' ? `<button class="a" ${open('pr', r.p + '|' + r.pr)}>Pull request ${r.pr}</button>` : `Pull request ${r.pr}${r.state === 'merged' ? ', merged' : ''}` : '' };
+  },
+  chat(id) {
+    const c = D.chats.find(x => x.id === id), d = c?.terminal && D.drive.sessions.find(x => x.lead === c.terminal), later = c?.question && chatLater(c); if (!c) return;
+    return { title: esc(c.name), sub: `${pn(c.p) ? `${esc(pn(c.p))}${d ? ' / ' + esc(d.name) : ''}. ` : ''}${c.since ? `Open since ${low(when(c.since))}, in` : 'In'} ${esc(lastName(c.dir))}`, ask: c.question ? askCard(c.question.split('\n')) + `<p>${later ? `<button class="btn" ${edit('bring_back', { item: c.id })}>Saved for later. Bring it back</button>` : `<button class="btn" ${edit('save_for_later', { item: c.id })}>Answer later</button>`}</p>` : '',
+      buttons: `<button class="btn" data-termchat="${esc(c.id)}" data-name="${esc(c.name)}">Show its terminal</button>`, needs: c.question && !later ? esc(ask1(c)) : '', needsSub: c.question ? later ? 'Its question is saved for later' : 'See the top of this page' : '', now: c.state === 'Working' ? '' : c.state === 'Asks you' ? 'Waiting for you' : `Finished ${low(when(c.at))}` };
+  },
+};
+const steps = makeView({ esc, open, many, when, token: () => D.token, page: item => WORKER[item.slice(0, item.indexOf(':'))](item.slice(item.indexOf(':') + 1)), after: () => screens() });
 
 // ---------- places marked on a picture. Click for a point or drag for a box, then ask about it there. What is half written stays with its picture until it is sent or cancelled.
 const placed = {}, sizes = {}; // placed, by picture: a place as shares of its size, v: the version on screen then, aim: the keyboard is still moving it. sizes: so a redraw keeps its height before the picture is back
@@ -814,7 +830,7 @@ const papers = c => (c.files || []).map(f => { const u = `/file?chat=${encodeURI
 const read = {};
 async function openPapers() { for (const e of document.querySelectorAll('[data-paper]')) { const u = e.dataset.paper; if (u in read) continue; read[u] = '<p class="m">Reading...</p>'; const r = await fetch(u).catch(() => null); read[u] = r?.ok ? md(await r.text()) : '<p class="m">This file is no longer there.</p>'; draw(); } }
 let seen = {};
-async function screens() { for (const e of document.querySelectorAll('[data-screen]')) { const id = e.dataset.screen; if (seen[id]) e.textContent = seen[id]; const t = await fetch('/screen?id=' + encodeURIComponent(id), { headers: { 'x-ade-token': D.token } }).then(r => r.text()).catch(() => ''); if (e.isConnected && (!getSelection() || getSelection().isCollapsed)) { seen[id] = t.replace(/\n{3,}/g, '\n\n').trim(); e.textContent = seen[id] || 'Nothing on it yet.'; } } }
+async function screens() { for (const e of document.querySelectorAll('[data-screen]')) { const id = e.dataset.screen, tail = s => e.dataset.tail ? s.split('\n').slice(-e.dataset.tail).join('\n') : s; if (seen[id]) e.textContent = tail(seen[id]); const t = await fetch('/screen?id=' + encodeURIComponent(id), { headers: { 'x-ade-token': D.token } }).then(r => r.text()).catch(() => ''); if (e.isConnected && (!getSelection() || getSelection().isCollapsed)) { seen[id] = t.replace(/\n{3,}/g, '\n\n').trim(); e.textContent = tail(seen[id]) || 'Nothing on it yet.'; } } }
 setInterval(() => { if (!document.hidden) screens(); }, 3000);
 async function mount() {
   const s = $('#stage'); if (!s) return; const { of, file } = s.dataset, key = of + '|' + file, box = V.item.startsWith('box:' + key + '|') ? V.item.slice(key.length + 5) : '';
@@ -889,6 +905,8 @@ function menu() {
 let place = '', beside = '';
 function draw() {
   if (!D) return;
+  if (V.item.startsWith('run:')) { const r = latest(V.item.slice(4)); if (r && V.item !== 'run:' + r.id) return go({ item: 'run:' + r.id }, history.state, true); }
+  const kept = steps.held();
   if (V.p && !pn(V.p)) { V.p = ''; V.sec = secIn(V.sec, ''); }
   const writing = document.activeElement?.matches('#side .pinbox textarea') && document.activeElement.selectionStart, focused = document.activeElement?.matches('#side .pane'), typing = document.activeElement?.id === 'decq' && [document.activeElement.selectionStart, document.activeElement.selectionEnd]; pin(); const pg = $('#page'), sd = $('#side'), at = V.sec + V.p + V.f, y = at === place ? pg.scrollTop : 0, sy = beside === V.item ? sd.scrollTop : spot[V.item] || 0;
   const title = s => s[0] === 'today' && V.p ? s[2] : s[1], s = SECTIONS.find(x => x[0] === V.sec);
@@ -900,19 +918,19 @@ function draw() {
   document.title = `${title(s)}, ${V.p ? pn(V.p) : 'Chief of staff'}`;
   pg.innerHTML = '<nav id="toc" aria-label="On this page"></nav><div id="body">' + D.problems.map(x => `<p class="warn">${esc(x.source)} could not be read: ${esc(x.text)}</p>`).join('') + PAGE[V.sec]() + '</div>';
   const n = V.item.indexOf(':'), it = V.item && ITEM[V.item.slice(0, n)]?.(V.item.slice(n + 1));
-  const tk = V.big && it && (V.item.startsWith('chat:') ? D.chats.find(c => c.id === V.item.slice(5)) : sess(SID()) && leadChat(sess(SID()))), who = tk && (sess(SID()) ? `${sess(SID()).name} lead` : tk.name); if (tk) it[1] = talk(tk, who);
+  const tk = V.big && it && (V.item.startsWith('chat:') ? D.chats.find(c => c.id === V.item.slice(5)) : sess(SID()) && leadChat(sess(SID()))), who = tk && (sess(SID()) ? `${sess(SID()).name} lead` : tk.name); if (tk && !V.item.startsWith('chat:')) it[1] = talk(tk, who);
   const cid = tk?.id || /^(chat|past):/.test(V.item) && V.item.slice(5).split('|')[0], made = cid ? decided().L.filter(x => x.chats.some(c => c.id === cid)) : []; if (it && made.length) it[1] += `<div class="talkabout">${decsIn(made)}${made.map(decRow).join('')}</div>`;
   if (it && !/^(chief|thread|trace|map):/.test(V.item)) it[1] += `<div class="talkabout"><h3>Threads with the chief of staff about this</h3>${chiefChips(V.item)}</div>`; const askTop = it && !/^(chief|thread|trace|map):/.test(V.item) ? askBar(V.item) : it && /^thread:[cs]:/.test(V.item) ? threadBar(V.item.slice(7)) : '';
   sd.hidden = !it; document.body.classList.toggle('open', !!it && !isFocus()); document.body.classList.toggle('big', !!it && V.big); document.body.classList.toggle('steps', !!it && V.item.startsWith('guide:')); document.body.classList.toggle('mapped', !!it && V.item.startsWith('map:'));
-  sd.innerHTML = it ? `<header><span>${esc(it[0])}</span><span class="acts">${askTop}${chatOf(V.item) ? `<button class="btn" data-termchat="${esc(chatOf(V.item).id)}" data-name="${esc(chatOf(V.item).name)}">Terminal</button>` : ''}${tk ? `<em class="pill ${TONE[tk.state] || ''}">${tk.state}</em>` : ''}${isFocus() ? (L => { const i = L.indexOf(V.item); return L.length > 1 && i >= 0 ? `<span class="steps2"><button class="btn" data-step="-1" aria-label="Previous" ${i ? '' : 'disabled'}>‹</button>${i + 1} of ${L.length}<button class="btn" data-step="1" aria-label="Next" ${i < L.length - 1 ? '' : 'disabled'}>›</button></span>` : ''; })(neighbours()) : `<button class="btn" data-big="${V.big ? '' : 1}">${V.big ? 'Back to the side' : 'Full width'}</button>`}<button class="btn" data-shut>${isFocus() ? 'Back <kbd>Esc</kbd>' : 'Close'}</button></span></header><nav class="toc2" aria-label="In this item"></nav><div id="inside">${it[1]}</div>` : '';
+  sd.innerHTML = it ? `<header><span>${esc(it[0])}</span><span class="acts">${askTop}${chatOf(V.item) && !V.item.startsWith('chat:') ? `<button class="btn" data-termchat="${esc(chatOf(V.item).id)}" data-name="${esc(chatOf(V.item).name)}">Terminal</button>` : ''}${tk ? `<em class="pill ${TONE[tk.state] || ''}">${tk.state}</em>` : ''}${isFocus() ? (L => { const i = L.indexOf(V.item); return L.length > 1 && i >= 0 ? `<span class="steps2"><button class="btn" data-step="-1" aria-label="Previous" ${i ? '' : 'disabled'}>‹</button>${i + 1} of ${L.length}<button class="btn" data-step="1" aria-label="Next" ${i < L.length - 1 ? '' : 'disabled'}>›</button></span>` : ''; })(neighbours()) : `<button class="btn" data-big="${V.big ? '' : 1}">${V.big ? 'Back to the side' : 'Full width'}</button>`}<button class="btn" data-shut>${isFocus() ? 'Back <kbd>Esc</kbd>' : 'Close'}</button></span></header><nav class="toc2" aria-label="In this item"></nav><div id="inside">${it[1]}</div>` : '';
   const w = way(), first = [w, ...(function* () { for (let u = w.up; u; u = u.up) yield u; })()].at(-1).from; onScreen = { trail: w.trail, from: w.from };
   $('#trail').hidden = !(it && isFocus()); $('#trail').innerHTML = it && isFocus() ? [{ title: `${V.p ? pn(V.p) : 'Chief of staff'} / ${title(s)}`, sub: first }, ...w.trail].map((x, i, L) => `<button data-edge="${i - 1}" data-deep="${Math.min(L.length - i, 4)}"><i>↩</i><b>${esc(x.title)}</b>${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</button>`).join('') : '';
   if (V.sec === 'needs') { $('#toc').hidden = false; $('#toc').setAttribute('aria-label', 'What needs you'); $('#toc').innerHTML = queue(); } else toc($('#toc'), $('#body')); if (it && (V.big || V.item !== 'chief:')) { const nav = sd.querySelector('nav'); if (V.item.startsWith('thread:')) { nav.hidden = false; nav.setAttribute('aria-label', 'Threads'); nav.innerHTML = threadNav(V.item.slice(7)); } else toc(nav, sd); } here();
   drawAsk(); mount(); drawMax(); drawPins(); screens(); openPapers(); term.list(D.terms);
   document.querySelectorAll('[data-w]').forEach(e => { e.style.width = e.dataset.w + '%'; });
   if (typing && $('#decq')) { $('#decq').focus({ preventScroll: true }); $('#decq').setSelectionRange(...typing); }
-  pg.scrollTop = y; sd.scrollTop = sy; if (beside === V.item) { if (focused) $('#side .pane')?.focus({ preventScroll: true }); else if (writing !== false && writing !== undefined) { const i = $('#side .pinbox textarea'); i?.focus({ preventScroll: true }); i?.setSelectionRange(writing, writing); } } place = at; beside = V.item; if (seek) drawPins();
-  const T = sd.querySelectorAll('.turn'), lk = V.big && T.length ? V.item + (tk ? talks[tk.id].L.length : T.length) : ''; if (lk && lk !== landed) (sd.querySelector('.turn.this') || T[T.length - 1]).scrollIntoView({ block: 'start' }); landed = lk; grow();
+  pg.scrollTop = y; sd.scrollTop = sy; if (beside === V.item) { steps.hold(kept); if (focused) $('#side .pane')?.focus({ preventScroll: true }); else if (writing !== false && writing !== undefined) { const i = $('#side .pinbox textarea'); i?.focus({ preventScroll: true }); i?.setSelectionRange(writing, writing); } } place = at; beside = V.item; if (seek) drawPins();
+  const T = sd.querySelectorAll('.turn'), lk = V.big && T.length && !sd.querySelector('[data-steps]') ? V.item + (tk ? talks[tk.id].L.length : T.length) : ''; if (lk && lk !== landed) (sd.querySelector('.turn.this') || T[T.length - 1]).scrollIntoView({ block: 'start' }); landed = lk; grow();
   if (jump) { marks.find(([h]) => h.firstChild.textContent === jump)?.[1].click(); jump = ''; }
 }
 addEventListener('popstate', move);
@@ -1096,6 +1114,7 @@ async function refresh() {
   } catch (e) { if (!$('#gone')) $('#page').insertAdjacentHTML('afterbegin', '<p class="warn" id="gone">The app is not answering, so this page may be out of date.</p>'); }
   if (V.sec === 'agents' && !document.hidden) await readCrew(); if (V.sec === 'system' && !document.hidden && one()) running(scope()[0]); if (V.sec === 'today' && !document.hidden && one()) readPlan(one().id);
   if (V.item.startsWith('map:') && !document.hidden) { const m = mapAt(V.item.slice(4)); readMap(m.p, m.days); }
+  if (/^(run|chat):/.test(V.item) && !document.hidden) steps.read(V.item);
   drawFloat(); timer = setTimeout(refresh, V.sec === 'agents' ? 4000 : D?.launch.runs.some(r => GOING.includes(r.state)) ? 2500 : Object.values(D?.inbox.going || {}).some(g => g.state === 'soon' || g.state === 'sending') || D?.chief.messages.some(m => m.busy) || D?.guides.some(g => g.steps.some(s => s.asks.some(q => q.busy))) ? 1200 : 10_000);
 }
 readUrl(); refresh();

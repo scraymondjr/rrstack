@@ -71,6 +71,7 @@ Settle each of these before merging is turned on. While the ADE only shows what 
 | --- | --- |
 | Products | Git repos in `~/Code` with commits in the last 45 days. A repo listed in `companies` is not a product: each folder in its `products/` is one. |
 | Open chats, and what they ask you | `claude agents --json`, and the end of each chat's file |
+| What an agent did, and what it worked from | The chat's own file in `~/.claude/projects`, git in the work's copy, and `choices.json` in the app's records |
 | Topics and decisions | An optional SQLite file of past chats (`topicsDb`) |
 | What came of a topic, and what was really said | The chat's own file in `~/.claude/projects`, and the commits and pull requests it made |
 | Name, one line, direction and written decisions | `product/product.yaml` and `product/direction.md` in each repo. See [the product-model format](../../../core/skills/product-model/reference/format.md) |
@@ -130,6 +131,15 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 - **Timeline:** the last 3 hours of each open chat, with the helpers it started under it.
 - **Graph:** you in the middle, chats around you, helpers and cloud agents further out. A purple line joins two chats that wrote to each other through Herdr.
 - **Cloud agents** show when they started. The ADE cannot see their steps.
+
+**A piece of agent work, or an open chat**, opens on what it is doing, not on its terminal (`steps.js`, `steps.mjs`, `notes.mjs`). A question to you comes first. Then four cards (Needs you, Right now, Made so far, Choices it made), the stages with the time spent in each, a timeline of about 12 entries, and what it is working from. **Show its terminal** opens the terminal and its keys.
+
+- **Counted, not guessed:** steps, files, checks, failures and times come from the record Claude Code keeps, and from git in the work's copy. No model is asked. A file counts as read only if the command names it plainly, otherwise the page shows a count. What a helper did inside is not counted.
+- **Time:** a pause of more than 30 minutes counts as 30, and waiting for you is not counted.
+- **Choices are the agent's words:** it notes them with `note_choice`, with the reason, what it turned down and what it is based on. Press one to mark its sources. Without any, the page shows what `ADE-DONE.md` says it decided, or says that it noted none.
+- **Other agents** (Codex, OpenCode, the cloud) keep no record the ADE can read. Their page shows the cards, stages, git facts and noted choices, and says that the steps are not available. Cloud agents cannot note choices either.
+- **Started again:** an old address of a piece of work leads to the newest one.
+- **Private:** the steps are sent only for the item on screen, and only to this page.
 
 **Product map**, on a product's Product page, shows every use case, including those with no milestone. Search and agents (`read_product`) find them all too.
 
@@ -214,7 +224,7 @@ claude mcp add --scope user --transport http ade http://127.0.0.1:4750/mcp
 codex mcp add ade --url http://127.0.0.1:4750/mcp
 ```
 
-- **They can:** ask you for a launch; look across every product, open chats and past decisions; add projects and set goals; start the next step; list work started elsewhere; build steps for you; and change steps and decisions, with Undo.
+- **They can:** ask you for a launch; look across every product, open chats and past decisions; add projects and set goals; start the next step; list work started elsewhere; build steps for you; note a choice they made, with its reason (`note_choice`, only for the chat that calls); and change steps and decisions, with Undo.
 - **Still buttons in the app:** merging, launching, approving, publishing, Keep going, terminals, and letting a waiting feature start.
 - **Who did what:** the app sees which open chat a call comes from, also when the chat calls through a script, so changes carry its name and your answers go back to it. This is shown under System, with a link to the chat while it is open. Without a chat it shows the app's name, or "An agent, chat not known" when the caller is only a tool such as Python.
 - **Limits:** the daily limit and the at-once limit apply to work they start. A goal an agent writes reaches other agents marked as not written by you.
