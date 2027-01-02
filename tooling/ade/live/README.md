@@ -19,7 +19,7 @@ It needs Node 24 or later and Herdr Core (`hc`), which runs the agents' terminal
 | Agent | Does one task in its own copy of the repo. It can be Claude Code, Codex, Antigravity, OpenCode, Pi, or Claude in the cloud. |
 | Keep going | Off: work a lead asks for waits for your OK. On: it starts by itself, up to a daily limit. |
 
-An agent on this computer is told not to commit or push. It writes `ADE-DONE.md` when it is finished, and then the ADE saves the work. It opens a pull request by itself only in a private repo whose owner is in `cloudOwners`. Files that look like secrets stop the save, and so does strategy work that touches the app. Nothing merges without your click. What the ADE would merge by itself is [shown, not done](#what-the-merge-rules-would-do).
+An agent on this computer is told not to commit or push. It writes `ADE-DONE.md` when it is finished, and then the ADE saves the work. It opens a pull request by itself only in a private repo whose owner is in `cloudOwners`. Files that look like secrets stop the save, and so does strategy work that touches the app. Nothing merges or goes online without your click. What the ADE would merge by itself is [shown, not done](#what-the-merge-rules-would-do).
 
 To add another agent, add a line to `HARNESS` in `harness.mjs`.
 
@@ -58,6 +58,7 @@ When an agent's pull request has passed every check, a Claude that did not write
 | Products | Git repos in `~/Code` with commits in the last 45 days. A repo listed in `companies` is not a product: each folder in its `products/` is one. |
 | Open chats, and what they ask you | `claude agents --json`, and the end of each chat's file |
 | Topics and decisions | An optional SQLite file of past chats (`topicsDb`) |
+| What came of a topic, and what was really said | The chat's own file in `~/.claude/projects`, and the commits and pull requests it made |
 | Name, one line, direction and written decisions | `product/product.yaml` and `product/direction.md` in each repo. See [the product-model format](../../../core/skills/product-model/reference/format.md) |
 | Milestones and use cases (features) | `product/` in each repo, as the product-model skill writes it. Every use case is read, with or without a milestone or a milestones file |
 | Knowledge subjects and map areas | Worked out by a small Claude model from the records above. A map made without a feature list says it is a draft. |
@@ -124,6 +125,15 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 
 **Running now**, on a product's System page, shows its latest build and whether its addresses answer (`live.mjs`). It checks when you open the page and needs no hosting key. A product lists what to check as `live`, `stays_off` and `builds` in `product/product.yaml`. A check that fails says "Unknown", never "off". Agents get the same from `read_product`.
 
+**Launch** puts a product online, by your press only (`launch.mjs`). The Overview and **Running now** say whether the newest version is online: "Up to date", "3 changes are not online yet", or "Unknown" with the reason. In a repo with several products, only changes in the product's own folder are listed. A product says how with `launch`, `launch_in` and `online` in `product/product.yaml` ([format](../../../core/skills/product-model/reference/format.md)). With `launch: on merge` the page says "Goes online when you merge", and has no button.
+
+- **Two presses:** the first shows the GitHub repo, the exact commit, the changes, the checks and the command. It says so when the repo or the command is not the one of the last launch. The second starts it. It is refused when checks failed or still run, when the commit is not on the main branch or is no longer the newest, when the repo or the command changed since you looked, or when a launch is already running.
+- **What runs:** only the command committed on GitHub's main branch, in a clean copy of that commit. The app fetches it from GitHub into a clone of its own, in `~/.local/share/ade-live`, so nothing in your working folder can change what runs: no hooks, none of its git settings, no `node_modules`. It signs in to GitHub as `gh auth login` did. The first look at a product with a launch command clones its repo, which can take a while. The command gets your shell's own setup, and none of the app's keys. The copy is removed at the next launch, unless its command may still be running.
+- **Online means the address says so.** When the command ends well but the address still shows the old version, it keeps checking for 15 minutes, then says it is not confirmed.
+- **Waiting:** a command that stops on what looks like a question, or prints nothing for 2 minutes, says "Waiting for you" and opens its terminal, unless you have another one open. The app never types into it.
+- **Agents can only ask:** the chief of staff, a project's lead (`ade.mjs launch`) and any other agent (`propose_launch`) prepare a card that waits for you. No tool or key they are given can start one. This is a rule, not a lock: a program that runs as you could imitate this page, as it could for every button here, or run the command itself.
+- **Record:** who asked, which version, when, and how it ended, in `~/.local/share/ade-live/launches.json`. Lines that look like secrets are left out.
+
 **Work on this Mac**, on a product's System page, says what is in its folder and its other copies, and whether any of it could be lost (`workHere` in `sources.mjs`). Unsaved work comes first, then commits that are only here, then what waits to merge. Finished copies are one line. What could not be read says so. It only reads, never cleans up, and goes by what git last fetched. It does not look at stashes, ignored files, or branches that no copy has open.
 
 **Inventory**, across all products and on each product's System page, lists every outside service a product uses: its account, its plan, what it is for, where each fact came from and when it was checked (`inventory.mjs`). It looks up only when the page is open, waits at most 10 seconds, and keeps the answer for 2 minutes.
@@ -132,6 +142,14 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 - **Writing one down:** tell an assistant, or press **Write down a service**. It uses `record_service` and `remove_service`, at once with Undo, kept in `~/.local/share/ade-live`. A value that looks like a key, token or password is refused. Agents get the same from `read_product`.
 
 **Why**, on a part of a diagram, says why it is there or was done that way, with the words it comes from and a link to that decision or chat. Parts with a known reason carry a small mark. Claude reads each diagram against the records once, when you first open it, and again only when they change. A reason whose quote is not really in the record is thrown away, and a part with nothing on record says so (`why.mjs`).
+
+**A past topic or decision** says what it was and how it ended, what came of it, and what was said (`past.mjs`). Press an exchange to read it in full, with the messages around it. This works for closed chats too.
+
+- **Links come from records:** a commit or pull request command the chat ran, a file it wrote that is in a commit, or a written decision that names one of these. A commit that printed nothing is found by its first line, its repo and the seconds it ran in. If two fit, neither is shown.
+- **Written decisions:** besides the product's own, a decision in any tracked Markdown file counts, such as `## D-7: ...`. It came of the topic when its entry was added or changed in one of the topic's commits. One that only names a file or commit is under **Related decisions**.
+- **Not sure:** anything known only to come from the same chat is under **Later in the same chat**.
+- **Finding the exact message:** the saved topic is matched to the chat by time and words together. When more than one message fits, or none, the page shows only the summary.
+- **Private:** a chat's file is read on the server when you open a page, and only for chats the app lists. Tool output, messages from other agents, messages a program wrote, messages with no record of who wrote them, and anything that looks like a secret are left out.
 
 **Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom.
 
@@ -169,8 +187,8 @@ claude mcp add --scope user --transport http ade http://127.0.0.1:4750/mcp
 codex mcp add ade --url http://127.0.0.1:4750/mcp
 ```
 
-- **They can:** look across every product, open chats and past decisions; add projects and set goals; start the next step; list work started elsewhere; build steps for you; and change steps and decisions, with Undo.
-- **Still buttons in the app:** merging, approving, publishing, Keep going, terminals, and letting a waiting feature start.
+- **They can:** ask you for a launch; look across every product, open chats and past decisions; add projects and set goals; start the next step; list work started elsewhere; build steps for you; and change steps and decisions, with Undo.
+- **Still buttons in the app:** merging, launching, approving, publishing, Keep going, terminals, and letting a waiting feature start.
 - **Who did what:** the app sees which open chat a call comes from, also when the chat calls through a script, so changes carry its name and your answers go back to it. This is shown under System, with a link to the chat while it is open. Without a chat it shows the app's name, or "An agent, chat not known" when the caller is only a tool such as Python.
 - **Limits:** the daily limit and the at-once limit apply to work they start. A goal an agent writes reaches other agents marked as not written by you.
 - **Waiting for the owner:** a feature marked this way, and what comes after it in its milestone, is not started by a session or by Keep going until you press **I checked it, allow**. A project's lead is told about it, but runs its own work, so for a lead this is an instruction and not a lock.

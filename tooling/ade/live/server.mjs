@@ -17,12 +17,14 @@ import { makeAgents } from './agents.mjs';
 import { makeLive } from './live.mjs';
 import { makeInventory } from './inventory.mjs';
 import { makeWhy } from './why.mjs';
+import { makePast, safe } from './past.mjs';
 import { connect, productOf } from './map.mjs';
 import { makeReview } from './review.mjs';
 import { makeInbox } from './inbox.mjs';
 import { checkPin, version as versionOf } from './pins.mjs';
 import { makeEdits } from './edits.mjs';
 import { makeTerminals } from './terminals.mjs';
+import { makeLaunch } from './launch.mjs';
 
 const DIR = import.meta.dirname;
 const STATIC = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/terminal.js': ['terminal.js', 'text/javascript; charset=utf-8'], '/vendor/xterm.mjs': ['vendor/xterm.mjs', 'text/javascript; charset=utf-8'], '/vendor/xterm.css': ['vendor/xterm.css', 'text/css; charset=utf-8'], '/diagram.js': ['diagram.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
@@ -35,14 +37,15 @@ const HEADERS = {
 const BUILD = crypto.createHash('sha256').update(Object.values(STATIC).map(([f]) => fs.readFileSync(path.join(DIR, f))).join('')).digest('hex').slice(0, 12); // changes when the page's own files do
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
-export function makeServer(cfg = loadConfig()) {
-  const traces = makeTraces(cfg), agents = makeAgents(cfg), live = makeLive(), edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits), inventory = makeInventory(cfg, { edits }), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), why = makeWhy(cfg, sources, digest.ask), chief = makeChief(cfg, sources, drive, digest, edits, () => guides, traces, live, inventory), terms = makeTerminals(cfg), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, reads: chief.reads }), guides = makeGuides(cfg, sources, chief, edits, traces), inbox = makeInbox(cfg, { ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel), sendTo: chief.sendTo }), review = makeReview(cfg, { sources, drive, ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel) }), pageId = crypto.randomBytes(24).toString('hex');
+export function makeServer(cfg = loadConfig(), parts = {}) {
+  const launch = makeLaunch(cfg, { opened: (...x) => terms.add(...x), ...parts.launch }), traces = makeTraces(cfg), agents = makeAgents(cfg), live = makeLive(), edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits), inventory = makeInventory(cfg, { edits }), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), why = makeWhy(cfg, sources, digest.ask), past = makePast(cfg, sources), chief = makeChief(cfg, sources, drive, digest, edits, () => guides, traces, live, inventory, launch, past), terms = makeTerminals(cfg, parts.terminals), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, launch, reads: chief.reads }), guides = makeGuides(cfg, sources, chief, edits, traces), inbox = makeInbox(cfg, { ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel), sendTo: chief.sendTo }), review = makeReview(cfg, { sources, drive, ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel) }), pageId = crypto.randomBytes(24).toString('hex');
   const atWork = async () => { const s = await sources.state(); try { return agents.view(s, drive.view(s.products).runs); } catch (e) { console.error(`Could not read what agents are doing: ${e.message}`); return { minute: 0, window: 180, chats: [], runs: [], talks: [], working: 0, failed: true }; } };
   const same = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
   const body = (req, most = 100_000) => new Promise((ok, no) => { let s = ''; req.setEncoding('utf8'); req.on('data', c => { s += c; if (s.length > most) { no(new Error('That is too long.')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s)); } catch { no(new Error('Unexpected request.')); } }); req.on('error', no); });
   const text = b => { if (typeof b.text !== 'string' || !b.text.trim()) throw new Error('Write something first.'); return b.text.trim(); };
   /** A lead builds steps for the owner. Returns null for any other command. */
   const byLead = async (key, { cmd, a, b }) => {
+    if (cmd === 'launch') { const L = drive.leadOf(key); return L ? launch.ask(await product(L.p), `The ${L.name}`) : null; }
     if (!['ask', 'change', 'remove', 'answers', 'blocks'].includes(cmd)) return null; const L = drive.leadOf(key); if (!L) return null; const from = 'lead:' + L.id;
     if (cmd === 'blocks') return `ask takes a JSON file: {"title": "...", "why": "...", "steps": [step]}. change takes a step ID and a file with title, blocks, private or done. A step is:\n${JSON.stringify(STEP, null, 1)}`;
     if (cmd === 'remove') { guides.remove(from, a); return 'Removed.'; } if (cmd === 'answers') return JSON.stringify(guides.read(from, a), null, 1);
@@ -50,11 +53,14 @@ export function makeServer(cfg = loadConfig()) {
     if (cmd === 'change') return `Changed "${guides.change(from, a, spec)}".`;
     const s = await sources.state(), c = s.chats.find(x => L.terminal && drive.terminalOf(x.pid) === L.terminal); return JSON.stringify(guides.show(from, { p: L.p, chat: c?.id || '', name: c?.name || L.name, dir: s.products.find(p => p.id === L.p)?.dir }, spec));
   };
+  const product = async id => { const p = (await sources.state()).products.find(x => x.id === id); if (!p) throw new Error('No such product.'); return p; };
   const POST = {
+    '/api/launch': async b => launch.start(await product(b.p), b.seen, b.ask ? launch.asker(b.ask) || 'You' : 'You'),
+    '/api/launch/drop': b => launch.drop(b.id),
     '/api/ask': async (b, port) => chief.ask(text(b), typeof b.about === 'string' ? b.about : '', port, typeof b.item === 'string' ? b.item : '', typeof b.t === 'string' ? b.t.slice(0, 320) : '', b.pin && typeof b.pin === 'object' ? await checkPin(sources, String(b.item), b.pin) : null),
     '/api/stop': b => chief.stop(String(b.t || '')),
     '/api/thread': b => chief.close(String(b.t || ''), b.done === true),
-    '/api/act': b => chief.act(b.id, b.send === true, b.text),
+    '/api/act': b => chief.act(b.id, b.send === true, b.text, b.seen),
     '/api/set': b => drive.set(b.p, b),
     '/api/next': async b => { await drive.next(b.p, b.fromGitHub === true); },
     '/api/hold': b => b.on === true ? drive.hold(b.p, b.feature, b.why) : drive.lift(b.p, b.feature),
@@ -101,6 +107,7 @@ export function makeServer(cfg = loadConfig()) {
   if (cfg.keepGoing !== false) setInterval(() => drive.watch().catch(e => console.error(e)), 5000).unref();
   if (cfg.keepGoing !== false) setInterval(() => review.tick().catch(e => console.error(e)), 60_000).unref();
   if (cfg.keepGoing !== false) setInterval(() => drive.tick().catch(e => console.error(e)), 60_000).unref();
+  setInterval(() => launch.watch().catch(e => console.error(e)), 3000).unref();
   return http.createServer(async (req, res) => {
     const send = (status, type, data) => { res.writeHead(status, { ...HEADERS, 'content-type': type }); res.end(req.method === 'HEAD' ? undefined : data); };
     const port = req.socket.localPort, site = req.headers['sec-fetch-site'];
@@ -129,11 +136,16 @@ export function makeServer(cfg = loadConfig()) {
       if (Object.hasOwn(STATIC, url.pathname)) { const [f, type] = STATIC[url.pathname]; return send(200, type, fs.readFileSync(path.join(DIR, f))); }
       if (url.pathname === '/favicon.ico') { res.writeHead(204, HEADERS); return res.end(); }
       if (url.pathname === '/api/state') {
-        inbox.looked(); const { now, topics, decisions, outcomes, ...found } = await sources.state(), runs = drive.view(found.products), rest = { ...found, products: found.products.map(p => ({ ...p, pictures: p.pictures.map(x => ({ ...x, v: versionOf(path.join(p.dir, x.file)) })).filter(x => x.v) })), chats: found.chats.map(({ pid, todo, ...c }) => ({ ...c, terminal: drive.terminalOf(pid) })), topics: topics.map(({ threads, ...t }) => t), decisions: decisions.map(({ wanted, result, open, ...d }) => d), outcomes, digest: digest.view(), token: pageId, build: BUILD, chief: chief.view(found.products), guides: guides.view().map(g => ({ ...g, steps: g.steps.map(s => ({ ...s, links: s.links.map(l => ({ ...l, qr: forPhone(l) })) })) })), edits: edits.view(), access: outside.view(), terms: terms.view(), styleKey: STYLE_KEY, drive: runs, inbox: inbox.view(found, guides.view(), runs.runs), atWork: (await atWork()).working }, version = crypto.createHash('sha1').update(JSON.stringify(rest)).digest('hex');
+        // what a terminal showed needs the page's token, like /term. The first request has none yet
+        inbox.looked(); const { now, topics, decisions, outcomes, ...found } = await sources.state(), runs = drive.view(found.products), rest = { ...found, products: found.products.map(p => ({ ...p, pictures: p.pictures.map(x => ({ ...x, v: versionOf(path.join(p.dir, x.file)) })).filter(x => x.v) })), chats: found.chats.map(({ pid, todo, ...c }) => ({ ...c, terminal: drive.terminalOf(pid) })), ...JSON.parse(JSON.stringify({ topics: topics.map(({ threads, ...t }) => t), decisions: decisions.map(({ wanted, result, open, ...d }) => d) }, safe)), outcomes, digest: digest.view(), token: pageId, build: BUILD, chief: chief.view(found.products), guides: guides.view().map(g => ({ ...g, steps: g.steps.map(s => ({ ...s, links: s.links.map(l => ({ ...l, qr: forPhone(l) })) })) })), edits: edits.view(), access: outside.view(), terms: terms.view(), styleKey: STYLE_KEY, drive: runs, launch: launch.view(same(req.headers['x-ade-token'], pageId)), inbox: inbox.view(found, guides.view(), runs.runs), atWork: (await atWork()).working }, version = crypto.createHash('sha1').update(JSON.stringify(rest)).digest('hex');
         if (url.searchParams.get('v') === version) { res.writeHead(304, HEADERS); return res.end(); }
         return send(200, 'application/json; charset=utf-8', JSON.stringify({ now, version, ...rest }));
       }
       if (url.pathname === '/api/live') { const p = (await sources.state()).products.find(x => x.id === url.searchParams.get('p')); return p ? send(200, 'application/json; charset=utf-8', JSON.stringify(await live.look(p))) : send(404, 'text/plain', 'No such product.'); }
+      if (url.pathname === '/api/launch') {
+        if (!same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
+        const p = (await sources.state()).products.find(x => x.id === url.searchParams.get('p')); return p ? send(200, 'application/json; charset=utf-8', JSON.stringify(await launch.look(p, url.searchParams.has('fresh')))) : send(404, 'text/plain', 'No such product.');
+      }
       if (url.pathname === '/api/inventory') { // accounts are private, so this needs the page's token like a terminal does
         if (!same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
         const id = url.searchParams.get('p'), L = (await sources.state()).products.filter(p => !id || p.id === id);
@@ -145,7 +157,12 @@ export function makeServer(cfg = loadConfig()) {
         return send(200, 'application/json; charset=utf-8', JSON.stringify(connect({ s, threads, talks: view.talks, runs: view.runs, know: digest.view(), trace: id => traces.read(id) }, only, days)));
       }
       if (url.pathname === '/api/agents') return send(200, 'application/json; charset=utf-8', JSON.stringify(await atWork()));
-      if (url.pathname === '/api/past') { const s = await sources.state(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ topics: s.topics, decisions: s.decisions })); }
+      if (url.pathname === '/api/past') { const s = await sources.state(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ topics: s.topics, decisions: s.decisions }, safe)); }
+      if (['/api/record', '/api/exchange'].includes(url.pathname)) { // what was really said is private, so this needs the page's token like a terminal does
+        if (!same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
+        const q = k => url.searchParams.get(k) || '', r = await (url.pathname === '/api/record' ? past.about(q('id')) : past.exchange(q('chat'), q('at')));
+        return r ? send(200, 'application/json; charset=utf-8', JSON.stringify(r)) : send(404, 'text/plain', 'Not listed.');
+      }
       if (url.pathname === '/term') { // everything a terminal shows, so it needs this page's token like an action does
         if (!same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
         return terms.show(res, HEADERS, String(url.searchParams.get('t')), url.searchParams.get('rows'), url.searchParams.get('cols'));
@@ -173,6 +190,10 @@ export function makeServer(cfg = loadConfig()) {
       if (url.pathname === '/qr') {
         const q = await guides.qr(url.searchParams.get('g'), url.searchParams.get('s'), +url.searchParams.get('n'), url.searchParams.has('b'));
         return q ? send(200, 'image/png', q) : send(404, 'text/plain', 'No such link.');
+      }
+      if (url.pathname === '/past-picture') { // as private as the record it came from. An image cannot send a header, so the page's token is in its address
+        if (!same(url.searchParams.get('t'), pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
+        const x = await past.picture(url.searchParams.get('id'), +url.searchParams.get('n')); return x ? send(200, x.type, x.data) : send(404, 'text/plain', 'No such picture.');
       }
       if (url.pathname === '/picture') {
         const f = await sources.picture(url.searchParams.get('p'), url.searchParams.get('f'));

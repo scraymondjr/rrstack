@@ -24,10 +24,10 @@ const gh = (repo, name) => new Promise((ok, no) => { const [o, r] = repo.split('
 export async function answers(url, off, get = fetch) {
   const it = { url, off };
   try {
-    const r = await get(url, { redirect: 'manual', signal: AbortSignal.timeout(SLOW), headers: { accept: 'application/json, text/html' } }), to = r.headers.get('location'); let commit = '';
-    if (r.ok) { const len = +r.headers.get('content-length') || 0; if (len < 20_000 && /json/.test(r.headers.get('content-type') || '')) { const j = await r.json().catch(() => null), v = String(j?.commit || j?.version || j?.sha || ''); if (/^[0-9a-f]{7,40}$/i.test(v)) commit = v.slice(0, 7); } else await r.body?.cancel(); } else await r.body?.cancel();
+    const r = await get(url, { redirect: 'manual', signal: AbortSignal.timeout(SLOW), headers: { accept: 'application/json, text/html' } }), to = r.headers.get('location'); let commit = '', sha = '';
+    if (r.ok) { const len = +r.headers.get('content-length') || 0; if (len < 20_000 && /json/.test(r.headers.get('content-type') || '')) { const j = await r.json().catch(() => null), v = String(j?.commit || j?.version || j?.sha || ''); if (/^[0-9a-f]{7,64}$/i.test(v)) { sha = v.toLowerCase(); commit = v.slice(0, 7); } } else await r.body?.cancel(); } else await r.body?.cancel();
     const there = r.status !== 404 && r.status !== 410;
-    return { ...it, commit, state: r.status >= 500 ? 'Broken' : !there ? 'Nothing there' : r.status >= 400 ? 'Refuses' : r.status >= 300 ? 'Redirects' : 'Answers', why: r.status >= 300 && r.status < 400 && to ? `Sends you to ${URL.canParse(to, url) ? new URL(to, url).hostname : 'another page'}` : `Code ${r.status}`, bad: off ? there : r.status >= 400, good: !off && r.ok };
+    return { ...it, commit, sha, state: r.status >= 500 ? 'Broken' : !there ? 'Nothing there' : r.status >= 400 ? 'Refuses' : r.status >= 300 ? 'Redirects' : 'Answers', why: r.status >= 300 && r.status < 400 && to ? `Sends you to ${URL.canParse(to, url) ? new URL(to, url).hostname : 'another page'}` : `Code ${r.status}`, bad: off ? there : r.status >= 400, good: !off && r.ok };
   } catch (e) { const code = e.cause?.code || e.name; return { ...it, state: 'Unknown', why: { ENOTFOUND: 'This name was not found. It may not be set up yet', EAI_AGAIN: 'The name could not be looked up', TimeoutError: 'No answer in 8 seconds' }[code] || 'It could not be reached' }; }
 }
 export function makeLive({ build = gh, get = fetch } = {}) {
