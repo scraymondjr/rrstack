@@ -31,6 +31,30 @@ online: https://app.example.com/version.json # optional; an address that says wh
 
 Keep each value on one line. `direction` is one Markdown file. `decisions` is a folder with one Markdown file per decision, or one file with a `##` heading per decision. Paths start at the folder that holds `product/`, and must stay inside it. If the repo already has these documents, point at them. Do not move or copy them.
 
+A decision can say what it is about, in optional lines inside its entry. Keep each on one line:
+
+```markdown
+## D-39: Ratings use half stars
+
+People rated almost everything four, because whole stars could not show a small difference.
+
+- **Use cases:** UC-42 AC-08, UC-43
+- **Replaces:** D-7
+- **Changes:** D-29
+```
+
+- `Use cases` names use cases, each with the requirements (criteria in its spec) it settles.
+- `Replaces` names decisions that no longer hold. Leave the old entry where it is.
+- `Changes` names decisions that still hold, except for a part.
+
+Start each heading with an ID that is used once, such as `D-39`. Use these exact lines where you can. Without them, a tool reads the text by this rule:
+
+- A decision is replaced only by a statement with nothing left over, such as "Supersedes D-7." or "Status: Superseded by D-39".
+- Anything that limits it ("for phones", "in part") means the old decision still holds and is partly changed. Doubt, plans and denials change nothing.
+- An entry that is proposed, a draft, rejected or withdrawn replaces nothing. When unsure, the old decision still holds.
+
+"UC-40 to UC-42" means every one between. IDs in inline code, file paths or quoted text are not read. "Replaced by" on one bullet means only that part was replaced.
+
 `product/direction.md` says where the product is going, under these headings: The problem, Who it is for, What it becomes, Principles, What it is not. Rename a heading if the product needs it. Keep it to what has been decided. Untested beliefs go in `product/discovery/assumptions.md`, and the order of work goes in `milestones.md`.
 
 ## Use cases — `product/functional/use-cases/UC-n-slug.yaml`
