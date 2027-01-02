@@ -19,6 +19,7 @@ import { checked as backed, holds, makeWhy, records } from './why.mjs';
 import { connect, productOf } from './map.mjs';
 import { watch, makeTraces } from './trace.mjs';
 import { written, filesIn, lastWords, question, owner, productModel, makeSources, readRepo } from './sources.mjs';
+import { makeCopies } from './copies.mjs';
 import { makeServer } from './server.mjs';
 import { tidy } from './digest.mjs';
 import { brief, makeDrive, nextStep } from './drive.mjs';
@@ -263,6 +264,9 @@ test('a script is taken for the chat that started it, and two chats never share 
   assert.match(await T2.change_asked[2]({ step, title: 'Look again' }), /Look again/); await assert.rejects(T3.change_asked[2]({ step, title: 'Mine now' }), /not a list you made/); await assert.rejects(T3.remove_asked[2]({ id: made.list }), /not a list you made/);
   // A lookup that fails once does not hide a chat the app already knows
   { const open = chats, F = makeOutside({ ...cfg, data: path.join(box, 'walk2') }, { drive: {}, sources: { state: async () => ({ products: [], chats: open }), freshChats: async () => [] } }); assert.equal((await F.caller({ pid: a1, name: 'python3', since: 1 })).id, 'agent:A'); }
+  // A chat that another chat started: the nearest one gets the name. A script is looked up once, unless its process ID was used again or its chat has closed
+  { const open = [...chats, { id: 'C', pid: a1, name: 'Inner', p: 'x' }]; let looks = 0; const kid = +execFileSync('/bin/ps', ['-A', '-o', 'pid=', '-o', 'ppid='], { encoding: 'utf8' }).split('\n').map(l => l.trim().split(/\s+/)).find(l => +l[1] === a1)[0], N = makeOutside({ ...cfg, data: path.join(box, 'walk3') }, { drive: {}, sources: { state: async () => ({ products: [], chats: open }), freshChats: async () => { looks++; return open; } } }), who = async since => (await N.caller({ pid: kid, name: 'python3', since })).id;
+    assert.deepEqual([await who(1), await who(1), looks], ['agent:C', 'agent:C', 1]); await who(2); assert.equal(looks, 2); open.pop(); assert.deepEqual([await who(2), looks], ['agent:A', 3]); }
   // No chat started it: no tool's name is shown, a real app's is, and it is not looked up again within a minute
   const n = asked, [w4] = await from(lone); assert.deepEqual([w4.name, w4.chat], [NOT_KNOWN, null]); assert.match(w4.id, /^agent:python3\.12:/); await from(lone); assert.equal(asked, n + 1); assert.equal((await from(process.pid, 'Codex'))[0].name, 'Codex');
   for (const x of ['python', 'node', 'curl', 'bash', 'zsh', 'sh', 'Python', 'python3.12', 'python3.13t', 'node.exe', 'pwsh', '2.1.0', '']) assert.equal(madeBy(`The session "${x}"`), NOT_KNOWN, x); for (const x of ['You', 'The lead', 'Keep going', '', undefined, 'The session "Node cleanup"', 'The session "codex"']) assert.equal(madeBy(x), x);
@@ -307,8 +311,73 @@ test('each copy of a repo says what state its work is in, and never calls it saf
   // GitHub does not have a commit that git here still remembers as pushed
   git(app, 'worktree', 'add', '-q', '-b', 'stale', at('stale'), 'origin/main'); const kept = commit(at('stale'), 'Was pushed'); git(app, 'update-ref', 'refs/remotes/origin/stale', kept); fs.writeFileSync(path.join(root, 'absent'), kept); assert.deepEqual(brief(await look()), [['local', 'Was pushed', 'stale', 0, 1, 0, false]]);
   git(app, 'update-ref', 'refs/remotes/backup/stale', kept); const [away] = (await look()).lines; assert.deepEqual([away.state, away.absent], ['saved', true]);
+  // The main folder gets the same notes: its work is only on another online copy, or GitHub could not be asked
+  const main = W => W.lines.filter(x => x.main).map(x => [x.state, !!x.absent, x.unsure]); git(app, 'reset', '-q', '--hard', kept); assert.deepEqual(main(await look()), [['saved', true, false]]); git(app, 'reset', '-q', '--hard', 'origin/main'); assert.deepEqual(main(await look()), []); fs.writeFileSync(path.join(root, 'down'), ''); assert.deepEqual(main(await look()), [['saved', false, true]]); fs.rmSync(path.join(root, 'down'));
+  // A closed pull request that was never merged, listed or too old to be: its work is not finished
+  for (const [name, listed] of [['closed', true], ['closedold', false]]) { const sha = copy(name, false), is = { number: 11, title: 'No', html_url: 'https://github.com/example/app/pull/11', state: 'closed', merged_at: null }; if (listed) rest('list.json', [pr(11, 'CLOSED', name, sha, 'No')]); rest(sha, [is]); const W = await look(); assert.equal(W.lines.find(x => path.basename(x.dir) === name).state, 'local'); }
   // Nothing is online at all
   const alone = path.join(root, 'alone'); execFileSync('git', ['init', '-q', '-b', 'main', alone]); commit(alone, 'One'); commit(alone, 'Two'); assert.deepEqual(brief((await readRepo({ ...P, dir: alone, repoDir: alone })).work), [['local', 'Two', 'main', 0, 2, 0, false]]);
+});
+/** A repo with a stand-in for GitHub, and a maker of copies whose work was squash-merged two days ago. */
+async function yard(t, name, { chats = async () => [], uses = () => false, more = {} } = {}) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(box, name + '-'))), app = path.join(root, 'app'), far = path.join(root, 'github.com/example/app.git'), at = n => path.join(app, '.worktrees', n), old = new Date(Date.now() - 2 * 864e5), merged = [];
+  const git = (d, ...a) => execFileSync('git', ['-C', d, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(), write = (f, text = 'x') => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+  const commit = (d, text) => { const f = text.replace(/\W/g, ''); write(path.join(d, f), text); git(d, 'add', '-f', f); git(d, 'commit', '-qm', text); return git(d, 'rev-parse', 'HEAD'); };
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', far]); execFileSync('git', ['init', '-q', '-b', 'main', app]); git(app, 'remote', 'add', 'origin', far); write(path.join(app, '.gitignore'), 'node_modules\ndist/\n.env\nprivate/\n*.db\n.worktrees/\n'); git(app, 'add', '.'); git(app, 'commit', '-qm', 'Start'); git(app, 'push', '-q', 'origin', 'main');
+  const pr = (head, state = 'MERGED') => { merged.push({ number: merged.length + 1, title: 'x', body: '', state, createdAt: '2026-01-02T03:04:05Z', url: '', headRefName: 'x', headRefOid: head, files: [], statusCheckRollup: [] }); write(path.join(root, 'list.json'), JSON.stringify(merged)); };
+  onPath(t, 'gh', `[ -f "${root}/down" ] && exit 1\n[ "$1" = pr ] && exec cat "${root}/list.json"\nsha=\${2%/pulls}; cat "${root}/\${sha##*/}" 2>/dev/null || { echo 'HTTP 422' >&2; exit 1; }`); write(path.join(root, 'list.json'), '[]');
+  const data = path.join(root, 'data'), file = path.join(data, 'copies.json'), P = { id: 'app', name: 'App', dir: app, repoDir: app, sub: '', repo: 'example/app' }, seen = {};
+  const Y = {
+    root, app, far, at, git, write, commit, pr, data, P, chats, seen, sha: n => git(at(n), 'rev-parse', 'HEAD'), there: n => fs.existsSync(at(n)),
+    add(n, ...a) { git(app, 'worktree', 'add', '-q', ...a.length ? [...a.slice(0, -1), at(n), a.at(-1)] : ['-b', n, at(n), 'origin/main']); return at(n); },
+    copy(n, state) { Y.add(n); commit(at(n), `Work on ${n}`); pr(commit(at(n), `More on ${n}`), state); return at(n); },
+    /** As if nobody had touched it for two days, and the app had known it was finished that long. */
+    age(n) { const own = path.resolve(at(n), fs.readFileSync(path.join(at(n), '.git'), 'utf8').trim().slice(8)); seen[at(n)] = { sha: Y.sha(n), at: +old, p: 'app' }; for (const d of [at(n), own]) for (const f of [d, ...fs.readdirSync(d, { recursive: true }).map(x => path.join(d, x))]) fs.lutimesSync(f, old, old); },
+    async look(state = {}) { write(file, JSON.stringify({ seen, ...state })); const C = makeCopies({ ...cfg, data }, { sources: { state: async () => ({ products: [P] }), chatFolders: () => Y.chats(), forget() {} }, drive: { uses } }); await C.tick(); Y.C = C; return Object.fromEntries(C.view().kept.map(k => [path.basename(k.dir), k.why || 'waits'])); },
+  }; return Y;
+}
+test('a finished copy is removed only when every condition holds, and can be brought back', async t => {
+  const Y = await yard(t, 'tidy', { uses: d => path.basename(d) === 'run' }), { at, git, write, commit, app } = Y;
+  Y.copy('squashed'); write(path.join(at('squashed'), 'node_modules/a/index.js'), 'x'.repeat(9000)); write(path.join(at('squashed'), 'web/dist/a.js')); const first = git(at('squashed'), 'rev-parse', 'HEAD~1'), squashed = Y.sha('squashed');
+  Y.add('loose', '--detach', first); fs.symlinkSync(app, path.join(at('loose'), 'node_modules')); Y.add('inmain'); git(at('inmain'), 'commit', '-q', '--amend', '--allow-empty', '-m', 'Twice'); git(at('inmain'), 'reset', '-q', '--hard', 'origin/main');
+  const bad = ['changed', 'staged', 'untracked', 'env', 'base', 'nested', 'merging', 'bisecting', 'locked', 'program', 'chat', 'run', 'kept', 'hidden', 'fresh', 'touched']; for (const n of bad) Y.copy(n);
+  write(path.join(at('changed'), 'Workonchanged'), 'y'); write(path.join(at('staged'), 'new')); git(at('staged'), 'add', 'new'); write(path.join(at('untracked'), 'new')); write(path.join(at('env'), '.env')); write(path.join(at('env'), 'dist/a.js')); write(path.join(at('base'), 'private/notes')); write(path.join(at('base'), 'web/app.db'));
+  git(app, 'worktree', 'add', '-q', '--detach', path.join(at('nested'), '.worktrees/in'), 'origin/main'); commit(path.join(at('nested'), '.worktrees/in'), 'Inner'); git(at('merging'), 'merge', '-q', '-s', 'ours', '--no-commit', 'squashed'); git(at('bisecting'), 'bisect', 'start'); git(app, 'worktree', 'lock', at('locked')); git(at('hidden'), 'update-index', '--assume-unchanged', 'Workonhidden'); write(path.join(at('hidden'), 'Workonhidden'), 'mine');
+  const closed = Y.copy('closed', 'CLOSED'), left = Y.add('left'); commit(left, 'Only here'); git(left, 'checkout', '-q', '--detach', 'origin/main'); Y.add('lost', '--detach', 'origin/main'); commit(at('lost'), 'On no branch'); git(at('lost'), 'checkout', '-q', 'origin/main'); Y.add('parked', '--detach', 'origin/main'); commit(at('parked'), 'Set aside'); git(at('parked'), 'branch', 'aside'); git(at('parked'), 'reset', '-q', '--hard', 'origin/main'); // finished to look at, but work made there is not
+  const out = path.join(Y.root, 'outside'); git(app, 'worktree', 'add', '-q', '--detach', out, 'origin/main');
+  const p = spawn('sleep', ['60'], { cwd: at('program') }); t.after(() => p.kill()); Y.chats = async () => [app, path.join(at('chat'), 'web')];
+  for (const n of ['squashed', 'loose', 'inmain', 'closed', 'left', 'lost', 'parked', ...bad]) Y.age(n); write(path.join(at('touched'), 'node_modules/b'));
+  const S = await Y.look({ keep: [at('kept')], seen: {} }); Y.seen[at('fresh')].at = Date.now() - 36e5; assert.ok(['squashed', 'loose', 'inmain'].every(n => S[n] === 'waits' && Y.there(n)), 'nothing goes on the day it is first seen');
+  const was = git(app, 'branch', '--list'), why = await Y.look({ keep: [at('kept')] });
+  assert.deepEqual(['squashed', 'loose', 'inmain', ...bad, 'closed', 'left', 'lost', 'parked'].filter(n => !Y.there(n)), ['squashed', 'loose', 'inmain']); assert.ok(fs.existsSync(out)); assert.equal(git(app, 'branch', '--list').replace(/\+/g, ' '), was.replace(/\+/g, ' '));
+  for (const [n, re] of Object.entries({ env: /\.env/, base: /private\/.*web\/app\.db|web\/app\.db.*private\//, nested: /\.worktrees|inside/, merging: /middle/, bisecting: /middle/, locked: /locked/, program: /sleep/, chat: /chat/, run: /The ADE uses/, kept: /You chose/, hidden: /Workonhidden/, outside: /not in the folder/, fresh: /waits/, touched: /waits/ })) assert.match(why[n] || '', re, n);
+  for (const n of ['changed', 'staged', 'untracked', 'closed', 'left', 'lost', 'parked']) assert.equal(why[n], undefined, n); // not finished at all
+  const W = (await readRepo(Y.P)).work, line = n => W.lines.find(x => path.basename(x.dir) === n); assert.deepEqual([line('left').state, line('left').only, line('lost').state, line('env').state, line('env').holds], ['local', 1, 'local', 'holds', ['.env']]); assert.equal(line('closed').state, 'local');
+  const R = Y.C.view().removed; assert.ok(R.find(r => /squashed/.test(r.dir)).bytes > 9000); for (const r of R) execFileSync('/bin/sh', ['-c', r.back], { stdio: 'ignore' }); assert.deepEqual([Y.sha('squashed'), Y.sha('loose')], [squashed, first]);
+  // Keeping is one press, and can be taken back
+  const dir = Y.C.view().kept.find(k => /touched/.test(k.dir)).dir; Y.C.keep(dir, true); assert.ok(Y.C.view().kept.find(k => k.dir === dir).keep); Y.C.keep(dir, false); assert.ok(!Y.C.view().kept.find(k => k.dir === dir).keep); assert.throws(() => Y.C.keep('/nope', true), /not in the list/);
+});
+test('a copy stays when an answer is missing, out of date, or changes just before the removal', async t => {
+  const Y = await yard(t, 'late'), { at, git, write, commit, app, far, root } = Y, down = path.join(root, 'down'); for (const n of ['one', 'two', 'three']) { Y.copy(n); } for (const n of ['one', 'two', 'three']) Y.age(n);
+  const all = () => ['one', 'two', 'three'].every(Y.there);
+  write(down); await Y.look(); assert.ok(all()); fs.rmSync(down); // GitHub cannot be asked
+  Y.chats = async () => { throw new Error('no'); }; assert.match((await Y.look()).one, /open chats/); assert.ok(all());
+  Y.chats = async () => []; fs.renameSync(far, far + '.away'); assert.match((await Y.look()).one, /GitHub could not be asked/); assert.ok(all()); fs.renameSync(far + '.away', far);
+  // An ignored file that appears between the two checks. Git alone would delete it
+  let n = 0; Y.chats = async () => { if (++n > 1) for (const x of ['one', 'two', 'three']) write(path.join(at(x), '.env')); return []; }; const late = await Y.look(); assert.ok(n > 1 && all(), 'kept'); assert.match(late.one, /\.env/); Y.chats = async () => [];
+  // A file that appears after the last check: git refuses, because it is never forced
+  for (const x of ['one', 'two', 'three']) { fs.rmSync(path.join(at(x), '.env')); Y.age(x); } const bin = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(), path0 = process.env.PATH;
+  onPath(t, 'git', `case "$*" in *"worktree remove"*) for a; do :; done; echo x > "$a/late";; esac\nexec ${bin} "$@"`); assert.match((await Y.look()).two, /Git did not remove it/); assert.ok(all() && fs.existsSync(path.join(at('two'), 'late'))); process.env.PATH = path0;
+  // GitHub no longer has what git here remembers: a branch that was deleted, and a main branch that was put back
+  const d = Y.add('deleted'); commit(d, 'Was pushed'); git(d, 'push', '-q', 'origin', 'deleted'); git(d, 'checkout', '-q', '--detach', 'origin/main'); Y.age('deleted'); git(far, 'branch', '-D', 'deleted'); assert.equal((await readRepo(Y.P)).work.done, 1); await Y.look(); assert.ok(Y.there('deleted'));
+  const b = Y.add('back'), start = git(app, 'rev-parse', 'origin/main'); commit(b, 'In main'); git(b, 'push', '-q', 'origin', 'back:main'); Y.age('back'); git(far, 'update-ref', 'refs/heads/main', start); await Y.look(); assert.ok(Y.there('back'));
+  // Folders that are already gone: forgotten when their commits are safe, and still shown when they are not
+  Y.copy('gonesafe'); Y.add('gonelocal'); commit(at('gonelocal'), 'Only here'); for (const x of ['gonesafe', 'gonelocal']) fs.rmSync(at(x), { recursive: true }); await Y.look(); assert.doesNotMatch(git(app, 'worktree', 'list'), /gonesafe/); assert.match(git(app, 'worktree', 'list'), /gonelocal/); assert.match(git(app, 'branch', '--list'), /gonesafe/);
+});
+test('where open chats work is read from their records too, and a failure is not taken for none', async t => {
+  const chats = path.join(box, 'went'), S = makeSources({ ...cfg, chats }); fs.mkdirSync(path.join(chats, '-c-app'), { recursive: true }); fs.writeFileSync(path.join(chats, '-c-app', 'a.jsonl'), ['/c/app', '/c/app/.worktrees/x'].map(cwd => JSON.stringify({ type: 'user', cwd, message: { content: 'a "cwd":"/no"' } })).join('\n'));
+  onPath(t, 'claude', `echo '[{"sessionId":"a","cwd":"/c/app"},{"sessionId":"b","cwd":"/c/new"}]'`); assert.deepEqual(await S.chatFolders(), ['/c/app', '/c/app/.worktrees/x', '/c/new']);
+  onPath(t, 'claude', 'exit 1'); await assert.rejects(S.chatFolders());
 });
 test('a step keeps the picture it needs, and a phone link becomes a QR code unless it carries a secret', () => {
   const s = pictures => ({ steps: [{ commands: [], pictures, links: [{ url: 'https://a.example/t', label: 'T', phone: true }] }] }), files = [{ file: '/x/new.png', text: 'Open https://a.example/t' }, { file: '/x/old.png', text: '' }];

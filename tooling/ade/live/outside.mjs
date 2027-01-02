@@ -15,7 +15,7 @@ export const NOT_KNOWN = 'An agent, chat not known', TOOL = /^(?:(?:python|ipyth
 /** The same for who made an older record, which may still hold such a name. */
 export const madeBy = by => TOOL.test((String(by || '').match(/^The session "(.*)"$/) || [])[1] ?? '-') ? NOT_KNOWN : by;
 
-const LSOF = ['/usr/sbin/lsof', '/usr/bin/lsof'].find(f => fs.existsSync(f)) || 'lsof'; // Mac, then Linux
+export const LSOF = ['/usr/sbin/lsof', '/usr/bin/lsof'].find(f => fs.existsSync(f)) || 'lsof'; // Mac, then Linux
 /** The program at the other end of a connection to `to` on this computer, or null. */
 export const programAt = (port, to) => new Promise(ok => execFile(LSOF, ['-nP', '-a', `-iTCP@127.0.0.1:${+port}`, '-sTCP:ESTABLISHED', '-Fpcn'], { timeout: 5000 }, (e, out) => {
   let pid = 0, name = ''; const hits = new Map(); for (const l of String(out || '').split('\n')) { if (l[0] === 'p') pid = +l.slice(1); else if (l[0] === 'c') name = l.slice(1); else if (l === `n127.0.0.1:${+port}->127.0.0.1:${+to}`) hits.set(pid, { pid, name }); } if (hits.size !== 1) return ok(null); const [hit] = hits.values(); execFile('/bin/ps', ['-o', 'lstart=', '-p', String(hit.pid)], { timeout: 5000, env: { LC_ALL: 'C' } }, (e, at) => { const since = Date.parse(at); ok(since ? { ...hit, since } : null); }); // shared by two programs: cannot tell
@@ -28,7 +28,7 @@ const startedBy = pid => new Promise(ok => execFile('/bin/ps', ['-A', '-o', 'pid
 export function makeOutside(cfg, { sources, drive, guides = null, edits = null, reads = {} }) {
   const file = path.join(cfg.data, 'access.json'); fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 });
   const A = { log: fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).log || [] : [] };
-  const notChat = new Map(); // programs looked up in the last minute that are not open chats
+  const known = new Map(); // programs looked up in the last minute, and the chat each belongs to, if any. The start time keeps a reused process ID apart
   const save = () => { fs.writeFileSync(file + '.new', JSON.stringify(A), { mode: 0o600 }); fs.renameSync(file + '.new', file); };
 
   /** `who` is { id, name, chat }. */
@@ -76,9 +76,10 @@ export function makeOutside(cfg, { sources, drive, guides = null, edits = null, 
     /** Who is calling: the open chat that made the connection or started the program that did, otherwise the program's name. */
     async caller(program) {
       const open = (await sources.state()).chats; let c = program && open.find(x => x.pid === program.pid);
-      if (program && !c && !(Date.now() - notChat.get(program.pid) < 60_000)) {
+      const key = `${program?.pid}:${program?.since}`, had = known.get(key), fresh = had && Date.now() - had.at < 60_000; if (!c && fresh && had.chat) c = open.find(x => x.id === had.chat); // a chat that has closed is looked up again
+      if (program && !c && !(fresh && !had.chat)) {
         const [L, up] = await Promise.all([sources.freshChats(), startedBy(program.pid)]); // read now, so a chat opened a moment ago is not taken for the one that started it
-        const failed = !up || !L.length && open.length; c = [program.pid, ...up || []].map(pid => (L.length ? L : open).find(x => x.pid === pid)).find(Boolean); c = c && open.find(x => x.id === c.id) || c; if (!c && !failed) notChat.set(program.pid, Date.now());
+        const failed = !up || !L.length && open.length; c = [program.pid, ...up || []].map(pid => (L.length ? L : open).find(x => x.pid === pid)).find(Boolean); c = c && open.find(x => x.id === c.id) || c; for (const [k, v] of known) if (Date.now() - v.at > 60_000) known.delete(k); if (program.since && (c || !failed)) known.set(key, { at: Date.now(), chat: c?.id || '' });
       }
       const said = cut(String(c?.name || program?.name || '').replace(/["\u0000-\u001f\u007f]/g, ' '), 60), name = c ? said || 'Unnamed chat' : TOOL.test(said) ? NOT_KNOWN : said;
       return { id: c ? 'agent:' + c.id : program ? `agent:${said}:${program.pid}:${program.since || ''}` : '', name, chat: c || null };

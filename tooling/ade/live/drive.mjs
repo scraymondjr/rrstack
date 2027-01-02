@@ -10,7 +10,7 @@ import { NOT_KNOWN, madeBy } from './outside.mjs';
 
 const HOUR = 36e5, OPEN = ['starting', 'working', 'review', 'asks', 'ready'], DONE = 'ADE-DONE.md';
 const PRIVATE = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12)|credentials.*\.json|id_rsa.*)$/i;
-export const LIMITS = ['Ends at a pull request. Never merges or deploys', 'Never spends money, uses live keys, or contacts real people', 'Never deletes data'];
+export const LIMITS = ['Ends at a pull request. Never merges or deploys', 'Never spends money, uses live keys, or contacts real people', 'Never deletes data. Only the app itself removes copies of a repo, once their work is merged'];
 
 /** The next thing to do on a product: what is being built, then planned, then built but not checked. */
 export function nextStep(p, goal, runs = [], milestone = '') {
@@ -150,6 +150,8 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
     } finally { ticking = false; }
   }
   return {
+    /** Whether a copy of a repo belongs to work that is not over. */
+    uses: dir => S.runs.some(r => r.copy && path.basename(r.copy) === path.basename(dir) && !['merged', 'closed'].includes(r.state)),
     tick, sync, watch, terminalOf: pid => leads[pid] || '',
     async tell(id, text) { const r = S.runs.find(x => x.id === id); if (!r?.terminal) throw new Error('That agent cannot be reached from here.'); await herdr.send(r.terminal, `${text}\n\n(When finished, write ${DONE} again.)`); r.state = 'working'; r.note = ''; r.moved = Date.now(); save(); return 'Sent.'; },
     async screen(id, also = () => false) { const t = id.startsWith('t') ? id : S.runs.find(x => x.id === id)?.terminal; return t && (S.runs.some(r => r.terminal === t) || Object.values(S.own).some(o => o.lead === t) || also(t)) ? herdr.read(t, 60).catch(() => 'It is closed.') : ''; },
