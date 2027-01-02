@@ -102,7 +102,7 @@ export function makeServer(cfg = loadConfig(), parts = {}) {
   if (cfg.keepGoing !== false) { const sort = async () => { let n = 0; try { n = await digest.tick(await sources.state()); } catch (e) { console.error(e); } setTimeout(sort, n ? 1000 : 300_000).unref(); }; setTimeout(sort, 3000).unref(); }
   if (cfg.keepGoing !== false) setInterval(() => terms.tidy().catch(e => console.error(e)), 15_000).unref();
   setInterval(() => guides.deliver().catch(e => console.error(e)), 5000).unref();
-  if (cfg.keepGoing !== false) setInterval(async () => guides.tick(await sources.state()).catch(e => console.error(e)), 5000).unref();
+  if (cfg.keepGoing !== false) setInterval(async () => { try { const s = await sources.state(); guides.look(drive.view(s.products).sessions, s.products); await guides.tick(s); } catch (e) { console.error(e); } }, 5000).unref();
   if (cfg.keepGoing !== false) setInterval(async () => { try { const s = await sources.state(); await inbox.tick(s, guides.view(), drive.view(s.products).runs); } catch (e) { console.error(e); } }, 5000).unref();
   if (cfg.keepGoing !== false) setInterval(() => drive.watch().catch(e => console.error(e)), 5000).unref();
   if (cfg.keepGoing !== false) setInterval(() => review.tick().catch(e => console.error(e)), 60_000).unref();
