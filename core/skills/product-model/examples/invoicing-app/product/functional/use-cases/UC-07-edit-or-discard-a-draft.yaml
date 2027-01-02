@@ -1,6 +1,7 @@
 id: UC-07
 title: Edit or discard a draft
 statement: As a freelancer, I can edit or discard a draft invoice so that I can fix mistakes before anyone sees them.
+solves: A mistake in an invoice looks careless once a client sees it.
 status: planned
 milestone: M1
 roles:

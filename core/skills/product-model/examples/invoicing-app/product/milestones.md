@@ -23,6 +23,12 @@ milestones:
       UC-04, UC-05, and UC-06 are verified, and flow F-03 (Get paid and
       see what is left) passes end to end. The latest flow-walk audit
       has no open drift.
+projects:
+  - id: P1
+    name: From first invoice to paid
+    milestones:
+      - M1
+      - M2
 backlog:
   use_cases: []
   ideas:

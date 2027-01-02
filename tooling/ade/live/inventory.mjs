@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { publicUrl } from './live.mjs';
 import { plainLink } from './blocks.mjs';
+import { madeBy } from './outside.mjs';
 
 const FRESH = 120_000, SLOW = 10_000;
 
@@ -74,7 +75,7 @@ export function makeInventory(cfg, { edits, limit = SLOW }) {
         return r;
       }));
       for (const x of typed) { // written down by the person or an agent
-        const fact = text => text ? { text, from: x.by === 'You' ? 'You wrote it down' : `${x.by} wrote it down`, at: x.at } : null, n = x.service.toLowerCase();
+        const fact = text => text ? { text, from: x.by === 'You' ? 'You wrote it down' : `${madeBy(x.by)} wrote it down`, at: x.at } : null, n = x.service.toLowerCase();
         let r = rows.find(y => y.service.toLowerCase().startsWith(n) || n.startsWith(y.service.toLowerCase()));
         if (!r) rows.push(r = { service: x.service, found: [], purpose: null, account: null, accounts: [], plan: null, url: '' });
         r.typed = x.id; r.purpose = fact(x.purpose) || r.purpose; r.plan = fact(x.plan) || r.plan; r.url = x.url || r.url;

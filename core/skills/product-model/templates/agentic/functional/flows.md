@@ -6,6 +6,7 @@ Paths of responsibility between the user and the agent, and between agents if mo
 
 Covers: UC-00
 Milestone: M1
+Demo: yes
 Handoff: agent → user (approval) <!-- or user → agent, or agent → agent -->
 
 1. A trigger occurs (inbound mail, a scheduled time, a user request).

@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { makeEdits } from './edits.mjs';
-import { makeOutside } from './outside.mjs';
+import { NOT_KNOWN, madeBy, makeOutside } from './outside.mjs';
 import { makeTerminals } from './terminals.mjs';
 import { forPhone, honest, looksLikeSteps, makeGuides } from './guides.mjs';
 import { spawnSync } from 'node:child_process';
@@ -19,7 +19,7 @@ import { checked as backed, holds, makeWhy, records } from './why.mjs';
 import { connect, productOf } from './map.mjs';
 import { hide, makePast, match } from './past.mjs';
 import { watch, makeTraces } from './trace.mjs';
-import { written, filesIn, lastWords, question, owner, productModel, makeSources } from './sources.mjs';
+import { written, filesIn, lastWords, question, owner, productModel, makeSources, readRepo } from './sources.mjs';
 import { makeServer } from './server.mjs';
 import { tidy } from './digest.mjs';
 import { brief, makeDrive, nextStep } from './drive.mjs';
@@ -65,7 +65,7 @@ const box = fs.mkdtempSync(path.join(os.tmpdir(), 'ade-live-'));
 test.after(() => fs.rmSync(box, { recursive: true, force: true }));
 const dir = path.join(box, 'demo');
 fs.mkdirSync(path.join(dir, 'product/functional/use-cases'), { recursive: true });
-fs.writeFileSync(path.join(dir, 'product/milestones.md'), '---\nmilestones:\n  - id: M1\n    name: First\n    use_cases:\n      - UC-01\n      - UC-02\n    exit_test: >\n      UC-09 is mentioned here only\n---\n');
+fs.writeFileSync(path.join(dir, 'product/milestones.md'), '---\nmilestones:\n  - id: M1\n    name: First\n    use_cases:\n      - UC-01\n      - UC-02\n    exit_test: >\n      UC-09 is mentioned here only\nprojects:\n  - id: P1\n    name: Larger effort\n    milestones:\n      - M1\n---\n');
 fs.writeFileSync(path.join(dir, 'product/functional/use-cases/UC-01-a.yaml'), 'id: UC-01\ntitle: "See it"\nstatus: done\n');
 fs.writeFileSync(path.join(dir, 'screen.png'), Buffer.alloc(20_000));
 fs.writeFileSync(path.join(dir, 'secret.txt'), 'private');
@@ -86,7 +86,7 @@ test('a repo says its own direction and decisions, and can point at files it alr
   assert.deepEqual(w.choices.map(c => c.title), ['Keep it']);
 });
 test('milestones keep their order, and a feature with no file still shows', () => {
-  const [m] = productModel(dir);
+  const [m, ...rest] = productModel(dir); assert.deepEqual(rest, []); // a project is not a milestone
   assert.deepEqual(m.cases.map(c => [c.id, c.title, c.status]), [['UC-01', 'See it', 'done'], ['UC-02', 'UC-02', '']]);
 });
 
@@ -107,8 +107,11 @@ test('a source that cannot be read is reported, not hidden', async () => {
   assert.ok(s.problems.some(p => p.source === 'Past chats'));
 });
 
+/** Put a stand-in for a program first on the path, for one test. */
+const onPath = (t, name, sh) => { const bin = fs.mkdtempSync(path.join(box, 'bin-')), was = process.env.PATH; fs.writeFileSync(path.join(bin, name), '#!/bin/sh\n' + sh + '\n', { mode: 0o755 }); process.env.PATH = bin + ':' + was; t.after(() => { process.env.PATH = was; }); };
 const post = (port, url, data, headers = {}) => fetch(`http://127.0.0.1:${port}${url}`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(data) });
 test('nothing acts without this page\'s token, and the page\'s token does not open the tools', async t => {
+  onPath(t, 'claude', `echo '[{"sessionId":"night","pid":${process.pid},"name":"Night shift","cwd":"${dir}","status":"busy"}]'`);
   const s = makeServer({ ...cfg, data: path.join(box, 'data2') }); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
   const port = s.address().port, origin = `http://127.0.0.1:${port}`, { token } = JSON.parse((await get(port, '/api/state')).body), ok = { origin, 'x-ade-token': token };
   assert.equal((await post(port, '/api/set', { p: 'demo', goal: 'x' })).status, 403);
@@ -117,8 +120,10 @@ test('nothing acts without this page\'s token, and the page\'s token does not op
   const list = { jsonrpc: '2.0', id: 1, method: 'tools/list' }, tools = (await (await post(port, '/mcp', list)).json()).result.tools.map(x => x.name); // no key needed
   for (const x of ['briefing', 'status', 'set_goal', 'ask_owner', 'change_step', 'add_decision']) assert.ok(tools.includes(x), x); for (const x of ['propose_reply', 'merge']) assert.ok(!tools.includes(x));
   for (const h of [{ origin }, { origin: 'http://evil.example' }, { origin: 'null' }, { 'sec-fetch-site': 'cross-site' }]) assert.equal((await post(port, '/mcp', list, h)).status, 401); // never from a web page
-  const r = await (await post(port, '/mcp', { ...list, method: 'tools/call', params: { name: 'set_goal', arguments: { product: 'demo', goal: 'From an agent' } } })).json(); assert.ok(!r.result.isError, r.result.content[0].text);
-  assert.match(JSON.parse((await get(port, '/api/state')).body).access.log[0].name, /node/); // it saw which program called
+  // A chat (this process) runs a short script that calls. The app has to see which program called to find the chat that started it
+  const script = `fetch('http://127.0.0.1:${port}/mcp', { method: 'POST', headers: { 'content-type': 'application/json' }, body: process.argv[1] }).then(r => r.text()).then(console.log)`, call = goal => new Promise((ok, no) => execFile(process.execPath, ['-e', script, JSON.stringify({ ...list, method: 'tools/call', params: { name: 'set_goal', arguments: { product: 'demo', goal } } })], (e, out) => e ? no(e) : ok(JSON.parse(out).result)));
+  const r = await call('From an agent'); assert.ok(!r.isError, r.content[0].text);
+  const [said] = JSON.parse((await get(port, '/api/state')).body).access.log; assert.deepEqual([said.name, said.chat], ['Night shift', 'night']);
   assert.equal((await post(port, '/api/set', { p: 'demo', goal: 'Ship it' }, ok)).status, 200);
   assert.equal(JSON.parse((await get(port, '/api/state')).body).drive.products.demo.goal, 'Ship it');
 });
@@ -246,6 +251,66 @@ test('any agent can plan and start work without a key, and never passes a step t
   await assert.rejects(O2.tools(await O2.caller(null)).ask_owner[2]({ product: 'a', title: 't', steps: [] }), /could not tell/);
   await T3.ask_owner[2]({ product: 'a', title: 't', steps: [] }); await assert.rejects(T3.ask_owner[2]({ product: 'a', title: 't', steps: [], chat: 'theirs' })); assert.deepEqual(asked, ['mine']);
 });
+/** A process that starts two scripts, as a chat does. Their own process IDs are real. */
+const family = async t => { const c = spawn('/bin/sh', ['-c', `for i in 1 2; do /bin/sh -c 'echo $$; sleep 60; :' & done; wait`], { detached: true }); t.after(() => process.kill(-c.pid)); let s = ''; for await (const d of c.stdout) if ((s += d).trim().split('\n').length === 2 && s.endsWith('\n')) break; return [c.pid, ...s.trim().split('\n').map(Number)]; };
+test('a script is taken for the chat that started it, and two chats never share a list', async t => {
+  const [a, a1, a2] = await family(t), [b, b1] = await family(t), [, lone] = await family(t), data = path.join(box, 'walk'); fs.mkdirSync(data, { recursive: true });
+  const old = [{ at: 1, name: 'python3.12', p: 'x', text: 'Old' }, { at: 2, name: 'Codex', p: 'x', text: 'Old' }]; fs.writeFileSync(path.join(data, 'access.json'), JSON.stringify({ log: old }));
+  const chats = [{ id: 'A', pid: a, name: 'Night shift', p: 'x' }, { id: 'B', pid: b, name: 'Day shift', p: 'x' }], G = makeGuides({ ...cfg, data }, {}, {}, {}); let asked = 0;
+  const O = makeOutside({ ...cfg, data }, { drive: { view: () => ({}) }, guides: () => G, sources: { state: async () => ({ products: [{ id: 'x', name: 'X', dir: box }], chats }), freshChats: async () => { asked++; return chats.map(({ p, ...c }) => c); } } });
+  const from = async (pid, name = 'python3.12') => { const who = await O.caller({ pid, name, since: 1 }); return [who, O.tools(who)]; };
+  const [w1, T1] = await from(a1), [w2, T2] = await from(a2), [w3, T3] = await from(b1); assert.deepEqual([w1.id, w1.name, w1.chat.p], ['agent:A', 'Night shift', 'x']); assert.equal(w2.id, w1.id); assert.equal(w3.id, 'agent:B'); assert.equal((await from(a))[0].id, 'agent:A');
+  const made = JSON.parse((await T1.ask_owner[2]({ product: 'x', title: 'List', steps: [{ title: 'Look', blocks: [{ type: 'text', text: 'Here' }] }] })).replace(/ Answers will.*/, '')), step = made.steps[0].step;
+  assert.match(await T2.change_asked[2]({ step, title: 'Look again' }), /Look again/); await assert.rejects(T3.change_asked[2]({ step, title: 'Mine now' }), /not a list you made/); await assert.rejects(T3.remove_asked[2]({ id: made.list }), /not a list you made/);
+  // A lookup that fails once does not hide a chat the app already knows
+  { const open = chats, F = makeOutside({ ...cfg, data: path.join(box, 'walk2') }, { drive: {}, sources: { state: async () => ({ products: [], chats: open }), freshChats: async () => [] } }); assert.equal((await F.caller({ pid: a1, name: 'python3', since: 1 })).id, 'agent:A'); }
+  // No chat started it: no tool's name is shown, a real app's is, and it is not looked up again within a minute
+  const n = asked, [w4] = await from(lone); assert.deepEqual([w4.name, w4.chat], [NOT_KNOWN, null]); assert.match(w4.id, /^agent:python3\.12:/); await from(lone); assert.equal(asked, n + 1); assert.equal((await from(process.pid, 'Codex'))[0].name, 'Codex');
+  for (const x of ['python', 'node', 'curl', 'bash', 'zsh', 'sh', 'Python', 'python3.12', 'python3.13t', 'node.exe', 'pwsh', '2.1.0', '']) assert.equal(madeBy(`The session "${x}"`), NOT_KNOWN, x); for (const x of ['You', 'The lead', 'Keep going', '', undefined, 'The session "Node cleanup"', 'The session "codex"']) assert.equal(madeBy(x), x);
+  const log = O.view().log; assert.deepEqual(log.slice(0, 2).map(e => e.name), [NOT_KNOWN, 'Codex']); assert.deepEqual(log.filter(e => !e.no).slice(2).map(e => [e.name, e.chat]), [['Night shift', 'A'], ['Night shift', 'A']]); assert.deepEqual(JSON.parse(fs.readFileSync(path.join(data, 'access.json'), 'utf8')).log.slice(0, 2), old); // what is stored stays as it was
+});
+test('an agent whose chat is not known still has the daily limit across projects', async () => {
+  const c = id => ({ id, title: id, status: '', statement: '' }), ps = [{ id: 'a', name: 'a', dir: box, repo: 'me/a', sub: '', milestones: [{ id: 'M1', name: 'M', cases: [c('UC-1'), c('UC-2')] }], prs: [], runPrs: {}, prStates: {} }], cloud = path.join(box, 'cloud3'); fs.writeFileSync(cloud, '#!/bin/sh\necho https://claude.ai/code/session_y\n', { mode: 0o755 });
+  const sources = { state: async () => ({ products: ps, chats: [] }), forget() {} }, conf = { ...cfg, data: path.join(box, 'out4'), cloudTask: cloud, stepsADay: 1 }, drive = makeDrive(conf, sources), T = makeOutside(conf, { sources, drive }).tools({ id: 'agent:node:1:1', name: NOT_KNOWN, chat: null });
+  await T.start_next[2]({ product: 'a' }); assert.equal(drive.view(ps).runs[0].by, NOT_KNOWN); await T.add_project[2]({ product: 'a', name: 'More', goal: 'G' }); await assert.rejects(T.start_next[2]({ product: 'a', project: drive.view(ps).sessions.find(d => d.name === 'More').id }), /daily limit/);
+});
+test('each copy of a repo says what state its work is in, and never calls it safe when that could not be read', async t => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(box, 'copies-'))), app = path.join(root, 'app'), far = path.join(root, 'far.git'), at = n => path.join(app, '.copies', n), git = (d, ...a) => execFileSync('git', ['-C', d, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const commit = (d, text) => { const f = text.replace(/\W/g, ''); fs.writeFileSync(path.join(d, f), text); git(d, 'add', f); git(d, 'commit', '-qm', text); return git(d, 'rev-parse', 'HEAD'); };
+  execFileSync('git', ['init', '-q', '--bare', far]); execFileSync('git', ['init', '-q', '-b', 'main', app]); git(app, 'remote', 'add', 'origin', far); commit(app, 'Start'); git(app, 'push', '-q', 'origin', 'main');
+  /** A copy on its own branch with one commit, pushed or not. */
+  const copy = (name, push = true) => { git(app, 'worktree', 'add', '-q', '-b', name, at(name), 'origin/main'); const sha = commit(at(name), `Work on ${name}`); if (push) git(at(name), 'push', '-q', 'origin', name); return sha; };
+  const gone = name => { git(app, 'push', '-q', 'origin', '--delete', name); }, loose = (name, sha) => git(app, 'worktree', 'add', '-q', '--detach', at(name), sha);
+  const listed = copy('squashed'); const head = commit(at('squashed'), 'More'); git(at('squashed'), 'push', '-q', 'origin', 'squashed'); gone('squashed'); loose('earlier', listed); loose('inmain', 'origin/main'); // finished, three ways
+  const old = copy('oldpr'); gone('oldpr'); // finished in a pull request too old to be listed
+  copy('dirty'); fs.writeFileSync(path.join(at('dirty'), 'new one.txt'), 'x'); fs.mkdirSync(path.join(at('dirty'), 'folder')); for (const f of ['a', 'b']) fs.writeFileSync(path.join(at('dirty'), 'folder', f), 'x');
+  copy('local', false); commit(at('local'), 'Second'); copy('open'); copy('ahead'); commit(at('ahead'), 'Not pushed'); copy('nopr');
+  const first = copy('opened'); commit(at('opened'), 'Later'); git(at('opened'), 'push', '-q', 'origin', 'opened'); git(app, 'worktree', 'remove', at('opened')); loose('looseopen', first); // an earlier commit of an open pull request
+  copy('goneok'); copy('gonelocal', false); for (const n of ['goneok', 'gonelocal']) fs.rmSync(at(n), { recursive: true });
+  copy('broken'); fs.writeFileSync(path.join(at('broken'), '.git'), 'garbage'); copy('cut'); fs.rmSync(path.join(at('cut'), '.git')); // git cannot read these, and one would answer for the main folder instead
+  git(app, 'remote', 'set-url', 'origin', 'https://github.com/example/app.git');
+  const pr = (number, state, headRefName, headRefOid, title) => ({ number, title, body: '', state, isDraft: false, createdAt: '2026-01-02T03:04:05Z', url: `https://github.com/example/app/pull/${number}`, headRefName, headRefOid, isCrossRepository: false, files: [], statusCheckRollup: [] }), sha = n => git(app, 'rev-parse', n);
+  const list = path.join(root, 'list.json'), rest = (f, L) => fs.writeFileSync(path.join(root, f), JSON.stringify(L)); rest('list.json', [pr(1, 'MERGED', 'squashed', head, 'Squashed'), pr(2, 'OPEN', 'open', sha('open'), 'Add a calendar'), pr(3, 'OPEN', 'ahead', sha('origin/ahead'), 'Add search'), { ...pr(4, 'OPEN', 'nopr', 'f'.repeat(40), 'From a fork'), isCrossRepository: true }]);
+  rest(old, [{ number: 9, title: 'Old', html_url: 'https://github.com/example/app/pull/9', state: 'closed', merged_at: '2026-01-02T03:04:05Z' }]); rest(first, [{ number: 5, title: 'Add sharing', html_url: 'https://github.com/example/app/pull/5', state: 'open', merged_at: null }]);
+  onPath(t, 'gh', `[ -f "${root}/down" ] && { echo offline >&2; exit 1; }\n[ "$1" = pr ] && exec cat "${list}"\nsha=\${2%/pulls}; sha=\${sha##*/}; [ -f "${root}/$sha" ] && exec cat "${root}/$sha"\n[ "$(cat "${root}/absent" 2>/dev/null)" = "$sha" ] && { echo 'gh: No commit found (HTTP 422)' >&2; exit 1; }\ngit -C "${app}" branch -r --contains $sha | grep -q . && { echo '[]'; exit; }\necho 'gh: No commit found (HTTP 422)' >&2; exit 1`);
+  const P = { id: 'app', dir: app, repoDir: app, sub: '' }, look = async () => (await readRepo(P)).work, brief = W => W.lines.map(x => [x.state, x.title, x.main ? 'main' : path.basename(x.dir), x.files, x.only, x.pr || 0, x.unsure]).sort();
+  const before = git(app, 'worktree', 'list'), W = await look();
+  const want = [['local', 'Add search', 'ahead', 0, 1, 3, false], ['local', 'Second', 'local', 0, 2, 0, false], ['saved', 'Work on nopr', 'nopr', 0, 0, 0, false], ['unread', 'Work on broken', 'broken', 0, 0, 0, false], ['unread', 'Work on cut', 'cut', 0, 0, 0, false], ['unsaved', 'Work on dirty', 'dirty', 3, 0, 0, false], ['waiting', 'Add a calendar', 'open', 0, 0, 2, false], ['waiting', 'Add sharing', 'looseopen', 0, 0, 5, false]];
+  assert.deepEqual(brief(W), want); assert.deepEqual(W.lines.map(x => x.state), ['unsaved', 'local', 'local', 'unread', 'unread', 'waiting', 'waiting', 'saved']); // most urgent first. The copies inside the main folder do not make it unsaved
+  assert.deepEqual([W.done, W.gone], [4, 1]); assert.equal(git(app, 'worktree', 'list'), before); assert.ok(W.lines[0].at > 0);
+  // GitHub cannot be reached: nothing it alone could confirm is called finished
+  fs.writeFileSync(path.join(root, 'down'), ''); const off = await look(); assert.equal(off.done, 2); assert.deepEqual(brief(off).filter(x => ['squashed', 'nopr', 'open'].includes(x[2])), [['local', 'More', 'squashed', 0, 2, 0, true], ['saved', 'Work on nopr', 'nopr', 0, 0, 0, true], ['saved', 'Work on open', 'open', 0, 0, 0, true]]); fs.rmSync(path.join(root, 'down'));
+  // The main folder is listed only for work that could be lost
+  fs.writeFileSync(path.join(app, 'note'), 'x'); assert.deepEqual(brief(await look()).filter(x => x[2] === 'main'), [['unsaved', 'Start', 'main', 1, 0, 0, false]]); fs.rmSync(path.join(app, 'note')); commit(app, 'Fix the title'); assert.deepEqual(brief(await look()).filter(x => x[2] === 'main'), [['local', 'Fix the title', 'main', 0, 1, 0, false]]);
+  // Nothing at risk, and git that cannot answer at all
+  for (const n of ['dirty', 'local', 'open', 'ahead', 'nopr', 'looseopen', 'broken', 'cut']) for (const d of [at(n), path.join(app, '.git/worktrees', n)]) fs.rmSync(d, { recursive: true }); git(app, 'reset', '-q', '--hard', 'origin/main'); fs.rmSync(path.join(app, '.git/worktrees/gonelocal'), { recursive: true }); assert.deepEqual(await look(), { done: 4, gone: 0, lines: [] });
+  assert.equal((await readRepo({ ...P, dir: root })).work, null);
+  // GitHub does not have a commit that git here still remembers as pushed
+  git(app, 'worktree', 'add', '-q', '-b', 'stale', at('stale'), 'origin/main'); const kept = commit(at('stale'), 'Was pushed'); git(app, 'update-ref', 'refs/remotes/origin/stale', kept); fs.writeFileSync(path.join(root, 'absent'), kept); assert.deepEqual(brief(await look()), [['local', 'Was pushed', 'stale', 0, 1, 0, false]]);
+  git(app, 'update-ref', 'refs/remotes/backup/stale', kept); const [away] = (await look()).lines; assert.deepEqual([away.state, away.absent], ['saved', true]);
+  // Nothing is online at all
+  const alone = path.join(root, 'alone'); execFileSync('git', ['init', '-q', '-b', 'main', alone]); commit(alone, 'One'); commit(alone, 'Two'); assert.deepEqual(brief((await readRepo({ ...P, dir: alone, repoDir: alone })).work), [['local', 'Two', 'main', 0, 2, 0, false]]);
+});
 test('a step keeps the picture it needs, and a phone link becomes a QR code unless it carries a secret', () => {
   const s = pictures => ({ steps: [{ commands: [], pictures, links: [{ url: 'https://a.example/t', label: 'T', phone: true }] }] }), files = [{ file: '/x/new.png', text: 'Open https://a.example/t' }, { file: '/x/old.png', text: '' }];
   const g = honest(s([1, 1, 7]), 'Scan the code I sent', files).steps[0]; assert.deepEqual(g.pictures, ['/x/new.png']); assert.equal(g.links.length, 1);
@@ -329,6 +394,28 @@ test('each thread has its own memory, with the step helper and with the chief of
   const again = await tell('More', 'PR', 1, 'pr:a|1', 'i:pr:a|1'); assert.ok(again.resumed && again.resumed !== 'main'); assert.doesNotMatch(again.s, /Old one/); assert.equal((await tell('New', 'PR', 1, 'pr:a|1', 'x1')).resumed, ''); assert.equal((await tell('Back', '', 1)).resumed, '');
   for (const t of ['p1', 'p2', 'p3']) C.ask('At once', '', 1, '', t); assert.throws(() => C.ask('Again', '', 1, '', 'p1'), /still answering/); assert.throws(() => C.ask('Fourth', '', 1, '', 'p4'), /three threads/); await until(() => !C.view().messages.some(m => m.busy)); assert.equal(new Set(C.threads().filter(t => /^p\d/.test(t.t)).map(t => t.memory)).size, 3);
   C.close('p1', true); assert.ok(C.view().closed.p1); await tell('Back to it', '', 1, '', 'p1'); assert.equal(C.view().closed.p1, undefined); assert.equal(C.knows('nonsense'), false); // a new message reopens a thread
+});
+
+test('a question about a marked place reaches Claude with both images and the position, and keeps them', async t => {
+  const root = path.join(box, 'marked'), repo = path.join(root, 'demo'), data = path.join(root, 'data'), fake = path.join(root, 'fake-claude'), log = path.join(root, 'said.jsonl'), pic = path.join(repo, 'map.png'); fs.mkdirSync(repo, { recursive: true });
+  fs.writeFileSync(pic, Buffer.alloc(20_000)); fs.writeFileSync(path.join(repo, 'secret.txt'), 'private'); execFileSync('git', ['init', '-q', repo]); execFileSync('git', ['-C', repo, 'add', '.']); execFileSync('git', ['-C', repo, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-qm', 'Start']);
+  fs.writeFileSync(fake, `#!/usr/bin/env node\nlet s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const a=process.argv,lost=s.includes('Lost');require('fs').appendFileSync(${JSON.stringify(log)},JSON.stringify({a,s})+'\\n');console.log(JSON.stringify(lost?{type:'result',is_error:true,result:'No conversation found'}:{type:'result',result:'The API box.',session_id:a[a.indexOf('--session-id')+1]}))})\n`, { mode: 0o755 });
+  let s, port, ok; const up = async () => { s = makeServer({ ...cfg, root, data, claude: fake }); await new Promise(r => s.listen(0, '127.0.0.1', r)); port = s.address().port; ok = { origin: `http://127.0.0.1:${port}`, 'x-ade-token': (await state()).token }; }, state = async () => JSON.parse((await get(port, '/api/state')).body); t.after(() => s.close());
+  const ask = async (b, t) => { const r = await post(port, '/api/ask', { text: 'What is this?', about: 'Map', item: 'picture:demo|map.png', t, ...b }, ok); return [r.status, await r.text()]; }, last = async () => { for (let i = 0; i < 200 && (i < 2 || (await state()).chief.messages.some(m => m.busy)); i++) await new Promise(r => setTimeout(r, 25)); const x = JSON.parse(fs.readFileSync(log, 'utf8').trim().split('\n').at(-1)); return { ...x, json: x.s.startsWith('{"type"') ? JSON.parse(x.s).message : null }; };
+  await up(); const jpg = n => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(n)]).toString('base64'), v = (await state()).products[0].pictures[0].v, pin = { x: .25, y: .5, w: 0, h: 0, v, whole: jpg(10), near: jpg(20) };
+  // Refused before anything starts: a file that is not a listed picture, a place off the picture, and an image that is missing, too big or not one
+  for (const item of ['picture:demo|secret.txt', 'picture:demo|../../etc/hosts', 'picture:none|map.png', 'pr:demo|1', '']) assert.deepEqual(await ask({ item, pin }, 'bad'), [400, 'No such picture.'], item);
+  for (const p of [{ x: 1.2 }, { x: -1 }, { x: '0.5' }, { x: null }, { x: .9, w: .2, h: .1 }, { w: .1 }, { y: undefined }]) assert.match((await ask({ pin: { ...pin, ...p } }, 'bad'))[1], /not on the picture/, JSON.stringify(p));
+  assert.match((await ask({ pin: { ...pin, near: undefined } }, 'bad'))[1], /missing/); assert.match((await ask({ pin: { ...pin, near: Buffer.from('<svg onload=x>').toString('base64') } }, 'bad'))[1], /not a JPEG/); assert.match((await ask({ pin: { ...pin, whole: jpg(3_000_100) } }, 'bad'))[1], /too large/); assert.match((await ask({ pin: { ...pin, v: '1-1' } }, 'bad'))[1], /changed after you marked it/);
+  assert.equal((await state()).chief.messages.length, 0); assert.ok(!fs.existsSync(path.join(data, 'pins')));
+  assert.equal((await ask({ pin }, 'p1'))[0], 200); let x = await last(); assert.deepEqual(x.json.content.map(c => c.type), ['text', 'image', 'image']); assert.deepEqual(x.json.content.slice(1).map(c => c.source), [pin.whole, pin.near].map(data => ({ type: 'base64', media_type: 'image/jpeg', data })));
+  assert.match(x.json.content[0].text, /point 25% across from the left and 50% down from the top[\s\S]*What is this\?$/); assert.equal(x.a[x.a.indexOf('--input-format') + 1], 'stream-json'); assert.equal(x.a[x.a.indexOf('--tools') + 1], ''); // still no tools of its own
+  assert.match((await ask({ pin }, 'p1'))[1], /when a thread starts/); await ask({ pin: { ...pin, x: .1, w: .3, h: .2 } }, 'p2'); assert.match((await last()).json.content[0].text, /box from 10% to 40% across from the left, and from 50% to 70% down/);
+  await ask({ text: 'And then?' }, 'p1'); x = await last(); assert.ok(x.a.includes('--resume')); assert.equal(x.json, null); // it already has them
+  s.close(); await up(); let c = (await state()).chief; assert.deepEqual([c.pins.p1.x, c.pins.p1.item, c.pins.p1.old], [.25, 'picture:demo|map.png', false]); assert.equal((await get(port, '/pin?t=p1')).status, 200); assert.equal((await get(port, '/pin?t=../chief')).status, 404); // kept over a restart
+  await ask({ text: 'Lost' }, 'p1'); await last(); await ask({ text: 'Again?' }, 'p1'); x = await last(); assert.equal(x.json.content.length, 3); assert.match(x.json.content[0].text, /25% across[\s\S]*Earlier in this thread[\s\S]*The API box[\s\S]*Again\?$/); // a conversation that starts again gets them again
+  fs.writeFileSync(pic, Buffer.alloc(20_000, 1)); c = (await state()).chief; assert.equal(c.pins.p1.old, true); assert.equal((await get(port, '/pin?t=p1')).status, 200); // the pin says so, and keeps its own close-up
+  await ask({ text: 'Plain', item: '' }, 'q1'); x = await last(); assert.match(x.s, /Plain$/); assert.ok(!x.a.includes('--input-format')); assert.equal((await state()).chief.pins.q1, undefined);
 });
 
 test('what is running is looked up, and a failed check is unknown, never off', async () => {

@@ -1,6 +1,7 @@
 id: UC-04
 title: Meeting requests produce a proposed hold
 statement: As a busy professional, I get a proposed calendar hold when someone asks to meet so that I can accept or decline without re-reading the thread.
+solves: Agreeing on a meeting time means re-reading the thread and checking a calendar.
 status: planned
 milestone: M2
 roles:

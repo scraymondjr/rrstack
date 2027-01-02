@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>rrstack</title>
-<meta name="description" content="A visual guide to rrstack: ride through its skills, see why an app runs where it does, and read the ideas behind it.">
+<meta name="description" content="A visual guide to rrstack: ride through its skills, see why an app runs where it does, see how a product breaks down, and read the ideas behind it.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
 <link rel="stylesheet" href="site.css"></head><body>
-<nav class="top" aria-label="Pages"><b>rrstack</b><a href="#" data-v="skills">Skills</a><a href="#factory" data-v="factory">App Factory</a><a href="#people" data-v="people">Who does what</a><a href="#ideas" data-v="ideas">Ideas</a><a href="https://github.com/scraymondjr/rrstack">GitHub</a></nav>
+<nav class="top" aria-label="Pages"><b>rrstack</b><a href="#" data-v="skills">Skills</a><a href="#factory" data-v="factory">App Factory</a><a href="#breakdown" data-v="breakdown">Product breakdown</a><a href="#people" data-v="people">Who does what</a><a href="#ideas" data-v="ideas">Ideas</a><a href="https://github.com/scraymondjr/rrstack">GitHub</a></nav>
 <div class="view" id="skills"><div class="bar"><p id="sub"></p><button class="btn main" id="ride">Ride an idea to shipped</button><button class="btn" id="links" aria-pressed="false">Show connections</button><input id="find" list="all" placeholder="Find a skill" aria-label="Find a skill"><datalist id="all"></datalist></div>
 <div class="stage"><svg id="map" role="group" aria-label="Map of rrstack skills"></svg>
 <div id="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit" aria-label="Show whole map">⤢</button></div>
@@ -12,6 +12,7 @@
 <div class="view" id="factory" hidden><header><nav aria-label="Zoom level"><button data-go="factory">The factory</button><span>›</span><button data-go="why">Why this host</button><span>›</span><button data-go="setup">What runs where</button></nav></header>
 <main><section id="v"></section></main>
 <div class="foot"><p>Every path and rule here is proposed, and none has been run end to end. Prices and limits were read on 28 December 2026, so check them before you pick. Source: <a id="src">the deployment paths page</a>.</p></div></div>
+<div class="view" id="breakdown" hidden></div>
 <div class="view" id="people" hidden></div>
 <div class="view" id="ideas" hidden></div>
 <script src="data.js"></script><script src="pages.js"></script><script src="map.js"></script><script src="factory.js"></script>

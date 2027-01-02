@@ -6,6 +6,7 @@ End-to-end journeys. Steps reference use case IDs and screen names.
 
 Covers: UC-08, UC-01, UC-02, UC-03
 Milestone: M1
+Demo: yes
 
 1. Sign up and land on the empty dashboard (UC-08, screen: sign-up, then dashboard).
 2. Add a client with a name and email (UC-01, screen: client-form).
@@ -30,6 +31,7 @@ Milestone: M1
 
 Covers: UC-04, UC-05, UC-06
 Milestone: M2
+Demo: yes
 
 1. Open a sent invoice, preview it, and download a PDF (UC-06, screen: invoice-preview).
 2. Record a partial payment (UC-04). The invoice stays outstanding; the remaining balance is visible.
