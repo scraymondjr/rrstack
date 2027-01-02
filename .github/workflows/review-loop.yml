@@ -95,7 +95,7 @@ jobs:
             - `same_as`: the id of an earlier finding in the same pull request that describes the same problem, or null.
             - `why`: one short sentence. Never quote secrets or personal data.
 
-            Then name the ONE most common miss across the real findings, in one or two sentences with the ids of three examples. Name the ONE smallest change that would have caught it: an edit to one existing file that holds a brief, a rubric, or a check, such as core/skills/multi-agent-build/references/worker.md, core/skills/multi-agent-build/templates/brief.md, core/skills/review-lenses/SKILL.md, or REVIEW.md. Give the exact words to add, change, or remove. Do not repeat a change in `earlier_changes`. Pick the one number it should move: cloud_open_at_merge_pct, cloud_wrong_pct, late_final_review_pct, defects_per_pr, or local_round_1_pct.
+            Then name the ONE most common miss across the real findings, in one or two sentences with the ids of three examples. Name the ONE smallest change that would have caught it: an edit to one existing file that holds a brief, a rubric, or a check, such as core/skills/multi-agent-build/references/worker.md, core/skills/multi-agent-build/templates/brief.md, core/skills/review-lenses/SKILL.md, or REVIEW.md. Give the exact words to add, change, or remove. Do not repeat a change in `earlier_changes`. Pick the one number it should move: cloud_open_at_merge_pct, cloud_wrong_pct, late_final_review_pct, defects_per_pr, or local_round_1_pct. Do not pick the last two when fewer than half of the pull requests have `local_rounds`, because then they are unknown.
 
             For each entry in `earlier_changes`, by its position from 0, say which of its `commits` made that change. Give that commit's full sha, or null when none of them did.
 
@@ -103,7 +103,7 @@ jobs:
             {"findings": {"<id>": {"verdict": "real", "fixed": "no", "same_as": null, "why": "..."}}, "miss": "...", "change": {"target": "<path>", "text": "...", "metric": "..."}, "applied": {"0": "<sha>"}}
           claude_args: |
             --permission-mode default
-            --max-turns 80
+            --max-turns 150
             --allowedTools "Read,Grep,Glob"
             --disallowedTools "Bash,Edit,Write,WebSearch,WebFetch,Read(//proc/**),mcp__github_file_ops"
       - name: Write the report
