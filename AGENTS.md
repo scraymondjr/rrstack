@@ -44,6 +44,10 @@ If you update from the source later, change the SHA and check the license again.
 
 `bin/validate` enforces this for GitHub links. Follow it by hand for other hosts.
 
+## Keep the diagrams true
+
+When you change how `tooling/ade/live` asks, works, merges, launches, takes picture comments or acts by itself, update the matching file in `tooling/ade/docs/` in the same pull request. When you change layers, `bin/sync`, the plugin, packaging or the site, update `rrstack-how-it-fits-together.excalidraw`. [Which one](tooling/ade/docs/README.md).
+
 ## Before you finish
 
 ```bash

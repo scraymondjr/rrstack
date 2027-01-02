@@ -78,7 +78,7 @@ Settle each of these before merging is turned on. While the ADE only shows what 
 | Knowledge subjects and map areas | Worked out by a small Claude model from the records above. A map made without a feature list says it is a draft. |
 | Pull requests | `gh` |
 | Work on this Mac | Git in the repo's folder and each of its worktrees, and `gh` for pull requests. To remove a copy, also `lsof` and where open chats work |
-| Diagrams | `.excalidraw` files, drawn in the page |
+| Diagrams | `.excalidraw` files, drawn in the page, with "how it fits together" first. Nothing under `docs/pr/` counts, because it shows one pull request. The ADE's own are in [`../docs`](../docs/README.md) |
 | Inventory: services | Hosting set up in the repo (`wrangler`, `vercel.json`, `fly.toml` and others), and services you or an agent wrote down |
 | Inventory: Cloudflare account | `account_id` in the product's wrangler file, else who `wrangler whoami` says is signed in on this computer. Only account names and IDs are kept |
 | Inventory: plan, and other accounts | Only what you or an agent wrote down. Otherwise "Not known" |
