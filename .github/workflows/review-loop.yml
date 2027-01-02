@@ -2,50 +2,24 @@ name: review-loop
 
 # Checks whether first drafts and reviews are getting better. docs/review-loop/README.md explains it.
 #
-# A push to main only counts merged pull requests. At 20 since the last report it starts this
-# workflow again with workflow_dispatch, because the Claude action does not accept a push event,
-# and because GITHUB_TOKEN may start a run only that way.
-#
-# A push runs main's copy of this file. workflow_dispatch runs the copy on the branch that was
-# chosen, so judge refuses any branch but the default one. Never add pull_request or pull_request_target.
+# It runs after each ci run that a push to main started, and stops at once unless a report is due.
+# workflow_run always uses this file from the default branch. The judge job holds secrets, so never
+# add workflow_dispatch, push, or a pull request trigger: they run the copy on another branch.
 on:
-  push:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
     branches: [main]
-  workflow_dispatch:
 
 permissions: {}
 
 concurrency:
-  group: review-loop-${{ github.event_name }}
+  group: review-loop
 
 jobs:
-  count:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      pull-requests: read
-      issues: read # the last report
-      actions: write # start this workflow
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - name: Count merged pull requests since the last report
-        id: due
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 bin/review-stats due
-      - name: Start the report
-        if: steps.due.outputs.due == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/review-loop.yml/dispatches" -f ref=main
-
   # Read-only token: this job cannot push, comment, or open an issue.
   judge:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -55,20 +29,28 @@ jobs:
     outputs:
       ready: ${{ steps.report.outputs.ready }}
     steps:
-      - name: Refuse any branch but the default one
-        if: github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
-        run: |
-          echo "::error title=Wrong branch::Run this workflow from the default branch."
-          exit 1
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.repository.default_branch }} # a re-run would use its old commit
           fetch-depth: 0
           persist-credentials: false
+      # A failed run is tried again after the next push to main. This mark limits that to once a day.
+      - name: Get today's date
+        id: today
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Look for today's mark
+        id: tried
+        uses: actions/cache/restore@v6
+        with:
+          key: review-loop-${{ steps.today.outputs.date }}
+          path: ${{ runner.temp }}/review-stats.json
+          lookup-only: true
       - name: Check that a report is due
         id: due
         env:
           GH_TOKEN: ${{ github.token }}
           HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          TRIED_TODAY: ${{ steps.tried.outputs.cache-hit }}
         run: |
           if [ "$HAS_TOKEN" != true ]; then
             echo "::notice title=Review loop skipped::The CLAUDE_CODE_OAUTH_TOKEN secret is not set."
@@ -83,6 +65,12 @@ jobs:
         run: |
           python3 bin/review-stats --since-report --code > "$RUNNER_TEMP/review-stats.json" 2>> "$GITHUB_STEP_SUMMARY"
           rm -r docs/review-loop
+      - name: Mark today as tried
+        if: steps.due.outputs.due == 'true'
+        uses: actions/cache/save@v6
+        with:
+          key: review-loop-${{ steps.today.outputs.date }}
+          path: ${{ runner.temp }}/review-stats.json
       - name: Judge the findings
         id: claude
         if: steps.due.outputs.due == 'true'
@@ -91,8 +79,6 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
-          # The count job starts this run as github-actions. Only main's copy of this workflow does that.
-          allowed_bots: github-actions
           show_full_output: "false"
           prompt: |
             Judge what code review found in the last merged pull requests of ${{ github.repository }}. You do not edit files or post anything.
@@ -138,6 +124,7 @@ jobs:
         with:
           name: review-loop-report
           path: docs/review-loop/report.md
+          overwrite: true # a re-run uploads it again
 
   # Runs no code from the repository and nothing that Claude wrote.
   save:

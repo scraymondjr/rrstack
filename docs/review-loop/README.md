@@ -14,9 +14,10 @@ flowchart LR
 - **Where reports are:** issues with the `review-loop` label. Each one starts where the newest one by `github-actions[bot]` ended. The first starts from [the baseline](2027-01-01-baseline.md).
 - **Open or closed makes no difference.** Close a report when you are done with it. An open one holds nothing up.
 - **Anyone with write access can edit a report,** and the next one reads the edited numbers. That is accepted.
-- **Start it by hand:** run the `review-loop` workflow from `main`. It covers up to 20 pull requests merged since the last report.
-- **By itself:** it starts on a push to `main` when 20 or more have merged since the last report, at most once a day.
-- **A merge by `merge-gate` starts nothing,** because GitHub starts no workflow for it. The next push to `main` counts it.
+- **By itself:** it runs after each `ci` run that a push to `main` started. It makes a report when 20 or more pull requests have merged since the last one, and tries at most once a day. After a failure, the first push to `main` on a later day tries again.
+- **Start it by hand:** open the newest `review-loop` run that was not skipped and choose "Re-run all jobs". That makes a report on the pull requests merged since the last one, 20 at most, even if there is only one. A report on fewer than 10 says "cannot tell yet" for every trend, and the next count starts after it.
+- **If only the `save` job failed,** choose "Re-run failed jobs". Claude does not run again.
+- **A merge by `merge-gate` starts nothing,** because GitHub starts no follow-up run for it. The next push to `main` counts it.
 - **Facts on their own:** `bin/review-stats --last 20`.
 
 ## How a change is judged

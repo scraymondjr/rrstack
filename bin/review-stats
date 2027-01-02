@@ -34,7 +34,7 @@ import subprocess
 import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 from pathlib import Path
@@ -337,8 +337,10 @@ def outcome(change: dict, edit: dict | None, pulls: list[dict], judged: dict) ->
 
 
 def clean(text: object, limit: int = 400) -> str:
-    """One line of plain text. It cannot open a fence, a table cell, a tag, or a link, or notify anyone."""
-    line = re.sub(r"`{3,}|~{3,}", "'", " ".join(str(text).split())).replace("@", "@ ")
+    """One line of plain text. It cannot open a fence, a table cell, a tag, or a link, or mention anyone or anything."""
+    line = re.sub(r"`{3,}|~{3,}", "'", " ".join(str(text).split()))
+    # GitHub turns @name, #12, GH-12, and a web address into a mention.
+    line = re.sub(r"(@|#|://|\bGH-(?=[0-9]))", r"\1 ", line, flags=re.I)
     line = line if len(line) <= limit else line[:limit].rstrip() + "..."
     return html.escape(line, quote=False).replace("|", "&#124;").replace("](", "] (")
 
@@ -364,7 +366,7 @@ def read_judgment(text: str, stats: dict) -> dict:
         raise SystemExit(f"Claude's judgment is not in the expected format: {error!r}") from None
     if metric not in METRICS:
         raise SystemExit("Claude's change names an unknown metric")
-    if not gate.SAFE_PATH.fullmatch(str(target)) or target.startswith("/") or ".." in target or not (ROOT / target).is_file():
+    if not isinstance(target, str) or not gate.SAFE_PATH.fullmatch(target) or target.startswith("/") or ".." in target or not (ROOT / target).is_file():
         raise SystemExit("Claude's change does not name a file in this repository")
     return {"findings": judged, "miss": miss, "change": change}
 
@@ -515,25 +517,20 @@ def collect(pulls: list[dict], code: bool) -> dict:
     return {"repo": REPO, "counts": counts(result), "pulls": result}
 
 
-def why_not_due(new: int, pushed: bool, recent_runs: int) -> str | None:
+def why_not_due(new: int, by_hand: bool, tried_today: bool) -> str | None:
     """Why no report should start now, or None when one should."""
-    if new < (WINDOW if pushed else 1):
+    if new < (1 if by_hand else WINDOW):
         return f"{new} pull requests merged since the last report"
-    if pushed and recent_runs:
-        return "a report already ran in the last day; start one by hand if you need it sooner"
+    if tried_today and not by_hand:
+        return "one was already tried today; re-run this run to start one now"
     return None
 
 
 def due() -> int:
-    pushed = os.environ.get("GITHUB_EVENT_NAME") == "push"
+    # Nothing re-runs a workflow by itself, so a second attempt means that a person asked for a report.
+    by_hand = int(os.environ.get("GITHUB_RUN_ATTEMPT", "1")) > 1
     new = len(merged_since(last_report()))
-    runs = 0
-    if pushed and new >= WINDOW:
-        # Without this, a run that fails would start again on every merge.
-        day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        path = f"repos/{REPO}/actions/workflows/review-loop.yml/runs?event=workflow_dispatch&created=%3E{day_ago}"
-        runs = gate.get(path)["total_count"]
-    reason = why_not_due(new, pushed, runs)
+    reason = why_not_due(new, by_hand, os.environ.get("TRIED_TODAY") == "true")
     gate.summarize(f"No report: {reason}." if reason else f"Report due: {new} pull requests merged since the last one.")
     if reason is None:
         gate.append_env_file("GITHUB_OUTPUT", "due=true")
@@ -626,9 +623,10 @@ def self_test() -> int:
     check([bool(hunk_at(diff, line)) for line in (1, 4, 5, 20, 22, 23)] == [True, True, False, True, True, False], "diff lookup")
     check(hunk_at(None, 1) is None and hunk_at("", 1) == "", "unknown is not the same as unchanged")
 
-    check(why_not_due(20, True, 0) is None and why_not_due(1, False, 3) is None, "report due")
-    check(bool(why_not_due(19, True, 0)) and bool(why_not_due(0, False, 0)), "too few pull requests")
-    check(bool(why_not_due(40, True, 1)), "one automatic report a day")
+    check(why_not_due(20, False, False) is None and why_not_due(1, True, True) is None, "report due")
+    check(bool(why_not_due(19, False, False)) and bool(why_not_due(0, True, False)), "too few pull requests")
+    check(bool(why_not_due(40, False, True)), "one automatic try a day")
+    check(clean("a@b #12 o/r#3 gh-4 https://x.y/5 high-6") == "a@ b # 12 o/r# 3 gh- 4 https:// x.y/5 high-6", "text from Claude mentions nothing")
 
     def issue(number: int, login: str = REVIEWER, **changes: object) -> dict:
         body = f"Text\r\n\r\n```review-loop\r\n{{\"n\": {number}}}\r\n```\r\n"
@@ -720,13 +718,15 @@ def self_test() -> int:
 
     workflow = (ROOT / ".github/workflows/review-loop.yml").read_text(encoding="utf-8")
     judge, save = workflow.split("\n  judge:\n")[1].split("\n  save:\n")
-    check("issues: write" in save and workflow.count(": write") == 2 and "contents: write" not in workflow, "only the save job can write an issue")
-    check(judge.index("default_branch") < judge.index("actions/checkout"), "a run from another branch is refused first")
+    check("issues: write" in save and workflow.count(": write") == 1, "only the save job can write, and only an issue")
+    triggers = re.findall(r"^  (\w+):", workflow.split("\non:\n")[1].split("\npermissions:")[0], re.M)
+    check(triggers == ["workflow_run"], "the job that holds secrets runs only the default branch's copy of the workflow")
     check(judge.index("rm -r docs/review-loop") < judge.index("claude-code-action"), "Claude cannot read the baseline")
     check(f"labels: [\"{LABEL}\"]" in save, "the save job uses the label that this script looks for")
 
     for label, bad in (
         ("no JSON", "Sorry."), ("a list", "[1]"), ("no change", json.dumps({**answer, "change": None})),
+        ("a number as the path", json.dumps({**answer, "change": {**answer["change"], "target": 5}})),
         ("path outside the repo", json.dumps({**answer, "change": {**answer["change"], "target": "../x"}})),
         ("unknown metric", json.dumps({**answer, "change": {**answer["change"], "metric": "x"}})),
     ):  # fmt: skip
