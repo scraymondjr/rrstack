@@ -6,8 +6,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { answer, answers, build, filesOf, inWords, plainLink } from './blocks.mjs';
-import { claudeEnv, speak } from './chief.mjs';
+import { answer, answers, build, filesOf, inWords, plainLink, unsent as isUnsent } from './blocks.mjs';
+import { CLOSED, STOPPED, claudeEnv, later, speak } from './chief.mjs';
 import { filesIn } from './sources.mjs';
 import { herdr } from './harness.mjs';
 import { NOT_KNOWN, TOOL } from './outside.mjs';
@@ -38,34 +38,37 @@ export const drawQr = (url, once = false) => { if (!drawn.has(url)) drawn.set(ur
 
 /** Keep only commands and links the agent really wrote. */
 export function honest(g, source, files = []) {
-  const flat = s => s.replace(/\s+/g, ' '), from = flat(source), notes = from + ' ' + files.map(f => flat(f.text)).join(' ');
-  return { ...g, facts: (g.facts || []).filter(f => f.name.trim() && f.asked.trim() && from.includes(flat(f.asked.trim()))).map(f => f.name.trim()), steps: g.steps.slice(0, 12).map(s => ({ ...s, commands: s.commands.map(c => c.trim().replace(/^!\s*/, '')).filter(c => c && !c.includes('\n') && from.includes(flat(c))), links: s.links.filter(l => /^https:\/\//.test(l.url) && notes.includes(l.url)), pictures: [...new Set(s.pictures || [])].filter(n => files[n - 1]).slice(0, 3).map(n => files[n - 1].file) })) };
+  const flat = s => s.replace(/\s+/g, ' '), plain = s => flat(s.replace(/[*_`]/g, '')).trim().toLowerCase(), from = flat(source), said = plain(source), notes = from + ' ' + files.map(f => flat(f.text)).join(' ');
+  return { ...g, facts: (g.facts || []).filter(f => f.name.trim() && plain(f.asked) && said.includes(plain(f.asked))).map(f => f.name.trim()), steps: g.steps.slice(0, 12).map(s => ({ ...s, commands: s.commands.map(c => c.trim().replace(/^!\s*/, '')).filter(c => c && !c.includes('\n') && from.includes(flat(c))), links: s.links.filter(l => /^https:\/\//.test(l.url) && notes.includes(l.url)), pictures: [...new Set(s.pictures || [])].filter(n => files[n - 1]).slice(0, 3).map(n => files[n - 1].file) })) };
 }
 
 const SMALL = new Set('the an and or for with from that this it its is are was at on in to of my me you your have has now new done ready here all'.split(' ')), wordsOf = s => (s.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) || []).map(w => w.replace(/(..)s$/, '$1')).filter(w => !SMALL.has(w));
 const WANTS = /\b(?:copy|note|write|tell|send|give|share|paste|reply|report|say|pick|choose|what|which|let me know|need (?:the|your))\b/i;
-/** The message to send when the steps are done, and what the agent still needs to be told. Older lists have ___ in the message: one becomes a named box if the steps or the agent ask for it, and goes if not. */
+const HINTS = /\bme\b|\bprovide\b|\bneeds?\b|\brequires?\b|\bI(?:['’]ll| will| can)\b/i;
+/** The message to send when the steps are done, and what the agent still needs to be told. Older lists have ___ in the message: one becomes a named box if the steps or the agent ask for it, one that may stay empty (`maybe`) if they only might, and goes if they ask for nothing. */
 export function told(g) {
-  const facts = [...g.facts || []]; if (!/_{3}/.test(g.tell)) return { tell: g.tell, facts };
-  const asked = new Set([...g.steps.flatMap(s => [s.title, ...s.actions, s.works]), ...(g.source || '').split(/\n|(?<=[.!?])\s/)].filter(x => WANTS.test(x)).flatMap(wordsOf)), kept = [];
+  const facts = [...g.facts || []], maybe = []; if (!/_{3}/.test(g.tell)) return { tell: g.tell, facts };
+  const all = [...g.steps.flatMap(s => [s.title, ...s.actions, s.works]), ...(g.source || '').split(/\n|(?<=[.!?])\s/)], asked = new Set(all.filter(x => WANTS.test(x)).flatMap(wordsOf)), might = all.some(x => WANTS.test(x) || HINTS.test(x)), kept = [];
   for (const part of g.tell.split(/(?<=[.!?;,]|\s[-–—])\s+|\n+/)) {
     if (!/_{3}/.test(part)) { kept.push(part); continue; }
-    const name = part.replace(/_{3,}/g, '…').replace(/[*`]/g, '').replace(/^[^\p{L}\p{N}…]+|[^\p{L}\p{N}…]+$/gu, '').replace(/^(?:and|but|also)\s+/i, '').replace(/^…\s*(?:(?:is|are|was)\s+)?/i, '').replace(/(?:\s+(?:is|are|was))?[^\p{L}\p{N}]*…$/iu, '');
-    if (wordsOf(name).some(w => asked.has(w))) facts.push(name[0].toUpperCase() + name.slice(1));
+    const name = part.replace(/_{3,}/g, '…').replace(/[*`]/g, '').replace(/^[^\p{L}\p{N}…]+|[^\p{L}\p{N}…]+$/gu, '').replace(/^(?:and|but|also)\s+/i, '').replace(/^…\s*(?:(?:is|are|was)\s+)?/i, '').replace(/(?:\s+(?:is|are|was))?[^\p{L}\p{N}]*…$/iu, ''), sure = wordsOf(name).some(w => asked.has(w));
+    if (sure || might && wordsOf(name).length) (sure ? facts : maybe).push(name[0].toUpperCase() + name.slice(1));
   }
-  return { tell: kept.join(' ').replace(/[\s,;:–—-]+$/, '.') || `Done: ${g.title}`, facts };
+  return { tell: kept.join(' ').replace(/[\s,;:–—-]+$/, '.') || `Done: ${g.title}`, facts, ...(maybe.length && { maybe }) };
 }
 
-const DOES = '(?:open|go|find|look|scroll|select|pick|choose|press|click|turn|switch|set|write|type|enter|paste|add|save|change|update|check|make sure)', ONLY = new RegExp(`^${DOES}\\b(?!.*\\b(?:and|then)\\s+(?!${DOES}\\b))`, 'i');
-/** The one setting in the ADE that a step asks for, and whether it is that way now. Null when the step asks for anything else too, or does not name one session. */
+// Every word a step may use besides the names and the quoted words. Anything else may be a condition, a later time or a second task, so the person ticks it.
+const PLAIN = new Set('open go find look scroll select pick choose press click turn switch set write type enter paste add save a an the to in on off of for at by next beside and then it its this your session project product page section panel box field tab button toggle direction goal goals guardrail guardrails ade'.split(' ')), DOES = /^(?:open|go|find|look|scroll|select|pick|choose|press|click|turn|switch|set|write|type|enter|paste|add|save)\b/i, QUOTED = /["“`]([^"”`]+)["”`]/g;
+/** The one setting in the ADE that a step plainly asks to set or add, and whether it is that way now. Null when the step asks for anything else too, does not name one session, or leaves any doubt. */
 export function settingOf(g, s, sessions, products) {
   if (s.commands.length || s.links.length || !Array.isArray(s.blocks || []) || s.blocks?.some(b => !['text', 'picture'].includes(b.type))) return null;
-  const raw = [s.title, ...s.actions, ...(s.blocks || []).flatMap(b => b.text?.split('\n') || [])].filter(x => x.trim()), L = raw.map(x => x.replace(/["“”'`*]/g, '').trim()), all = L.join('\n').toLowerCase(), has = (t, n) => ` ${t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `.includes(` ${n.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `);
-  const P = products.filter(p => has(all, p.name)), p = P[0] || products.find(x => x.id === g.p), D = sessions.filter(d => d.p === p?.id && has(all, d.name)), d = D[0]; if (P.length > 1 || D.length !== 1) return null;
-  const turn = L[0].match(/^(?:turn|switch) (?:(on|off) (?:the )?keep going|keep going (on|off))\b/i), kind = turn ? 'keep going' : L[0].match(/^(?:set|write|add|change|update) .*?\b(goal|guardrail)s?\b/i)?.[1].toLowerCase(); if (!kind) return null;
-  if (!L.every(x => ONLY.test(x) && ([kind, d.name, p.name, 'ADE'].some(n => has(x, n)) || kind !== 'keep going' && (has(x, 'guardrails') || /^(?:press|click) save\W*$/i.test(x))))) return null;
-  const of = `${p.name}: ${d.name}`; if (turn) { const on = /on/i.test(turn[1] || turn[2]); return { ok: d.on === on, seen: `Keep going is ${on ? 'on' : 'off'} for ${of}.` }; }
-  const now = (kind === 'goal' ? d.goal : d.limits) || '', flat = x => x.toLowerCase().replace(/\s+/g, ' ').trim(), known = [d.name, p.name, 'goal', 'guardrail', 'guardrails', 'set', 'change', 'save', 'direction', 'ade'].map(flat), wanted = raw.flatMap(x => [...x.matchAll(/["“`]([^"”`]+)["”`]/g)].map(m => flat(m[1]))).filter(x => !known.includes(x));
+  const spaced = t => ` ${t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `, raw = [s.title, ...s.actions, ...(s.blocks || []).flatMap(b => b.text?.split('\n') || [])].filter(x => x.trim()), L = raw.map(x => x.replace(/["“”'`*]/g, '').trim()), all = spaced(L.join(' ')), has = n => all.includes(spaced(n));
+  const P = products.filter(p => has(p.name)), D = sessions.filter(d => (!P.length || d.p === P[0].id) && has(d.name)), d = D[0]; if (P.length > 1 || D.length !== 1) return null; // no product named: only a session no other product has
+  const p = products.find(x => x.id === d.p), turn = L[0].match(/^(?:turn|switch) (?:(on|off) (?:the )?keep going|keep going (on|off))\b/i), kind = turn ? 'keep going' : L[0].match(/^(?:set|write|add) .*?\b(goal|guardrail)s?\b/i)?.[1].toLowerCase(); if (!p || !kind) return null;
+  const on = turn && /on/i.test(turn[1] || turn[2]), other = turn ? on ? /\boff\b|\b(?:goal|guardrail)s?\b/i : /\b(?:turn|switch)\b.*\bon\b|\b(?:goal|guardrail)s?\b/i : kind === 'goal' ? /\b(?:guardrails?|turn|switch|toggle)\b/i : /\b(?:goals?|turn|switch|toggle)\b/i;
+  const rest = raw.map(x => [p.name, d.name, ...(turn ? ['keep going'] : [])].reduce((t, n) => t.replaceAll(spaced(n), ' '), spaced(turn ? x : x.replace(QUOTED, ' ')))); if (!L.every(x => DOES.test(x)) || rest.some(x => other.test(x) || x.split(' ').some(w => w && !PLAIN.has(w)))) return null;
+  const of = `${p.name}: ${d.name}`; if (turn) return { ok: d.on === on, seen: `Keep going is ${on ? 'on' : 'off'} for ${of}.` };
+  const now = (kind === 'goal' ? d.goal : d.limits) || '', flat = x => x.toLowerCase().replace(/\s+/g, ' ').trim(), known = [d.name, p.name, 'goal', 'guardrail', 'guardrails', 'set', 'change', 'save', 'direction', 'ade'].map(flat), wanted = raw.flatMap(x => [...x.matchAll(QUOTED)].map(m => flat(m[1]))).filter(x => !known.includes(x));
   if (!wanted.length && L.some(x => /\b(?:goal|guardrail)s?\b.*(?::|\b(?:to|that|about|saying)\b)/i.test(x))) return null; // it asks for certain words, but not which ones exactly
   return { empty: !now, ok: !!now && (wanted.length ? wanted.every(w => flat(now).includes(w)) : s.empty === true), seen: `The ${kind === 'goal' ? 'goal is' : 'guardrails are'} set for ${of}.` }; // with no words given, only one that was empty before is known to be new
 }
@@ -76,6 +79,8 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
   for (const g of G.list) for (const s of g.steps) s.id ||= crypto.randomBytes(4).toString('hex');
   const helpers = new Map(); // key -> the one checklist its helper may change
   for (const g of G.list) for (const s of g.steps) for (const q of s.asks) if (q.busy) { q.busy = false; q.a = 'The app stopped before this was answered. Ask again.'; }
+  for (const g of G.list) for (const s of g.steps) if (s.sending) { s.sending = s.deliver = false; s.note = STOPPED; }
+  for (const g of G.list) if (g.sending) { g.sending = false; g.unsent = g.waiting; g.note = STOPPED; delete g.waiting; }
   // A private step's pieces go as soon as it is done
   const wipe = () => { for (const g of G.list) for (const s of g.steps) if (s.private && s.done && s.blocks?.length) { s.result ??= []; s.blocks = []; s.values = {}; } };
   const save = () => { wipe(); fs.writeFileSync(file + '.new', JSON.stringify(G), { mode: 0o600 }); fs.renameSync(file + '.new', file); sweep(); };
@@ -97,17 +102,26 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
   const tidy = make => { try { return make(); } catch (e) { sweep(); throw e; } }; // a refused step leaves no pictures behind
   const mineOf = (from, id) => { const g = G.list.find(x => x.from === from && (x.id === id || x.steps.some(s => s.id === id))); if (!g) throw new Error('That is not a list you made.'); return g; };
   const nameOf = g => g.from?.startsWith('agent:') && !g.chat && TOOL.test(g.name) ? NOT_KNOWN : g.name;
-  /** Hand answers to the chat that asked, as soon as it is free. One without a chat reads them itself. */
+  /** Hand one thing to a chat. It is marked and saved first, so that a restart in the middle can never send it twice. Returns '' when it went, or why not. */
+  async function pass(x, chat, text) { x.sending = true; save(); try { await chief.sendTo(chat, text); return ''; } catch (e) { return e; } finally { x.sending = false; } }
+  async function give(g, s) {
+    const no = await pass(s, g.chat, `From the ADE: the owner finished your step "${s.title}" (${s.id}).\n${inWords(s.result)}`);
+    s.deliver = !!no && later(no); delete s.note; delete s.gone; if (!no) s.told = Date.now(); else if (!s.deliver) s.note = no.message; save();
+  }
+  /** Hand over the last message of a checklist. Only one that really went counts as sent. Words that waited and cannot go any more are kept. */
+  async function tell(g, pressed = false) {
+    const text = g.waiting, no = await pass(g, g.chat, text); if (!no || !later(no)) delete g.waiting;
+    if (!no) { g.sent = Date.now(); delete g.unsent; delete g.note; } else if (!g.waiting && !pressed) Object.assign(g, { unsent: text, note: no.message }); save(); return no;
+  }
+  const gotIt = (g, s) => s.told ? `Sent to "${g.name}".` : s.deliver ? `Saved. "${g.name}" gets it when it stops working.` : s.note ? `Your answers are kept, but were not delivered. ${s.note}` : `Saved. "${nameOf(g)}" can read it here.`;
+  /** Hand answers to the chat that asked, as soon as it is free, or when it opens again after it had closed. One without a chat reads them itself. */
   async function deliver() {
-    for (const g of G.list.filter(x => x.waiting)) {
-      const text = g.waiting; delete g.waiting; // as below, it can never go twice
-      try { await chief.sendTo(g.chat, text); g.sent = Date.now(); } catch (e) { if (/working right now/.test(e.message)) g.waiting = text; else Object.assign(g, { sent: 0, unsent: text, note: e.message }); }
-      save();
-    }
-    for (const g of G.list.filter(x => x.from && x.chat)) for (const s of g.steps.filter(x => x.deliver)) {
-      s.deliver = false; // before sending, so that it can never go twice
-      try { await chief.sendTo(g.chat, `From the ADE: the owner finished your step "${s.title}" (${s.id}).\n${inWords(s.result)}`); s.told = Date.now(); } catch (e) { if (/working right now/.test(e.message)) s.deliver = true; else s.note = e.message; }
-      save();
+    for (const g of G.list.filter(x => x.waiting)) if (!g.sending) await tell(g);
+    const all = G.list.filter(x => x.from && x.chat).flatMap(g => g.steps.map(s => [g, s])); let open = null;
+    if (all.some(([, s]) => isUnsent(s))) { const now = await sources.state(); if (!now.problems.some(x => x.source === 'Open chats')) open = new Set(now.chats.map(c => c.id)); } // not read is not closed
+    for (const [g, s] of all) {
+      if (open && isUnsent(s) && s.note !== STOPPED) { if (!open.has(g.chat)) { if (!s.gone) { s.gone = true; save(); } } else if (s.gone || s.note === CLOSED) s.deliver = true; }
+      if (s.deliver && !s.sending) await give(g, s);
     }
   }
   const step = (id, sid) => { const g = G.list.find(x => x.id === id), s = g?.steps.find(x => x.id === sid); if (!s) throw new Error('That step is gone.'); return [g, s]; };
@@ -135,7 +149,7 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
     tick, deliver,
     /** Mark a step done when it asks for a setting in the ADE that is that way now. Once only, so that the person can still untick it. */
     look(sessions, products) {
-      for (const g of G.list.filter(x => !x.sent)) for (const s of g.steps.filter(x => !x.done && !x.seen)) { const r = settingOf(g, s, sessions, products); if (r?.ok) { s.done = true; s.seen = r.seen; save(); } else if (r?.empty && !s.empty) { s.empty = true; save(); } }
+      for (const g of G.list.filter(x => !x.sent && !x.waiting)) for (const s of g.steps.filter(x => !x.done && !x.seen)) { const r = settingOf(g, s, sessions, products); if (r?.ok) { s.done = true; s.seen = r.seen; save(); } else if (r?.empty && !s.empty) { s.empty = true; save(); } }
     },
     /** Steps an agent built itself. Returns the IDs it can change them by. */
     show(from, { p, chat = '', name, dir = '' }, { title, why, steps }) {
@@ -147,19 +161,21 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
     },
     change(from, id, { title, blocks, done, private: hide }) {
       const g = mineOf(from, id), s = g.steps.find(x => x.id === id); if (!s) throw new Error('Give a step ID.');
-      if (blocks) { const old = s.blocks, vals = s.values || {}, isPrivate = hide ?? s.private, L = tidy(() => build(blocks, isPrivate === true, picture)); s.private = isPrivate === true; s.blocks = L; s.values = Object.fromEntries(L.map((b, i) => [i, old.findIndex(o => JSON.stringify(o) === JSON.stringify(b))]).filter(([, k]) => k >= 0 && vals[k] !== undefined).map(([i, k]) => [i, vals[k]])); if (done === undefined) { s.done = false; delete s.result; delete s.deliver; } }
+      if (blocks) { const old = s.blocks, vals = s.values || {}, isPrivate = hide ?? s.private, L = tidy(() => build(blocks, isPrivate === true, picture)); s.private = isPrivate === true; s.blocks = L; s.values = Object.fromEntries(L.map((b, i) => [i, old.findIndex(o => JSON.stringify(o) === JSON.stringify(b))]).filter(([, k]) => k >= 0 && vals[k] !== undefined).map(([i, k]) => [i, vals[k]])); if (done === undefined) { s.done = false; for (const k of ['result', 'deliver', 'told', 'note', 'gone']) delete s[k]; } }
       if (title) s.title = need(title, 'title').slice(0, 120); if (typeof done === 'boolean') s.done = done; save(); return s.title;
     },
     remove(from, id) { const g = mineOf(from, id); if (g.id === id) G.list = G.list.filter(x => x !== g); else g.steps = g.steps.filter(s => s.id !== id); if (!g.steps.length) G.list = G.list.filter(x => x !== g); save(); },
     read: (from, id) => G.list.filter(g => g.from === from && (!id || g.id === id)).map(g => ({ list: g.id, title: g.title, steps: g.steps.map(s => ({ step: s.id, title: s.title, state: s.done ? 'done' : s.later ? 'saved for later by the owner' : 'waiting for the owner', answers: s.result || [] })) })),
     /** The person's side: fill in a piece, then send it all back. */
-    value(id, sid, k, v) { const s = step(id, sid)[1]; (s.values ||= {})[k] = answer(s.blocks?.[k], v); save(); },
+    value(id, sid, k, v) { const s = step(id, sid)[1]; (s.values ||= {})[k] = answer(s.blocks?.[k], v, s.values[k]); save(); },
     async answer(id, sid, values) {
-      const [g, s] = step(id, sid); for (const [k, v] of Object.entries(values || {})) (s.values ||= {})[k] = answer(s.blocks?.[k], v);
-      s.result = answers(s); s.answered = Date.now(); s.done = true; s.deliver = !!g.chat; save(); await deliver(); return s.told ? `Sent to "${g.name}".` : s.deliver ? `Saved. "${g.name}" gets it when it stops working.` : `Saved. "${nameOf(g)}" can read it here.`;
+      const [g, s] = step(id, sid); if (s.sending) throw new Error('That is being sent.'); for (const [k, v] of Object.entries(values || {})) (s.values ||= {})[k] = answer(s.blocks?.[k], v, s.values[k]);
+      s.result = answers(s); s.answered = Date.now(); s.done = true; s.deliver = !!g.chat; for (const k of ['told', 'note', 'gone']) delete s[k]; save(); if (s.deliver) await give(g, s); return gotIt(g, s);
     },
+    /** Send answers again that never arrived. */
+    async resend(id, sid) { const [g, s] = step(id, sid); if (!isUnsent(s) || s.sending) throw new Error('That was already sent.'); await give(g, s); return gotIt(g, s); },
     all: () => G.list, get: id => G.list.find(g => g.id === id), save,
-    view: () => G.list.map(({ dir, from, unsent, ...g }) => ({ ...g, ...(unsent ? { tell: unsent, facts: [] } : told(g)), name: nameOf({ ...g, from }), made: !!from, sent: g.sent || (from && g.steps.every(s => s.done) ? Math.max(g.at, ...g.steps.map(s => s.answered || 0)) : 0), steps: g.steps.map(({ later, ...s }) => later && (!later.until || later.until > Date.now()) ? { ...s, later } : s) })),
+    view: () => G.list.map(({ dir, from, unsent, sending, ...g }) => ({ ...g, ...(unsent ? { tell: unsent, facts: [] } : told(g)), name: nameOf({ ...g, from }), made: !!from, sent: g.sent || (g.waiting ? g.at : from && g.steps.every(s => s.done && !isUnsent(s)) ? Math.max(g.at, ...g.steps.map(s => s.answered || 0)) : 0), steps: g.steps.map(({ later, sending, ...s }) => later && (!later.until || later.until > Date.now()) ? { ...s, later } : s) })),
     drop(id) { G.list = G.list.filter(g => g.id !== id); save(); },
     file: as => G.list.some(g => g.steps.some(s => s.files?.some(f => f.as === as) || filesOf(s).includes(as))) ? path.join(shelf, as) : null,
     /** A picture of a step's phone link. Drawn on this Mac, and never for a link that seems to carry a secret. */
@@ -185,8 +201,8 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
     mcp: (key, msg) => helpers.has(key) ? speak(helpers.get(key), msg) : null, knows: key => helpers.has(key),
     async send(id, n, k, text) { const [g, s] = step(id, n), q = s.asks[k]; if (!q?.message) throw new Error('There is nothing to send.'); const r = await chief.sendTo(g.chat, text); q.message = text; q.sent = Date.now(); save(); return r; },
     owns: t => G.list.some(g => g.steps.some(s => s.terminal === t)),
-    async finish(id, text) { const g = G.list.find(x => x.id === id); if (!g) throw new Error('That checklist is gone.'); if (g.sent) throw new Error('That was already sent.');
-      const r = await chief.sendTo(g.chat, text).catch(e => { if (!/working right now/.test(e.message)) throw e; g.waiting = text; return `Saved. "${g.name}" gets it when it stops working.`; }); g.sent = Date.now(); delete g.unsent; delete g.note; save(); return r;
+    async finish(id, text) { const g = G.list.find(x => x.id === id); if (!g) throw new Error('That checklist is gone.'); if (g.sent || g.waiting) throw new Error('That was already sent.');
+      g.waiting = text; const no = await tell(g, true); if (no && !g.waiting) throw no; return no ? `Saved. "${g.name}" gets it when it stops working.` : `Sent to "${g.name}".`;
     },
   };
 }

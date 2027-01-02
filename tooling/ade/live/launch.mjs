@@ -139,8 +139,8 @@ export function makeLaunch(cfg, { herdr = realHerdr, get = fetch, newest = newes
     async watch() { if (watching) return; watching = true; try { for (const r of S.runs.filter(x => ['running', 'checking'].includes(x.state))) { const was = JSON.stringify(r); try { await follow(r); } catch (e) { console.error(`Could not follow a launch: ${e.message}`); } if (JSON.stringify(r) !== was) save(); } } finally { watching = false; } },
     /** For agents: throws when there is nothing for the owner to press. It never starts anything. */
     async ready(p) { const x = await look(p, true); if (!x) throw new Error(`${p.name} has no launch command in product/product.yaml on its main branch.`); if (x.refuse && !x.later) throw new Error(x.refuse); return x; },
-    async ask(p, by) { const x = await this.ready(p); if (!S.asks.some(a => a.p === p.id)) { S.asks.push({ id: crypto.randomBytes(5).toString('hex'), p: p.id, by, at: Date.now() }); save(); } return `The owner now sees a card to launch ${p.name} (${x.commit.slice(0, 7)}) under Needs you. Nothing starts until they press it.${x.later ? ' Its checks must pass first.' : ''}`; },
-    asker: id => S.asks.find(a => a.id === id)?.by, drop(id) { S.asks = S.asks.filter(a => a.id !== id); save(); },
+    async ask(p, by, from = {}) { const x = await this.ready(p); if (!S.asks.some(a => a.p === p.id)) { S.asks.push({ id: crypto.randomBytes(5).toString('hex'), p: p.id, by, from, at: Date.now() }); save(); } return `The owner now sees a card to launch ${p.name} (${x.commit.slice(0, 7)}) under Needs you. Nothing starts until they press it.${x.later ? ' Its checks must pass first.' : ''}`; },
+    asked: id => S.asks.find(a => a.id === id), asker: id => S.asks.find(a => a.id === id)?.by, drop(id) { S.asks = S.asks.filter(a => a.id !== id); save(); },
     /** What a terminal showed is left out unless `all`. */
     view: (all = true) => ({ runs: S.runs.slice(-60).map(({ copy, address, done, unsure, ...r }) => all ? r : { ...r, lines: [], waiting: r.waiting && 'see its terminal' }), asks: S.asks }),
   };
