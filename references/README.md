@@ -59,6 +59,7 @@ One line on what we do with this in rrstack.
 | [gwevans6-ai-ui-corrections.md](gwevans6-ai-ui-corrections.md) | Repeated AI UI corrections from 4,000+ Claude Code sessions | ui-design, ux, ai-generated-ui, frontend |
 | [gwevans6-remove-ai-slop-prompt.md](gwevans6-remove-ai-slop-prompt.md) | Add this prompt to your design prompts to remove the AI slop from them | ui-design, ux, ai-generated-ui, space-efficiency, progressive-disclosure |
 | [icm-architect.md](icm-architect.md) | ICM Architect (Interpretable Context Methodology) | context-engineering, folder-architecture, agent-workflows |
+| [jwolasupo-hermes-clean-ux.md](jwolasupo-hermes-clean-ux.md) | Hermes: clean UX for an AI client-work assistant | ui-design, ux, ai-ux, agents, ui-reference |
 | [mcp-server-cleanup-prompt.md](mcp-server-cleanup-prompt.md) | MCP Server Cleanup Prompt | mcp, tool-design, context-engineering |
 | [motion-ui-november-recap-delightful-ux.md](motion-ui-november-recap-delightful-ux.md) | November recap 🍂 Used @motiondotdev | delightful-ux, motion, interaction-design, ui-reference |
 | [nurijanian-prompt-stack.md](nurijanian-prompt-stack.md) | A three-prompt stack for deeper work | prompting, prompt-engineering, reasoning, critique |

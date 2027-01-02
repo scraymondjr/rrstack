@@ -44,6 +44,8 @@ When an element is removed, remove the state, props, queries, and handlers that 
 ## 2. Arrange
 
 - **Group by distance.** Things that belong together sit close. Groups sit further apart than the items inside them.
+- **Group by tone.** When spacing alone doesn't separate a group, prefer a subtle difference in background tone over borders or shadows.
+- **Use color for meaning.** Start from a neutral base and reserve color for status, focus, and brand. Third-party logos keep their own colors.
 - **Put a control where its effect is.** A filter sits on the list it filters, an edit action on the thing it edits.
 - **One focal point.** Each view has a single element that reads first, and at most one filled primary button. A simple page still needs that anchor, or it reads as blank.
 - **Use the room.** Let content take the width it has before it wraps or truncates. Do not add a narrower maximum width to text inside the page container.
@@ -62,6 +64,15 @@ A screen is not done until every state has been looked at.
 - **Long content.** Lead with the summary. Cap long lists and let the user ask for more.
 - **Dialogs.** A dialog never opens another dialog. Use a step inside the same dialog, an inline panel, or a page, and say which you chose.
 - **Shareable views.** The selected tab and active filters live in the URL, so a reload or a shared link shows the same thing.
+
+## AI features
+
+For a UI where an AI works on the user's behalf ([Hermes reference](../../../references/jwolasupo-hermes-clean-ux.md)):
+
+- **Show progress.** List the named steps the AI is actually doing and check each one off as it finishes, instead of showing only a spinner.
+- **Propose, then approve.** Before the AI sends, shares, or changes anything for the user, show a proposal the user can edit, approve, or dismiss. For several proposals, put the queue beside an editor for the selected item; on narrow screens, move from the queue to the editor and back.
+- **Undo after sending.** Hold an approved outgoing message for a short, stated time with a visible Undo, and send it only when that time ends.
+- **Permissions.** Give users controls for what the agent must ask about, plus a separate fixed list of actions it can never take. For the wording, see [agent permissions](../better-microcopy/SKILL.md#keep-the-facts-that-change-the-decision).
 
 ## 4. Check the rendered screen
 

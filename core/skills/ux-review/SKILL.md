@@ -71,7 +71,7 @@ For each key task, step through the rendered change (open the preview and click 
 
 Any "no" is a finding. Also compare against Phase 3: what does the change do that the yardstick says it should not, and what does it leave out? Check before/after: did any existing task get harder, slower, or noisier?
 
-Look at the states the user will actually meet: empty, loading, error, long content, narrow width, dark mode if supported.
+Look at the states the user will actually meet: empty, loading, error, long content, narrow width, dark mode if supported. For an AI feature, check the [AI features rules](../ui-craft/SKILL.md#ai-features) in `ui-craft`.
 
 Then look at how the first screen spends its height. Generated UI often fails in three ways here, so flag each one that gets in the way of the task you named in Phase 2:
 - **Bloated top summary.** A card at the top takes a large share of the viewport with a multi-line explanation, inline code, or helper copy beside the main action, where one line, the key metadata, and the action would do.
