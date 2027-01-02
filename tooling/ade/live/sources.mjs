@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { publicUrl, resultOf } from './live.mjs';
 import { looksLikeSteps } from './guides.mjs';
+import { entry, join, link, plain } from './decisions.mjs';
 import os from 'node:os';
 
 const run = promisify(execFile);
@@ -66,7 +67,6 @@ function about(dir) {
     .find(s => s && !/^([#!<|>\-*`[]|\d+\.)/.test(s) && s.length > 30);
   return plain(first || '').slice(0, 240);
 }
-export const plain = s => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]{1,3}/g, '').replace(/\s+/g, ' ').trim();
 
 // ---------- milestones and use cases, from a product/ folder
 const bare = (s = '') => { const q = s.trim().match(/^(['"])(.*?)\1\s*(#.*)?$/); return q ? q[2] : s.replace(/(^|\s)#.*$/, '').trim(); }; // a value without its quotes or the comment after it
@@ -74,7 +74,8 @@ const top = (text, key) => bare((text.match(new RegExp(`^${key}:[ \\t]*(.*)$`, '
 /** Every use case, each with the milestone that will deliver it, if any. Milestones hold the same use cases. Where a use case's own file and the milestones file disagree, `clash` says so and no milestone is chosen. */
 export function productModel(dir) {
   const base = path.join(dir, 'product'), text = read(path.join(base, 'milestones.md'));
-  const folder = path.join(base, 'functional/use-cases'), cases = {};
+  const folder = path.join(base, 'functional/use-cases'), cases = {}, specs = path.join(base, 'functional/specs'), needs = {};
+  if (fs.existsSync(specs)) for (const f of fs.readdirSync(specs)) if (/^[A-Z]+-\d+\b.*\.md$/.test(f)) needs[/^[A-Z]+-\d+/.exec(f)[0]] = [...read(path.join(specs, f)).matchAll(/^#{2,4} +\W*((?:AC|EV)-\d+)\b[\s:.,—–-]*(.*)$/gm)].map(m => ({ id: m[1], title: plain(m[2]) })); // each criterion is one requirement
   if (fs.existsSync(folder)) for (const f of fs.readdirSync(folder)) {
     if (!/^[^_].*\.ya?ml$/.test(f)) continue;
     const y = read(path.join(folder, f)), id = top(y, 'id');
@@ -92,25 +93,40 @@ export function productModel(dir) {
     const L = milestones.filter(m => m.cases.includes(c)).map(m => m.id), says = c.says === 'backlog' ? '' : c.says;
     c.clash = L.length > 1 || c.says && says !== (L[0] || '') ? `Its own file says ${says ? name(says) : c.says ? 'no milestone (backlog)' : 'nothing about a milestone'}. ${L.length ? `The milestones file lists it under ${L.map(name).join(' and ')}` : text ? 'The milestones file does not list it under any milestone' : 'There is no milestones file'}.` : '';
     c.milestone = c.clash ? '' : L[0] || '';
-    delete c.says;
+    delete c.says; c.needs = needs[c.id] || [];
   }
   return { milestones, useCases };
 }
 
 // ---------- what the repo says about itself: product/product.yaml, and the files it points at
 const wrapped = s => s.replace(/<!--[\s\S]*?-->/g, '').replace(/([^\n|>])\n(?=[^\s|>#`~*+-]|\*\*|\*[^\s*])(?!\d+[.)] )/g, (all, c, at, t) => /^\s*(#|\||```|---)/.test(t.slice(t.lastIndexOf('\n', at) + 1)) ? all : c + ' '); // one paragraph is one line
+export const MOST = 1000; // decisions read for one product
 export function written(dir) {
   const y = read(path.join(dir, 'product/product.yaml')), missing = [];
   // Only Markdown inside the product's own folder is ever read
   const at = f => { try { const root = fs.realpathSync(dir), r = fs.realpathSync(path.join(dir, f)); return r.startsWith(root + path.sep) && (fs.statSync(r).isDirectory() || /\.md$/.test(r)) ? r : ''; } catch { return ''; } };
   const find = (key, usual) => { const said = top(y, key); if (said && !at(said)) missing.push(said); return said ? at(said) && said : usual.find(at) || ''; };
-  const text = f => wrapped(read(at(f)).slice(0, 60_000)), title = t => plain((t.match(/^#+ +(.*)$/m) || [])[1] || '');
+  const text = (f, most = Infinity) => wrapped(read(at(f)).slice(0, most)), title = t => plain((t.match(/^#+ +(.*)$/m) || [])[1] || '');
   const parts = t => t.split(/^(?=## )/m).map(s => ({ title: /^## /.test(s) ? title(s) : '', text: s.replace(/^\s*#{1,2} .*\n?/, '').trim() })).filter(s => s.text);
   const file = find('direction', ['product/direction.md', 'product/discovery/brief.md']), d = find('decisions', ['product/decisions', 'product/discovery/decisions.md']);
   const urls = k => top(y, k).split(/[\s,]+/).map(publicUrl).filter(Boolean).slice(0, 5);
   const L = !d ? [] : fs.statSync(at(d)).isDirectory() ? fs.readdirSync(at(d)).filter(f => /^[^_].*\.md$/.test(f) && f !== 'README.md').sort().reverse().map(f => path.join(d, f)).filter(at).map(f => { const t = text(f); return { file: f, title: title(t) || NAME(f), text: t.replace(/^\s*# .*\n?/, '').trim() }; })
-    : parts(text(d)).filter(s => s.title).map(s => ({ file: d, ...s }));
-  return { about: top(y, 'about'), direction: file ? { file, parts: parts(text(file)) } : null, choices: L.slice(0, 60), missing, live: { on: urls('live'), off: urls('stays_off'), builds: top(y, 'builds').slice(0, 100) } };
+    : parts(text(d)).filter(s => s.title).map(s => ({ file: path.normalize(d), ...s }));
+  // A log grows at one end. Its dates, or else its numbers, say which. Past the limit, the newest are kept
+  const E = L.map(entry), age = E.length > MOST && ['at', 'id'].map(k => [E[0], E.at(-1)].map(c => k === 'at' ? c.at : +/\d+/.exec(c.id)?.[0] || 0)).find(([a, b]) => a && b && a !== b), first = age ? age[0] > age[1] : !!d && fs.statSync(at(d)).isDirectory();
+  return { about: top(y, 'about'), direction: file ? { file, parts: parts(text(file, 60_000)) } : null, choices: first ? E.slice(0, MOST) : E.slice(-MOST), ...(E.length > MOST && { unread: E.length - MOST }), missing, live: { on: urls('live'), off: urls('stays_off'), builds: top(y, 'builds').slice(0, 100) } };
+}
+
+/** When each written decision first went in, and the commit that added it: the oldest one to hold its heading, or its file. */
+async function firstIn(dir, choices) {
+  const files = [...new Set(choices.map(c => c.file))], one = files.length === 1, at = {}; let k = null, f = '', fresh = false; if (!files.length) return choices;
+  const key = t => entry({ file: '', title: plain(t), text: '' }).id || plain(t), put = x => { if (!at[x] || k.at <= at[x].at) at[x] = k; };
+  for (const l of (await out('git', ['-C', dir, '-c', 'core.quotePath=false', 'log', '--all', '--no-merges', one ? '--follow' : '--no-renames', '--relative', '-U0', '-p', '--format=%x01%H%x09%at%x09%s', '--', one ? files[0] : path.dirname(files[0])])).split('\n')) {
+    if (l[0] === '\x01') { const [h, t, ...s] = l.slice(1).split('\t'); k = { h, at: t * 1000, text: plain(s.join(' ')) }; }
+    else if (l.startsWith('--- ')) fresh = l === '--- /dev/null'; else if (l.startsWith('+++ b/')) { f = l.slice(6).replace(/\t$/, ''); if (fresh) put('file:' + f); }
+    else if (l.startsWith('+## ')) put(key(l.slice(4)));
+  }
+  return choices.map(c => { const added = (one && at[key(c.title)]) || at['file:' + c.file]; return { ...c, added, at: c.at || added?.at || fs.statSync(path.join(dir, c.file)).mtimeMs }; }); // not committed yet: when its file was last written
 }
 
 const HOSTS = [['Cloudflare Workers', /(^|\/)wrangler\.(jsonc?|toml)$/], ['Vercel', /(^|\/)vercel\.json$/], ['Fly.io', /(^|\/)fly\.toml$/],
@@ -155,10 +171,11 @@ export async function readRepo(p, asked = {}) {
   const asking = !repo ? [] : asked[repo] ||= attempt(`Pull requests for ${repo}`, () => pulls(repo), null), work = workHere(p, repo, !!remote.trim(), trees, asking), all = await asking || [];
   const mine = p.sub ? all.filter(x => x.files.some(f => f.startsWith(p.sub + '/'))) : all;
   const own = written(p.dir), prs = mine.filter(x => x.state === 'OPEN').map(({ built, ...x }) => { const b = own.live.builds && built.find(k => k.name === own.live.builds); return b ? { ...x, build: { state: b.state, at: b.at } } : x; }), runPrs = Object.fromEntries(all.filter(x => x.run).map(x => [x.run, { n: x.n, state: x.state }]));
+  const model = productModel(p.dir);
   return {
-    ...p, repo, about: own.about || about(p.dir), direction: own.direction, choices: own.choices, missing: own.missing, live: own.live,
+    ...p, repo, about: own.about || about(p.dir), direction: own.direction, choices: link(p.id, await firstIn(p.dir, own.choices), model.useCases), unread: own.unread || 0, missing: own.missing, live: own.live,
     commits: log.split('\n').filter(Boolean).map(l => { const [h, t, who, ...s] = l.split('\t'); return { h, at: t * 1000, who, text: s.join(' ') }; }),
-    prs, runPrs, prStates: Object.fromEntries(all.map(x => [x.n, x.state])), ...productModel(p.dir), pictures: await pictures(p, files), drawings: await drawings(p.dir, files), work: await work,
+    prs, runPrs, prStates: Object.fromEntries(all.map(x => [x.n, x.state])), ...model, pictures: await pictures(p, files), drawings: await drawings(p.dir, files), work: await work,
     hosts: HOSTS.flatMap(([name, re]) => files.filter(f => re.test(f) && !NOTPROD.test(f)).map(f => ({ name, file: f }))),
   };
 }
@@ -277,10 +294,10 @@ export function owner(products, where, folders = {}) {
   const s = slugOf(where), P = [...products.map(p => [p.dir, p.id]), ...products.filter(p => p.company).map(p => [p.repoDir, p.company]), ...Object.entries(folders).map(([d, id]) => [d.replace(/^~/, HOME), id])];
   return P.filter(([d]) => s === slugOf(d) || s.startsWith(slugOf(d) + '-')).sort((a, b) => b[0].length - a[0].length)[0]?.[1] || '';
 }
-export function makeSources(cfg, edits = null) {
-  // Start from what was read last time, so the first page is quick, and read again behind it. Repos an older version saved, without use cases, are read first
+export function makeSources(cfg, edits = null, ties = () => new Map()) { // ties: the commits each past exchange made
+  // Start from what was read last time, so the first page is quick, and read again behind it. Repos an older version saved, without use cases or what decisions link to, are read first
   const file = path.join(cfg.data, 'read.json'), kept = {};
-  try { for (const [k, value] of Object.entries(JSON.parse(fs.readFileSync(file, 'utf8')))) if (k !== 'repos' || value.every(p => p.useCases)) kept[k] = { at: 0, value, job: null }; } catch { /* first run */ }
+  try { for (const [k, value] of Object.entries(JSON.parse(fs.readFileSync(file, 'utf8')))) if (k !== 'repos' || value.every(p => p.useCases?.every(c => c.needs) && (p.choices || []).every(c => c.uses))) kept[k] = { at: 0, value, job: null }; } catch { /* first run */ }
   const keep = () => { try { fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 }); fs.writeFileSync(file + '.new', JSON.stringify(Object.fromEntries(Object.entries(kept).filter(([, k]) => k.value).map(([n, k]) => [n, k.value]))), { mode: 0o600 }); fs.renameSync(file + '.new', file); } catch (e) { console.error(e.message); } };
   const every = (key, ms, fn) => {
     const k = kept[key] ||= { at: 0, value: null, job: null };
@@ -293,7 +310,8 @@ export function makeSources(cfg, edits = null) {
         every('repos', 120_000, async () => (asked => findRepos(cfg).then(L => Promise.all(L.map(p => readRepo(p, asked)))))({})),
         every('chats', 8_000, () => openChats(cfg)), every('past', 60_000, () => pastChats(cfg)), every('companies', 120_000, async () => Object.fromEntries(await Promise.all(Object.keys(cfg.companies).map(async id => { const dir = path.join(cfg.root, id); return [id, await drawings(dir, (await out('git', ['-C', dir, 'ls-files'])).split('\n').filter(f => f && !f.startsWith('products/')))]; }))))]);
       const own = (L, at) => L.map(({ slug, ...x }) => ({ ...x, p: owner(products, at === 'slug' ? slug : x.dir, cfg.chatFolders) }));
-      return { now: Date.now(), products, companies: cfg.companies, companyDrawings, chats: own(chats, 'dir'), topics: own(past.topics, 'slug'), decisions: (edits ? edits.decisions : L => L)(own(past.decisions, 'slug')), outcomes: own(past.outcomes, 'slug'), hasPast: !!cfg.topicsDb, problems: [...problems].map(([source, text]) => ({ source, text })) };
+      const linked = join(products, (edits ? edits.decisions : L => L)(own(past.decisions, 'slug')), ties());
+      return { now: Date.now(), products: linked.products, companies: cfg.companies, companyDrawings, chats: own(chats, 'dir'), topics: own(past.topics, 'slug'), decisions: linked.decisions, outcomes: own(past.outcomes, 'slug'), hasPast: !!cfg.topicsDb, problems: [...problems].map(([source, text]) => ({ source, text })) };
     },
     forget() { if (kept.repos) kept.repos.at = 0; }, // look at the repos again on the next read
     freshChats: () => openChats(cfg), // read right now, for checks before sending
