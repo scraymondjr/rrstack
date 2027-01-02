@@ -77,7 +77,7 @@ Settle each of these before merging is turned on. While the ADE only shows what 
 | Milestones and use cases (features) | `product/` in each repo, as the product-model skill writes it. Every use case is read, with or without a milestone or a milestones file |
 | Knowledge subjects and map areas | Worked out by a small Claude model from the records above. A map made without a feature list says it is a draft. |
 | Pull requests | `gh` |
-| Work on this Mac | Git in the repo's folder and each of its worktrees, and `gh` for pull requests |
+| Work on this Mac | Git in the repo's folder and each of its worktrees, and `gh` for pull requests. To remove a copy, also `lsof` and where open chats work |
 | Diagrams | `.excalidraw` files, drawn in the page, with "how it fits together" first. Nothing under `docs/pr/` counts, because it shows one pull request. The ADE's own are in [`../docs`](../docs/README.md) |
 | Inventory: services | Hosting set up in the repo (`wrangler`, `vercel.json`, `fly.toml` and others), and services you or an agent wrote down |
 | Inventory: Cloudflare account | `account_id` in the product's wrangler file, else who `wrangler whoami` says is signed in on this computer. Only account names and IDs are kept |
@@ -148,7 +148,20 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 - **Agents can only ask:** the chief of staff, a project's lead (`ade.mjs launch`) and any other agent (`propose_launch`) prepare a card that waits for you. No tool or key they are given can start one. This is a rule, not a lock: a program that runs as you could imitate this page, as it could for every button here, or run the command itself.
 - **Record:** who asked, which version, when, and how it ended, in `~/.local/share/ade-live/launches.json`. Lines that look like secrets are left out.
 
-**Work on this Mac**, on a product's System page, says what is in its folder and its other copies, and whether any of it could be lost (`workHere` in `sources.mjs`). Unsaved work comes first, then commits that are only here, then what waits to merge. Finished copies are one line. What could not be read says so. It only reads, never cleans up, and goes by what git last fetched. It does not look at stashes, ignored files, or branches that no copy has open.
+**Work on this Mac**, on a product's System page, says what is in its folder and its other copies, and whether any of it could be lost (`workHere` in `sources.mjs`). Unsaved work comes first, then commits that are only here, then what waits to merge. Finished copies are one line, and open to say why each is still there. What could not be read says so. It goes by what git last fetched. It does not look at stashes, branches that no copy has open, or ignored files in copies that are not finished.
+
+**Finished copies remove themselves** while the app is open (`copies.mjs`). It looks every 15 minutes. There is no background job. A copy goes only when all of this holds. Right before, GitHub is asked first (`git fetch --prune`, once for all copies of a repo), then everything here is checked again for each copy, with the open programs last:
+
+- **It is an agent's copy:** in the repo's `.worktrees/`, not locked, and not used by the ADE. The main folder, copies of a company's repo and everything in the app's own folder are never touched. That includes the copies **Launch** makes: only the next launch removes those.
+- **Its work is merged:** its exact commit is in the online main branch, or in a pull request merged into it. Merged into another branch does not count, and a repo with nothing online keeps all its copies. No other commit made there is only on this Mac, also not one that a reset or rebase dropped and no branch remembers.
+- **Nothing in it is unsaved:** no changed or new files, and no merge or rebase under way. Ignored files must be ones that can be made again, such as `node_modules`, `dist` and caches (`REMADE` in `sources.mjs`). Any other, such as `.env` or a database, keeps the copy, and the page names it.
+- **Folders that can be made again are looked through too,** for databases, `.env`, keys, tables and dumps, and other repos, by name (`DATA` in `copies.mjs`). One keeps the copy and is named, unless it is the same as a file in the commit, or an installer put it there. For Python, that means its checksum is in the package's install record. In `node_modules`, it means it sits in a package and was not written or moved there over a minute after the package's own `package.json`. Links are not followed. A copy with over 400,000 files, or that takes over 2 minutes to look through, stays.
+- **Nobody uses it:** no program has a file or folder in it open, and no open chat works there. An editor that only shows the folder may not count as having it open.
+- **A day has passed** since the app first saw it finished, and since anything in it changed.
+
+What cannot be read keeps the copy. Git is never told to force a removal, and no branch is deleted. A copy whose folder is already gone is forgotten once its commits are safe. **Keep for good** keeps a copy. **Removed lately** shows the last 30 days, the space each freed, and a command that brings it back. Ignored files such as `node_modules` do not come back.
+
+**What it does not notice:** a file whose times were set back, so that it looks untouched for a day. Data under another name in a folder that can be made again, such as a photo in `build/`. An ignored file made in the last moment before git removes the folder.
 
 **Inventory**, across all products and on each product's System page, lists every outside service a product uses: its account, its plan, what it is for, where each fact came from and when it was checked (`inventory.mjs`). It looks up only when the page is open, waits at most 10 seconds, and keeps the answer for 2 minutes.
 

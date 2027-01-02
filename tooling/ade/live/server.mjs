@@ -9,6 +9,7 @@ import { loadConfig, makeSources } from './sources.mjs';
 import { STEP } from './blocks.mjs';
 import { makeOutside, programAt } from './outside.mjs';
 import { makeChief, speak } from './chief.mjs';
+import { makeCopies } from './copies.mjs';
 import { makeDrive } from './drive.mjs';
 import { makeDigest } from './digest.mjs';
 import { forPhone, makeGuides } from './guides.mjs';
@@ -38,7 +39,7 @@ const BUILD = crypto.createHash('sha256').update(Object.values(STATIC).map(([f])
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
 export function makeServer(cfg = loadConfig(), parts = {}) {
-  const launch = makeLaunch(cfg, { opened: (...x) => terms.add(...x), ...parts.launch }), traces = makeTraces(cfg), agents = makeAgents(cfg), live = makeLive(), edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits, () => past.ties()), inventory = makeInventory(cfg, { edits }), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), why = makeWhy(cfg, sources, digest.ask), past = makePast(cfg, sources), chief = makeChief(cfg, sources, drive, digest, edits, () => guides, traces, live, inventory, launch, past), terms = makeTerminals(cfg, parts.terminals), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, launch, reads: chief.reads }), guides = makeGuides(cfg, sources, chief, edits, traces), inbox = makeInbox(cfg, { ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel), sendTo: chief.sendTo }), review = makeReview(cfg, { sources, drive, ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel) }), pageId = crypto.randomBytes(24).toString('hex');
+  const launch = makeLaunch(cfg, { opened: (...x) => terms.add(...x), ...parts.launch }), traces = makeTraces(cfg), agents = makeAgents(cfg), live = makeLive(), edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits, () => past.ties()), inventory = makeInventory(cfg, { edits }), drive = makeDrive(cfg, sources), copies = makeCopies(cfg, { sources, drive }), digest = makeDigest(cfg), why = makeWhy(cfg, sources, digest.ask), past = makePast(cfg, sources), chief = makeChief(cfg, sources, drive, digest, edits, () => guides, traces, live, inventory, launch, past), terms = makeTerminals(cfg, parts.terminals), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, launch, reads: chief.reads }), guides = makeGuides(cfg, sources, chief, edits, traces), inbox = makeInbox(cfg, { ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel), sendTo: chief.sendTo }), review = makeReview(cfg, { sources, drive, ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel) }), pageId = crypto.randomBytes(24).toString('hex');
   const atWork = async () => { const s = await sources.state(); try { return agents.view(s, drive.view(s.products).runs); } catch (e) { console.error(`Could not read what agents are doing: ${e.message}`); return { minute: 0, window: 180, chats: [], runs: [], talks: [], working: 0, failed: true }; } };
   const same = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
   const body = (req, most = 100_000) => new Promise((ok, no) => { let s = ''; req.setEncoding('utf8'); req.on('data', c => { s += c; if (s.length > most) { no(new Error('That is too long.')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s)); } catch { no(new Error('Unexpected request.')); } }); req.on('error', no); });
@@ -77,6 +78,7 @@ export function makeServer(cfg = loadConfig(), parts = {}) {
     '/api/fix': b => drive.fix(b.p, b.n),
     '/api/drop': b => drive.drop(b.id),
     '/api/merge': b => drive.merge(b.p, b.n),
+    '/api/copy': b => copies.keep(b.dir, b.keep === true),
     '/api/edit': b => edits.call(b.tool, b.args),
     '/api/inbox/answer': b => inbox.answer(b),
     '/api/inbox/unsend': b => inbox.unsend(b),
@@ -107,6 +109,7 @@ export function makeServer(cfg = loadConfig(), parts = {}) {
   if (cfg.keepGoing !== false) setInterval(() => drive.watch().catch(e => console.error(e)), 5000).unref();
   if (cfg.keepGoing !== false) setInterval(() => review.tick().catch(e => console.error(e)), 60_000).unref();
   if (cfg.keepGoing !== false) setInterval(() => drive.tick().catch(e => console.error(e)), 60_000).unref();
+  if (cfg.keepGoing !== false) { const look = () => copies.tick().catch(e => console.error(e)); setTimeout(look, 60_000).unref(); setInterval(look, 900_000).unref(); }
   setInterval(() => launch.watch().catch(e => console.error(e)), 3000).unref();
   return http.createServer(async (req, res) => {
     const send = (status, type, data) => { res.writeHead(status, { ...HEADERS, 'content-type': type }); res.end(req.method === 'HEAD' ? undefined : data); };
@@ -137,7 +140,7 @@ export function makeServer(cfg = loadConfig(), parts = {}) {
       if (url.pathname === '/favicon.ico') { res.writeHead(204, HEADERS); return res.end(); }
       if (url.pathname === '/api/state') {
         // what a written decision says in full is read when it is opened, and what a terminal showed needs the page's token, like /term. The first request has none yet
-        inbox.looked(); const { now, topics, decisions, outcomes, ...found } = await sources.state(), runs = drive.view(found.products), rest = { ...found, products: found.products.map(p => ({ ...p, choices: p.choices.map(({ text, added, ...c }) => c), pictures: p.pictures.map(x => ({ ...x, v: versionOf(path.join(p.dir, x.file)) })).filter(x => x.v) })), chats: found.chats.map(({ pid, todo, ...c }) => ({ ...c, terminal: drive.terminalOf(pid) })), ...JSON.parse(JSON.stringify({ topics: topics.map(({ threads, ...t }) => t), decisions: decisions.map(({ wanted, result, open, ...d }) => d) }, safe)), outcomes, digest: digest.view(), token: pageId, build: BUILD, chief: chief.view(found.products), guides: guides.view().map(g => ({ ...g, steps: g.steps.map(s => ({ ...s, links: s.links.map(l => ({ ...l, qr: forPhone(l) })) })) })), edits: edits.view(), access: outside.view(), terms: terms.view(), styleKey: STYLE_KEY, drive: runs, launch: launch.view(same(req.headers['x-ade-token'], pageId)), inbox: inbox.view(found, guides.view(), runs.runs), atWork: (await atWork()).working }, version = crypto.createHash('sha1').update(JSON.stringify(rest)).digest('hex');
+        inbox.looked(); const { now, topics, decisions, outcomes, ...found } = await sources.state(), runs = drive.view(found.products), rest = { ...found, products: found.products.map(p => ({ ...p, choices: p.choices.map(({ text, added, ...c }) => c), pictures: p.pictures.map(x => ({ ...x, v: versionOf(path.join(p.dir, x.file)) })).filter(x => x.v) })), chats: found.chats.map(({ pid, todo, ...c }) => ({ ...c, terminal: drive.terminalOf(pid) })), ...JSON.parse(JSON.stringify({ topics: topics.map(({ threads, ...t }) => t), decisions: decisions.map(({ wanted, result, open, ...d }) => d) }, safe)), outcomes, digest: digest.view(), token: pageId, build: BUILD, chief: chief.view(found.products), guides: guides.view().map(g => ({ ...g, steps: g.steps.map(s => ({ ...s, links: s.links.map(l => ({ ...l, qr: forPhone(l) })) })) })), edits: edits.view(), access: outside.view(), copies: copies.view(), terms: terms.view(), styleKey: STYLE_KEY, drive: runs, launch: launch.view(same(req.headers['x-ade-token'], pageId)), inbox: inbox.view(found, guides.view(), runs.runs), atWork: (await atWork()).working }, version = crypto.createHash('sha1').update(JSON.stringify(rest)).digest('hex');
         if (url.searchParams.get('v') === version) { res.writeHead(304, HEADERS); return res.end(); }
         return send(200, 'application/json; charset=utf-8', JSON.stringify({ now, version, ...rest }));
       }
