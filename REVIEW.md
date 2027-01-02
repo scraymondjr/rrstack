@@ -20,6 +20,8 @@ Claude reads this file and the diff, then writes one review that ends with the v
 
 A fork is never reviewed. After an `@claude` comment its status is `error`, and the commits have to be pushed to a branch in this repository.
 
+An `@claude` run that is cancelled before it uploads anything marks the current head `error`; comment `@claude` again.
+
 A risk floor in a brief is a hint. The floors in this file are the minimum. Use the higher of the two, then raise the risk when a rule below says to.
 
 ## What to check

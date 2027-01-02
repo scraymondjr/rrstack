@@ -38,7 +38,6 @@ import time
 import zipfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from unittest import mock
 
 
 OWNER = "scraymondjr"
@@ -328,6 +327,16 @@ def verdict_artifacts(repo: str, run: dict) -> list[dict]:
     return sorted((a for a in artifacts if a["name"].startswith(ARTIFACT_PREFIX)), key=lambda a: a["id"], reverse=True)
 
 
+def linked_run(repo: str, run_id: int) -> dict | None:
+    """The run that a status links to, or None if it was deleted. Any other error still fails the job."""
+    try:
+        return get(f"repos/{repo}/actions/runs/{run_id}")
+    except subprocess.CalledProcessError as error:
+        if re.search(rb'"status":\s*"404"', error.stdout):
+            return None
+        raise
+
+
 def review_statuses(repo: str, sha: str) -> list[dict]:
     """Our statuses on this commit, newest first. Anyone may read them while the repo is public."""
     return [item for item in get_all(f"repos/{repo}/commits/{sha}/statuses") if item["context"] == STATUS_CONTEXT]
@@ -432,7 +441,7 @@ def review_status() -> int:
         posted = review_statuses(repo, sha)
         links = [re.fullmatch(rf"https://github\.com/{repo}/actions/runs/([0-9]+)", item["target_url"] or "") for item in posted]
         ids = {int(link[1]) for link in links if link} | ({own["id"]} if wanted else set())
-        runs = [run for run in (get(f"repos/{repo}/actions/runs/{run_id}") for run_id in ids) if is_review_run(run, repo)]
+        runs = [run for run in (linked_run(repo, run_id) for run_id in ids) if run and is_review_run(run, repo)]
         if not runs:
             summarize("No status: this commit is a draft, from a fork, or by another author. The owner can comment `@claude`.")
             return 0
@@ -522,11 +531,16 @@ def run_gate() -> int:
 class FakeGitHub:
     """Just enough of `gh api` to run each command without a network."""
 
-    def __init__(self, pulls: list[dict], runs: list[dict], reviews: dict[int, tuple[str, str]], ci_runs: list[dict]) -> None:
+    def __init__(
+        self, pulls: list[dict], runs: list[dict], reviews: dict[int, tuple[str, str]], ci_runs: list[dict], repo: str = HOME_REPO
+    ) -> None:
+        self.repo = repo
         self.pulls, self.ci_runs, self.reviews = pulls, ci_runs, reviews
         self.runs = {run["id"]: run for run in runs}
         self.statuses: dict[str, list[dict]] = {}
         self.before_post = lambda: None  # Lets a test put another job's write in between.
+        self.expired: set[int] = set()  # Ids of expired artifacts.
+        self.no_run = b'{"message":"Not Found","status":"404"}'  # The answer for a run that is not in `runs`.
         self.merged = False
 
     def add_status(self, sha: str, **status: str) -> None:
@@ -544,7 +558,7 @@ class FakeGitHub:
             else:
                 raise AssertionError(f"unexpected write: {args}")
             return b"{}"
-        path = args[0].removeprefix(f"repos/{HOME_REPO}/").partition("?")[0]
+        path = args[0].removeprefix(f"repos/{self.repo}/").partition("?")[0]
         if path.endswith("/zip"):
             data = io.BytesIO()
             with zipfile.ZipFile(data, "w") as archive:
@@ -563,10 +577,12 @@ class FakeGitHub:
         if parts[1] == "workflows":
             return {"workflow_runs": self.ci_runs if parts[2] == "ci.yml" else list(self.runs.values())}
         if parts[1] == "runs" and len(parts) == 3:
+            if int(parts[2]) not in self.runs:
+                raise subprocess.CalledProcessError(1, "gh", self.no_run)
             return self.runs[int(parts[2])]
         # Each review run has at most one artifact, with the same id as the run.
         artifacts = [
-            {"id": run_id, "name": ARTIFACT_PREFIX + sha, "expired": False, "workflow_run": {"id": run_id}}
+            {"id": run_id, "name": ARTIFACT_PREFIX + sha, "expired": run_id in self.expired, "workflow_run": {"id": run_id}}
             for run_id, (sha, _) in self.reviews.items()
         ]
         if path == "actions/artifacts":
@@ -575,6 +591,8 @@ class FakeGitHub:
 
 
 def self_test() -> int:
+    from unittest import mock
+
     failures: list[str] = []
     repo, sha, other = HOME_REPO, "a" * 64, "b" * 64
     ci_path = CI_WORKFLOWS[0]
@@ -777,7 +795,7 @@ def self_test() -> int:
         """Run one command against the fake. Returns its exit status and what it wrote."""
         output = io.StringIO()
         settings = {"GITHUB_REPOSITORY": repo, "HAS_TOKEN": "true", "GITHUB_STEP_SUMMARY": "", "GITHUB_OUTPUT": "", **env}
-        patches = {"gh": fake, "list_changes": lambda _: docs}
+        patches = {"gh": fake, "list_changes": lambda _: docs[:1]}  # README.md is low risk in every repo.
         with mock.patch.dict(os.environ, settings), mock.patch.dict(globals(), patches), contextlib.redirect_stdout(output):
             return function(), output.getvalue()
 
@@ -817,6 +835,7 @@ def self_test() -> int:
         ("fork", None, forked, review_run(5), {}, {}),
         ("draft, asked for and running", ("pending", 5), pull(number=7, draft=True), review_run(5, None, **by_comment), {}, {}),
         ("draft, asked for", ("success", 5), pull(number=7, draft=True), review_run(5, **by_comment), good_review, {}),
+        ("asked for, then a newer push", ("success", 5), pull(number=7, head={"sha": other, "repo": here}), review_run(5, **by_comment), good_review, {}),
         ("fork, asked for and running", None, forked, review_run(5, None, **by_comment), {}, {}),
         ("fork, asked for", ("error", 5), forked, review_run(5, **by_comment), {}, {}),
         ("asked for on an issue", None, pull(number=8), review_run(5, None, **by_comment), {}, {}),
@@ -842,6 +861,43 @@ def self_test() -> int:
             got = post(fake, run_id)
         if got != expected:
             failures.append(f"status, {label}: expected {expected}, got {got}")
+
+    # A status on `sha` links to another run when the job for run 5 starts.
+    def link(fake: FakeGitHub, run_id: int) -> None:
+        fake.add_status(sha, state="pending", context=STATUS_CONTEXT, description="x", target_url=review_run(run_id)["html_url"])
+
+    rejected = review(verdict="changes-requested", risk="high")
+    for label, expected, conclusion, linked, reviews in (
+        ("reviewed another commit", ("error", 5), "cancelled", review_run(6, **by_comment), {6: (other, review())}),
+        ("is a pull request's own workflow", ("error", 5), "cancelled", review_run(6, event="pull_request"), {6: (sha, review())}),
+        ("has a lower id but started again later", ("failure", 4), "success",
+         review_run(4, run_started_at="2026-01-01T10:00:09Z"), {4: (sha, rejected), 5: (sha, review())}),
+    ):  # fmt: skip
+        fake = FakeGitHub([numbered], [review_run(5, conclusion), linked], reviews, green)
+        link(fake, linked["id"])
+        got = post(fake, 5)
+        if got != expected:
+            failures.append(f"status, linked run {label}: expected {expected}, got {got}")
+
+    fake = FakeGitHub([numbered], [review_run(5)], good_review, green)
+    link(fake, 4)
+    try:
+        got = post(fake, 5)
+    except subprocess.CalledProcessError:
+        got = "an error"
+    if got != ("success", 5):
+        failures.append(f"status, linked run was deleted: expected success from run 5, got {got}")
+    link(fake, 4)
+    fake.no_run = b'{"message":"Server Error","status":"500"}'
+    try:
+        failures.append(f"status, linked run cannot be read: expected an error, got {post(fake, 5)}")
+    except subprocess.CalledProcessError:
+        pass
+
+    fake = FakeGitHub([numbered], [review_run(5)], good_review, green)
+    fake.expired = {5}
+    if post(fake, 5) != ("error", 5):
+        failures.append("status: an expired verdict must not count")
 
     fake = FakeGitHub([numbered], [review_run(5), review_run(6, None)], {5: (sha, review())}, green)
     newer = {"state": "pending", "context": STATUS_CONTEXT, "description": "x", "target_url": review_run(6)["html_url"]}
@@ -880,6 +936,14 @@ def self_test() -> int:
         status, text = command(run_gate, fake, RUN_ID=str(run_id))
         if status or fake.merged != merges:
             failures.append(f"gate {label}: expected merge={merges} and no failure, got merge={fake.merged}, exit {status}: {text}")
+
+    there = {"full_name": theirs}
+    their_run = review_run(5, repository=there, head_repository=there)
+    their_pull = pull(number=7, head={"sha": sha, "repo": there})
+    fake = FakeGitHub([their_pull], [their_run], {5: (sha, review())}, [run("push", head_repository=there)], theirs)
+    status, text = command(run_gate, fake, RUN_ID="5", GITHUB_REPOSITORY=theirs)
+    if status or not fake.merged:
+        failures.append(f"gate in another repo: expected a merge without a status, got exit {status}: {text}")
 
     fake = FakeGitHub([pull(number=7, user=bot)], [], {}, green)
     if f"number=7\nsha={sha}" not in command(review_target, fake, HEAD_SHA=sha, PR_NUMBER="")[1]:
