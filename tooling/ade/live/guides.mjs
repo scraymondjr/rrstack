@@ -35,26 +35,49 @@ export const forPhone = l => l.phone === true && plainLink(l.url);
 const DRAW = `ObjC.import('AppKit'); ObjC.import('CoreImage'); function run([text]) { const f = $.CIFilter.filterWithName('CIQRCodeGenerator'); f.setValueForKey($(text).dataUsingEncoding($.NSUTF8StringEncoding), 'inputMessage'); f.setValueForKey('M', 'inputCorrectionLevel'); const i = f.outputImage.imageByApplyingTransform($.CGAffineTransformMakeScale(10, 10)); return $.NSBitmapImageRep.alloc.initWithCIImage(i).representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $()).base64EncodedStringWithOptions(0).js; }`, drawn = new Map();
 export const drawQr = (url, once = false) => { if (!drawn.has(url)) drawn.set(url, new Promise((ok, no) => execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', DRAW, url], { timeout: 20_000, maxBuffer: 8e6 }, (e, out) => e ? no(e) : ok(Buffer.from(out.trim(), 'base64')))).catch(e => { drawn.delete(url); throw e; })); const q = drawn.get(url); if (once) drawn.delete(url); return q; };
 
-/** A command without the prompt in front of it. */
-export const bare = c => c.trim().replace(/^(?:!\s*|\$\s+)/, '').trim();
-/** Tells whether a command stands whole in a text: a full line, or a full piece of inline code. A part of one can do something else entirely. */
-export function wrote(source) {
-  const flat = c => bare(c).replace(/\s+/g, ' '), text = source.replace(/\\\r?\n/g, ''); // a command carried on over lines is one command
-  const prose = text.replace(/^[ \t]*(`{3,}|~{3,})[^`\n]*\n[^]*?(?:^[ \t]*\1[`~]*[ \t]*\r?$|$(?![^]))/gm, '\n\n'); // in a code block, backticks belong to the command
-  const spans = prose.split(/\n\s*\n/).flatMap(p => [...p.matchAll(/(?<!`)(`+)(?!`)([^]*?[^`])\1(?!`)/g)].map(m => m[2]));
-  const all = new Set([...text.split('\n'), ...spans].map(flat)); return c => all.has(flat(c));
+/** A command without the prompts in front of it. Odd spaces stay, because a shell reads them as part of a word. */
+export const bare = c => c.replace(/^(?:[ \t\r\n]|!|\$(?=[ \t]))+|[ \t\r\n]+$/g, '');
+const ODD = /(?![ \t])[\p{C}\p{Z}\p{DI}\u2800]/u; // control, hidden, and spaces that only look like one
+const BLOCK = /(?:^|[;&|({])\s*(?:if|then|elif|else|fi|for|while|until|do|done|case|esac)(?![^\s;&|()])/;
+/** Whether a line can be a command by itself. Not a shell parser: when unsure, it says no. */
+function complete(line) {
+  const c = line.replace(/\\.|'[^']*'|"(?:\\.|[^"\\])*"|(?<=^|\s)#.*/g, x => x[0] === '#' ? '' : '_').trim(), n = x => c.split(x).length - 1;
+  return !/['"]|^[|&]|(?:&&|\|&?|\\)$/.test(c) && !line.includes('<<') && n('`') % 2 === 0 && n('(') === n(')') && n('{') === n('}') && !BLOCK.test(c);
 }
+/** Tells whether a command stands whole in a text: a line in a code block, a line after a prompt, or a full piece of inline code. A part of one can do something else entirely. */
+export function wrote(source) {
+  const all = new Set(), L = source.split(/\r?\n/), flat = c => bare(c).replace(/[ \t]+/g, ' '), wide = s => s.replace(/\t/g, '    ').length; let prose = '';
+  const add = lines => { const C = lines.map(bare).filter(c => c && c[0] !== '#'); if (C.every(complete)) for (const c of C) all.add(flat(c)); }; // one unfinished line, and none of them counts
+  const spans = () => { const found = [], rest = prose.replace(/(?<!`)(`+)(?!`)([^]*?[^`])\1(?!`)/g, (m, t, c) => { found.push(c); return ''; }); if (!rest.includes('`')) for (const c of found) add([c]); prose = ''; };
+  for (let i = 0; i < L.length; i++) {
+    const at = L[i].match(/^(?:[ \t]*(?:>|(?:[-*+]|\d+[.)])[ \t]))*[ \t]*/)[0], text = L[i].slice(at.length), fence = text.match(/^(`{3,}|~{3,})[^`]*$/)?.[1]; // what a quote or a list puts in front
+    const quote = new RegExp(`^(?:[ \\t]*>){${at.split('>').length - 1}}`), inner = l => l.replace(quote, '');
+    if (fence) {
+      const ends = l => { const t = l.trim(); return t.length >= fence.length && t === fence[0].repeat(t.length) && wide(l.match(/^\s*/)[0]) <= wide(at) + 3; }, end = L.findIndex((l, k) => k > i && (!quote.test(l) || ends(inner(l))));
+      if (end < 0 || !quote.test(L[end])) break; // never closed, so what is code is a guess
+      spans(); add(L.slice(i + 1, end).map(inner).join('\n').replace(/\\\n/g, '').split('\n')); i = end; // a command carried on over lines is one command
+    } else if (/^(?:!(?!\[)|\$[ \t])/.test(text)) {
+      let c = text; while (c.endsWith('\\') && i + 1 < L.length) c = c.slice(0, -1) + inner(L[++i]);
+      spans(); if (/^(?:!+|\$)[ \t]/.test(c)) add([c]);
+    } else if (!text || wide(at.match(/[ \t]*$/)[0]) > 3) spans(); // indented this far, it is code
+    else { if (/[^\s>]/.test(at)) spans(); prose += text + '\n'; }
+  }
+  spans(); return c => !ODD.test(c) && all.has(flat(c));
+}
+/** Saved steps too: what is not a whole command in the agent's message can be copied, never run. Steps an agent built keep theirs in pieces, which have no Run button. */
+export function recheck(g) { const whole = wrote(g.source || ''); for (const s of g.steps) if (s.commands?.length) { const L = s.commands.map(bare), rest = L.filter(c => !whole(c)); s.commands = L.filter(whole); if (rest.length) s.suggested = [...new Set([...(s.suggested || []), ...rest])]; } }
 
 /** Keep only commands and links the agent really wrote. */
 export function honest(g, source, files = []) {
   const flat = s => s.replace(/\s+/g, ' '), from = flat(source), whole = wrote(source), notes = from + ' ' + files.map(f => flat(f.text)).join(' ');
-  return { ...g, steps: g.steps.slice(0, 12).map(s => ({ ...s, commands: s.commands.map(bare).filter(c => c && !c.includes('\n') && whole(c)), links: s.links.filter(l => /^https:\/\//.test(l.url) && notes.includes(l.url)), pictures: [...new Set(s.pictures || [])].filter(n => files[n - 1]).slice(0, 3).map(n => files[n - 1].file) })) };
+  return { ...g, steps: g.steps.slice(0, 12).map(s => ({ ...s, commands: s.commands.map(bare).filter(whole), links: s.links.filter(l => /^https:\/\//.test(l.url) && notes.includes(l.url)), pictures: [...new Set(s.pictures || [])].filter(n => files[n - 1]).slice(0, 3).map(n => files[n - 1].file) })) };
 }
 
 export function makeGuides(cfg, sources, chief, edits, traces) {
   const file = path.join(cfg.data, 'guides.json'); fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 });
   const G = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { list: [], seen: {} };
   for (const g of G.list) for (const s of g.steps) s.id ||= crypto.randomBytes(4).toString('hex');
+  for (const g of G.list) recheck(g);
   const sending = new Set(); // messages on their way
   const helpers = new Map(); // key -> the one checklist its helper may change
   for (const g of G.list) for (const s of g.steps) for (const q of s.asks) if (q.busy) { q.busy = false; q.a = 'The app stopped before this was answered. Ask again.'; }
@@ -158,6 +181,6 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
     mcp: (key, msg) => helpers.has(key) ? speak(helpers.get(key), msg) : null, knows: key => helpers.has(key),
     async send(id, n, k, text) { const [g, s] = step(id, n), q = s.asks[k]; if (!q?.message) throw new Error('There is nothing to send.'); if (q.sent) throw new Error('That was already sent.'); if (sending.has(q)) throw new Error('That is being sent.'); sending.add(q); try { const r = await chief.sendTo(g.chat, text); q.message = text; q.sent = Date.now(); save(); return r; } finally { sending.delete(q); } },
     owns: t => G.list.some(g => g.steps.some(s => s.terminal === t)),
-    async finish(id, text) { const g = G.list.find(x => x.id === id); if (!g) throw new Error('That checklist is gone.'); const r = await chief.sendTo(g.chat, text); g.sent = Date.now(); save(); return r; },
+    async finish(id, text) { const g = G.list.find(x => x.id === id); if (!g) throw new Error('That checklist is gone.'); if (g.sent) throw new Error('That was already sent.'); if (sending.has(g)) throw new Error('That is being sent.'); sending.add(g); try { const r = await chief.sendTo(g.chat, text); g.sent = Date.now(); save(); return r; } finally { sending.delete(g); } },
   };
 }

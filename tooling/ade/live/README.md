@@ -92,7 +92,7 @@ Not connected yet: product bets, live hosting status, and in the inventory: cost
 ## Conversations, steps and terminals
 
 - **Full width:** any open item can fill the page. A chat then shows its recent back and forth, and a question with numbered options becomes buttons that fill in the answer for you to send.
-- **Steps for you:** when an agent asks you to do something by hand, Claude turns that message into a checklist that stays put (`guides.mjs`). Links are kept only if the agent wrote them, and commands only if they are a whole line or a whole piece of inline code in its message. A question asked inside a step goes to a helper that can only search the web, so the agent's chat is left alone.
+- **Steps for you:** when an agent asks you to do something by hand, Claude turns that message into a checklist that stays put (`guides.mjs`). Links are kept only if the agent wrote them, and commands only if they stand whole in its message: a line in a code block, a line after a `!` or `$` prompt, or a full piece of inline code. If any line of a code block is unfinished or opens or closes a shell block, no line of it counts. A question asked inside a step goes to a helper that can only search the web, so the agent's chat is left alone.
 - **Terminal:** the panel at the bottom runs real terminals through Herdr (`terminals.mjs`, `term_view.py`, `terminal.js`), so they outlive the page. It can also show an agent's own terminal. It needs `python3` and Herdr Core's `hc`. The display is xterm.js, copied into `vendor/`.
 - **Safety:** a terminal can do anything you can, so opening, reading and typing all need the page's token, and the app answers only this computer. This keeps out other websites, and pages left from before a restart. It does not keep out other programs running as you: they can ask the app for the token.
 
@@ -102,7 +102,7 @@ The app is an MCP server for its own assistants (`/mcp`), with a new key for eac
 
 - **At once, with Undo:** these change only what the ADE keeps, so they happen right away and are written down.
 - **Needs your Send:** anything that reaches an agent.
-- **Kept apart:** a step's helper can change only its own checklist. A command it suggests can be copied but has no Run button, also when it is only part of a command the agent wrote. A corrected decision stays corrected here, and the chat it came from is left as it was.
+- **Kept apart:** a step's helper can change only its own checklist. A command that is not whole in the agent's message can be copied but has no Run button, also in a step saved earlier. A corrected decision stays corrected here, and the chat it came from is left as it was.
 
 ## Steps an agent builds
 
