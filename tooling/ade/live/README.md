@@ -19,9 +19,51 @@ It needs Node 24 or later and Herdr Core (`hc`), which runs the agents' terminal
 | Agent | Does one task in its own copy of the repo. It can be Claude Code, Codex, Antigravity, OpenCode, Pi, or Claude in the cloud. |
 | Keep going | Off: work a lead asks for waits for your OK. On: it starts by itself, up to a daily limit. |
 
-An agent on this computer is told not to commit or push. It writes `ADE-DONE.md` when it is finished, and then the ADE saves the work. It opens a pull request by itself only in a private repo whose owner is in `cloudOwners`. Files that look like secrets stop the save, and so does strategy work that touches the app. Nothing merges or goes online without your click.
+An agent on this computer is told not to commit or push. It writes `ADE-DONE.md` when it is finished, and then the ADE saves the work. It opens a pull request by itself only in a private repo whose owner is in `cloudOwners`. Files that look like secrets stop the save, and so does strategy work that touches the app. Nothing merges or goes online without your click. What the ADE would merge by itself is [shown, not done](#what-the-merge-rules-would-do).
 
 To add another agent, add a line to `HARNESS` in `harness.mjs`.
+
+## What the merge rules would do
+
+The ADE is meant to merge low-risk agent work by itself and ask you about the rest. For now it only shows what it would do: nothing is merged, split or sent back. See it on the Work page, and on each pull request.
+
+When an agent's pull request has passed every check, a Claude that did not write it, and has no tools, compares it with the task (`review.mjs`). This happens only where Keep going is on, and only for pull requests the ADE's own agents opened. A review stops counting when the commits, title, description or target branch change, or when the main branch gets other rules or workflows. One that fails is tried once more.
+
+| Risk | What it would do |
+| --- | --- |
+| Low | Merge it |
+| Can be split | Have it broken into smaller changes, each useful and safe alone |
+| High | Ask you |
+
+- **Problems** would go back to the agent, at most 3 rounds, then to you. An open question goes to you.
+- **Facts are always high,** and no model can lower them (`risk.mjs`). They are file names (the old one too, after a rename), file kinds and code that can mean only one thing, never words in prose, comments, docs or tests:
+  - database migrations and schemas, and SQL that changes structure or deletes
+  - delete calls to outside services, and commands that wipe files
+  - deploy and hosting setup
+  - workflows, every file they run, install hooks, and test and lint setup
+  - sign-in, permission, encryption and secret modules, and security rules
+  - rules for agents, and the ADE's own code that decides, merges, launches or removes
+  - links to other files or repos, hidden characters, keys, and anything that cannot be read in full or is longer than the reviewer can take
+- **Signs are questions.** Words such as "token", "delete" or "payment", a role check, saving a file, or text aimed at a reviewer do not decide alone. The reviewer says for each file and line whether the danger is real, and why. One it finds real, is not sure of, or leaves out makes the change high.
+- **The page shows both:** the facts, and each sign with its answer. When a fact decides, the reviewer is not asked, so there are no answers.
+- **The reviewer can raise a risk** without any sign. Unsure counts as high, and so does a review that fails.
+- **The repo's own rules win.** They are read from the main branch, never from the pull request. If `AGENTS.md`, `CLAUDE.md`, `REVIEW.md`, `CONTRIBUTING.md` or `GOVERNANCE.md` leaves merging to a person, or GitHub wants an approval, it would ask you.
+- **Going online on merge is high too:** `launch: on merge`, or an `online` address or `builds` without a launch command, in `product/product.yaml`; a workflow that deploys after a merge, itself or through a script; a workflow that calls one in another repo, which is not read; or hosting that nothing explains, found by its file or by the name of a check such as Vercel.
+- **Not known** is shown instead of a risk while the repo's rules cannot be read.
+
+### Not covered yet
+
+Settle each of these before merging is turned on. While the ADE only shows what it would do, they can make a risk wrong, and nothing more.
+
+- **Files the rules lean on are not facts themselves:** the key patterns in `inventory.mjs`, the settings passed to Claude (`KEEP_ENV`) in `chief.mjs`, the check results in `sources.mjs`, a new route or tool that calls `drive.reviewed`, and the tests of these rules.
+- **Facts can be hidden** by comment tricks, or by putting live code under `tests/` or `examples/`. Words in it still raise signs.
+- **Other languages:** the code patterns are mostly for JavaScript, SQL and shell commands. Other languages are covered thinly.
+- **Text aimed at the reviewer** is a sign, so it is cleared by the same model it tries to steer.
+- **The moment of merging:** the commit, checks, approval and rules are not read again right then.
+- **Skipped checks** count as passed.
+- **Pictures** are never looked at.
+- **Repeated feedback:** an agent that gets its problems back again and again can learn what gets past the reviewer.
+- **Anything else** with no fact and no sign is left to the reviewer, which reads the whole change but cannot run it.
 
 ## Where things come from
 
