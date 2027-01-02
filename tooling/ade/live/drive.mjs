@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { HARNESS, herdr as realHerdr, installed } from './harness.mjs';
 import { NOT_KNOWN, madeBy } from './outside.mjs';
+import { current } from './review.mjs';
 
 const HOUR = 36e5, OPEN = ['starting', 'working', 'review', 'asks', 'ready'], DONE = 'ADE-DONE.md';
 const PRIVATE = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12)|credentials.*\.json|id_rsa.*)$/i;
@@ -156,6 +157,8 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
     async screen(id, also = () => false) { const t = id.startsWith('t') ? id : S.runs.find(x => x.id === id)?.terminal; return t && (S.runs.some(r => r.terminal === t) || Object.values(S.own).some(o => o.lead === t) || also(t)) ? herdr.read(t, 60).catch(() => 'It is closed.') : ''; },
     /** One key press on an agent's screen, for the questions it asks before it starts. */
     async key(id, key, also = () => false) { const t = id.startsWith('t') && (Object.values(S.own).some(o => o.lead === id) || also(id)) ? id : S.runs.find(x => x.id === id)?.terminal; if (!t || !['up', 'down', 'enter', 'esc'].includes(key)) throw new Error('That key cannot be sent.'); await herdr.keys(t, key); },
+    /** What the merge rules made of a run's pull request, by commit. Only the app's own reviewer calls this: no agent, tool or page can. */
+    reviewed(id, x) { const r = S.runs.find(y => y.id === id); if (r) { r.reviews = [...(r.reviews || []).filter(y => y.head !== x.head), x].slice(-10); save(); } },
     async publish(id) { const r = S.runs.find(x => x.id === id && x.state === 'ready' && x.repo); if (!r) throw new Error('There is nothing to open.'); await publish(r); save(); },
     async approve(id) { const r = S.runs.find(x => x.id === id && x.state === 'proposed'); if (!r) throw new Error('That was already handled.'); S.runs.splice(S.runs.indexOf(r), 1); const n = await start(await find(r.p), { title: r.title, text: r.task }, { by: 'The lead', agent: r.agent, sid: r.sid }); if (n.state === 'failed') throw new Error(n.note); },
     // ---------- the lead: the one agent a person talks to about a product. It hands out work through ade.mjs.
@@ -239,6 +242,6 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
       if (now.isDraft) throw new Error('It is still a draft.');
       await run('gh', ['pr', 'merge', String(n), '-R', p.repo, '--squash', '--match-head-commit', pr.head]); sources.forget(); return 'Merged.';
     },
-    view: products => { sync(products); return { limits: LIMITS, stepsADay: cfg.stepsADay, agents: [...tools, ...(cfg.cloudOwners.length ? [{ id: 'cloud', name: 'Claude in the cloud', models: [] }] : [])], worker: cfg.worker, holds: Object.entries(S.holds || {}).map(([k, h]) => ({ p: k.split('|')[0], feature: k.split('|')[1], ...h, by: madeBy(h.by) })), runs: S.runs.slice(-80).map(({ text, told, moved, ...r }) => ({ ...r, by: madeBy(r.by), who: agentName(r.agent || 'cloud') })), ...(show => ({ sessions: products.flatMap(p => scopes(p).map(sid => show(p, sid))), products: Object.fromEntries(products.map(p => [p.id, show(p, main(p))])) }))((p, sid) => ({ ...own(sid), goalBy: madeBy(own(sid).goalBy), key: undefined, id: sid, p: p.id, strategy: isStrategy(sid), agent: agentOf(sid), cannot: cannot(p, agentOf(sid)), next: nextOf(p, sid)?.title || '', held: holdOf(p, nextOf(p, sid)), heldBy: held(p).find(x => x.h === holdOf(p, nextOf(p, sid)))?.c.id || '' })) }; },
+    view: products => { sync(products); return { limits: LIMITS, stepsADay: cfg.stepsADay, agents: [...tools, ...(cfg.cloudOwners.length ? [{ id: 'cloud', name: 'Claude in the cloud', models: [] }] : [])], worker: cfg.worker, holds: Object.entries(S.holds || {}).map(([k, h]) => ({ p: k.split('|')[0], feature: k.split('|')[1], ...h, by: madeBy(h.by) })), runs: S.runs.slice(-80).map(({ text, told, moved, ...r }) => ({ ...r, review: current(r, products.find(p => p.id === r.p)?.prs.find(x => x.n === r.pr)), by: madeBy(r.by), who: agentName(r.agent || 'cloud') })), ...(show => ({ sessions: products.flatMap(p => scopes(p).map(sid => show(p, sid))), products: Object.fromEntries(products.map(p => [p.id, show(p, main(p))])) }))((p, sid) => ({ ...own(sid), goalBy: madeBy(own(sid).goalBy), key: undefined, id: sid, p: p.id, strategy: isStrategy(sid), agent: agentOf(sid), cannot: cannot(p, agentOf(sid)), next: nextOf(p, sid)?.title || '', held: holdOf(p, nextOf(p, sid)), heldBy: held(p).find(x => x.h === holdOf(p, nextOf(p, sid)))?.c.id || '' })) }; },
   };
 }

@@ -19,9 +19,51 @@ It needs Node 24 or later and Herdr Core (`hc`), which runs the agents' terminal
 | Agent | Does one task in its own copy of the repo. It can be Claude Code, Codex, Antigravity, OpenCode, Pi, or Claude in the cloud. |
 | Keep going | Off: work a lead asks for waits for your OK. On: it starts by itself, up to a daily limit. |
 
-An agent on this computer is told not to commit or push. It writes `ADE-DONE.md` when it is finished, and then the ADE saves the work. It opens a pull request by itself only in a private repo whose owner is in `cloudOwners`. Files that look like secrets stop the save, and so does strategy work that touches the app. Nothing merges or goes online without your click.
+An agent on this computer is told not to commit or push. It writes `ADE-DONE.md` when it is finished, and then the ADE saves the work. It opens a pull request by itself only in a private repo whose owner is in `cloudOwners`. Files that look like secrets stop the save, and so does strategy work that touches the app. Nothing merges or goes online without your click. What the ADE would merge by itself is [shown, not done](#what-the-merge-rules-would-do).
 
 To add another agent, add a line to `HARNESS` in `harness.mjs`.
+
+## What the merge rules would do
+
+The ADE is meant to merge low-risk agent work by itself and ask you about the rest. For now it only shows what it would do: nothing is merged, split or sent back. See it on the Work page, and on each pull request.
+
+When an agent's pull request has passed every check, a Claude that did not write it, and has no tools, compares it with the task (`review.mjs`). This happens only where Keep going is on, and only for pull requests the ADE's own agents opened. A review stops counting when the commits, title, description or target branch change, or when the main branch gets other rules or workflows. One that fails is tried once more.
+
+| Risk | What it would do |
+| --- | --- |
+| Low | Merge it |
+| Can be split | Have it broken into smaller changes, each useful and safe alone |
+| High | Ask you |
+
+- **Problems** would go back to the agent, at most 3 rounds, then to you. An open question goes to you.
+- **Facts are always high,** and no model can lower them (`risk.mjs`). They are file names (the old one too, after a rename), file kinds and code that can mean only one thing, never words in prose, comments, docs or tests:
+  - database migrations and schemas, and SQL that changes structure or deletes
+  - delete calls to outside services, and commands that wipe files
+  - deploy and hosting setup
+  - workflows, every file they run, install hooks, and test and lint setup
+  - sign-in, permission, encryption and secret modules, and security rules
+  - rules for agents, and the ADE's own code that decides, merges, launches or removes
+  - links to other files or repos, hidden characters, keys, and anything that cannot be read in full or is longer than the reviewer can take
+- **Signs are questions.** Words such as "token", "delete" or "payment", a role check, saving a file, or text aimed at a reviewer do not decide alone. The reviewer says for each file and line whether the danger is real, and why. One it finds real, is not sure of, or leaves out makes the change high.
+- **The page shows both:** the facts, and each sign with its answer. When a fact decides, the reviewer is not asked, so there are no answers.
+- **The reviewer can raise a risk** without any sign. Unsure counts as high, and so does a review that fails.
+- **The repo's own rules win.** They are read from the main branch, never from the pull request. If `AGENTS.md`, `CLAUDE.md`, `REVIEW.md`, `CONTRIBUTING.md` or `GOVERNANCE.md` leaves merging to a person, or GitHub wants an approval, it would ask you.
+- **Going online on merge is high too:** `launch: on merge`, or an `online` address or `builds` without a launch command, in `product/product.yaml`; a workflow that deploys after a merge, itself or through a script; a workflow that calls one in another repo, which is not read; or hosting that nothing explains, found by its file or by the name of a check such as Vercel.
+- **Not known** is shown instead of a risk while the repo's rules cannot be read.
+
+### Not covered yet
+
+Settle each of these before merging is turned on. While the ADE only shows what it would do, they can make a risk wrong, and nothing more.
+
+- **Files the rules lean on are not facts themselves:** the key patterns in `inventory.mjs`, the settings passed to Claude (`KEEP_ENV`) in `chief.mjs`, the check results in `sources.mjs`, a new route or tool that calls `drive.reviewed`, and the tests of these rules.
+- **Facts can be hidden** by comment tricks, or by putting live code under `tests/` or `examples/`. Words in it still raise signs.
+- **Other languages:** the code patterns are mostly for JavaScript, SQL and shell commands. Other languages are covered thinly.
+- **Text aimed at the reviewer** is a sign, so it is cleared by the same model it tries to steer.
+- **The moment of merging:** the commit, checks, approval and rules are not read again right then.
+- **Skipped checks** count as passed.
+- **Pictures** are never looked at.
+- **Repeated feedback:** an agent that gets its problems back again and again can learn what gets past the reviewer.
+- **Anything else** with no fact and no sign is left to the reviewer, which reads the whole change but cannot run it.
 
 ## Where things come from
 
@@ -36,7 +78,7 @@ To add another agent, add a line to `HARNESS` in `harness.mjs`.
 | Knowledge subjects and map areas | Worked out by a small Claude model from the records above. A map made without a feature list says it is a draft. |
 | Pull requests | `gh` |
 | Work on this Mac | Git in the repo's folder and each of its worktrees, and `gh` for pull requests |
-| Diagrams | `.excalidraw` files, drawn in the page |
+| Diagrams | `.excalidraw` files, drawn in the page, with "how it fits together" first. Nothing under `docs/pr/` counts, because it shows one pull request. The ADE's own are in [`../docs`](../docs/README.md) |
 | Inventory: services | Hosting set up in the repo (`wrangler`, `vercel.json`, `fly.toml` and others), and services you or an agent wrote down |
 | Inventory: Cloudflare account | `account_id` in the product's wrangler file, else who `wrangler whoami` says is signed in on this computer. Only account names and IDs are kept |
 | Inventory: plan, and other accounts | Only what you or an agent wrote down. Otherwise "Not known" |
@@ -50,9 +92,9 @@ Not connected yet: product bets, live hosting status, and in the inventory: cost
 ## Conversations, steps and terminals
 
 - **Full width:** any open item can fill the page. A chat then shows its recent back and forth, and a question with numbered options becomes buttons that fill in the answer for you to send.
-- **Steps for you:** when an agent asks you to do something by hand, Claude turns that message into a checklist that stays put (`guides.mjs`). Commands and links are kept only if the agent wrote them. A question asked inside a step goes to a helper that can only search the web, so the agent's chat is left alone.
+- **Steps for you:** when an agent asks you to do something by hand, Claude turns that message into a checklist that stays put (`guides.mjs`). Links are kept only if the agent wrote them, and commands only if they stand whole in its message: a line in a code block for a shell (or with no language), a line after a `!` or `$` prompt, or a full piece of inline code. If any line of a code block is unfinished or opens or closes a shell block, no line of it counts. Once a command changes the shell for later ones (such as `cd`, `export` or `A=1`), no command after it in that message gets a Run button, because each Run starts in the project's folder. Those can still be copied. A question asked inside a step goes to a helper that can only search the web, so the agent's chat is left alone.
 - **Terminal:** the panel at the bottom runs real terminals through Herdr (`terminals.mjs`, `term_view.py`, `terminal.js`), so they outlive the page. It can also show an agent's own terminal. It needs `python3` and Herdr Core's `hc`. The display is xterm.js, copied into `vendor/`.
-- **Safety:** a terminal can do anything you can, so opening, reading and typing all need the page's token, and the app answers only this computer.
+- **Safety:** a terminal can do anything you can, so opening, reading and typing all need the page's token, and the app answers only this computer. This keeps out other websites, and pages left from before a restart. It does not keep out other programs running as you: they can ask the app for the token.
 
 ## Changing things by telling an assistant
 
@@ -60,7 +102,7 @@ The app is an MCP server for its own assistants (`/mcp`), with a new key for eac
 
 - **At once, with Undo:** these change only what the ADE keeps, so they happen right away and are written down.
 - **Needs your Send:** anything that reaches an agent.
-- **Kept apart:** a step's helper can change only its own checklist. A command it suggests can be copied but has no Run button. A corrected decision stays corrected here, and the chat it came from is left as it was.
+- **Kept apart:** a step's helper can change only its own checklist. A command that is not whole in the agent's message, or that depends on an earlier one, can be copied but has no Run button, also in a step saved earlier. A corrected decision stays corrected here, and the chat it came from is left as it was.
 
 ## Steps an agent builds
 
@@ -112,6 +154,19 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 
 - **Cloudflare:** the product's own installed wrangler, run by this Node from an empty folder, or else the `wrangler` on this computer. One committed to the repo is never run, and nothing is downloaded, installed or signed in to. Signed in to one account says so, without claiming the product is deployed there. Signed in to several, it lists them and says it does not know which.
 - **Writing one down:** tell an assistant, or press **Write down a service**. It uses `record_service` and `remove_service`, at once with Undo, kept in `~/.local/share/ade-live`. A value that looks like a key, token or password is refused. Agents get the same from `read_product`.
+
+**Decisions**, a page on every product and on the chief of staff, is one list of what was decided (`decisions.mjs`), from the repo's own decision documents and from past chats. What still holds comes first.
+
+- **Three views:** All (newest first), By use case (then by requirement), and By session. The view and the words you typed are in the address. Typing also searches the full text of decisions in the repo.
+- **Each line** says who decided, when, where it is from, and which use cases it is for. "You, an agent on details" means you decided and left the rest to an agent, and counts as yours. Approving what an agent proposed is deciding. Anyone else is shown by name, and "Not said who" means the entry does not say. The date is the one written in the entry, or else when it was first committed.
+- **Links come from records:** lines such as `**Use cases:**`, `**Replaces:**` and `**Changes:**` ([format](../../../core/skills/product-model/reference/format.md)), or else IDs in the text that exist in that product. "UC-40 to UC-42" counts every one between. Inline code, file paths and quotes do not count, except a quote that says this entry was replaced. Replaced decisions stay, and link both ways.
+- **What counts as replaced:** best are the exact lines `**Use cases:**`, `**Replaces:**` and `**Changes:**`.
+  - Only a statement with nothing left over replaces a decision, such as "Supersedes D-7." or "Status: Superseded by D-39".
+  - Anything that limits it, such as "for phones", means it still holds and is partly changed. Words that doubt, plan or deny it only say "Mentioned with".
+  - An entry that is proposed, a draft, rejected or withdrawn replaces nothing. When unsure, a decision still holds.
+- **In both the repo and a chat:** shown once, as the repo's entry with its chat linked, when the chat decision plainly records that one entry (its ID and its words), or when the message it was made in committed that one entry and made no other decision. When unsure, both are shown. This is checked behind the page, so after a start both can show for a moment.
+- **Long logs:** up to 1,000 decisions for each product. Past that the newest are kept, and the page says how many are not shown. A log that is not there or cannot be read is named. Full texts are read only when opened.
+- **From elsewhere:** a use case lists its decisions, and so does a session. Agents and the chief of staff get the same list with `decisions`, 120 at a time with the full counts, and can ask for those that name no use case.
 
 **Why**, on a part of a diagram, says why it is there or was done that way, with the words it comes from and a link to that decision or chat. Parts with a known reason carry a small mark. Claude reads each diagram against the records once, when you first open it, and again only when they change. A reason whose quote is not really in the record is thrown away, and a part with nothing on record says so (`why.mjs`).
 
