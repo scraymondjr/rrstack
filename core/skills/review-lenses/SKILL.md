@@ -62,6 +62,8 @@ Finish with one line per lens, all nine, using one of:
 - `doesn't apply`, plus a reason. Lenses with the same reason can share a line, which keeps small and docs-only reviews short
 - `not reached`, plus why. Count that lens as unreviewed
 
+To post the review on a pull request, when the user asks for that, use the format in [review-record.md](../multi-agent-build/references/review-record.md). Every finding, minor included, needs an answer there before the merge.
+
 ## Credit
 
 Inspired by [a post by @cto_junior](https://x.com/cto_junior/status/2136894779598450762) (December 26, 2026) that shares their review file. The lens approach and most of the lens names come from it. The post states no license, so the wording and examples here are our own.

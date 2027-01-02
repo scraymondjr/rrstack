@@ -35,6 +35,8 @@ jobs:
         run: python bin/merge-gate --self-test
       - name: Enroll repos self-test
         run: python bin/enroll-repos --self-test
+      - name: Review stats self-test
+        run: python bin/review-stats --self-test
       - name: Agent history tests
         run: python -m unittest discover -s core/skills/agent-history/tests -v
       - name: Artifact source map tests
