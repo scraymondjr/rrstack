@@ -143,7 +143,7 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces, li
   const shot = (pin, which) => path.join(dir, 'pins', `${pin.id}-${which}.jpg`);
   /** Every message is in a thread, and each thread has its own memory. One without a thread starts a new one, and only that one can carry a marked place. */
   function ask(text, about, port, item = '', t = '', marked = null) {
-    const mid = crypto.randomUUID(); t ||= mid.slice(0, 8);
+    const mid = crypto.randomUUID(); t ||= mid.slice(0, 8); if (t in {}) throw new Error('That is not a thread.'); // such as __proto__, since threads are kept by name
     if (kids.has(t)) throw new Error('I am still answering your last message in this thread.');
     if (kids.size >= 3) throw new Error('I am answering three threads already. Try again when one is done.');
     if (marked && S.messages.some(m => m.t === t)) throw new Error('A place can only be marked when a thread starts.');

@@ -34,7 +34,8 @@ export function holds(parts, B, R) {
   return Object.fromEntries(L.filter(([id, x]) => x.sources.length === parts[id].sources.length)); // a reason that rested on something now gone is not shown
 }
 export function makeWhy(cfg, sources, ask) {
-  const file = path.join(cfg.data, 'why.json'), kept = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}, running = new Set();
+  const file = path.join(cfg.data, 'why.json'), kept = {}, running = new Set();
+  try { if (fs.existsSync(file)) Object.assign(kept, JSON.parse(fs.readFileSync(file, 'utf8'))); } catch (e) { console.error(`Could not read the saved reasons, so they are looked for again: ${e.message}`); }
   const save = () => { fs.writeFileSync(file + '.new', JSON.stringify(kept), { mode: 0o600 }); fs.renameSync(file + '.new', file); };
   return {
     /** The reasons for one listed diagram, and a start on finding them when they are missing or old. null: no such diagram. */
@@ -50,8 +51,8 @@ export function makeWhy(cfg, sources, ask) {
 For each part, say why it is there or why it was done this way: the reason, need, trade-off or rule behind it, in 1 or 2 short plain sentences. Do not say what the part does. The diagram already shows that.
 Give 1 to 3 sources for each: the record's number, and a quote of 4 to 40 words copied from it exactly, which states the reason.
 Leave out every part whose reason the records do not state. A guess is worse than nothing.\n\n# Parts\n${B.map((b, i) => `${i + 1}. ${b.words.join(' / ')}`).join('\n')}\n\n# Records\n${R.map(r => `[${r.n}] ${r.title}\n${r.text}`).join('\n\n')}`.slice(0, 160_000), undefined, cfg.chiefModel)
-          .then(out => { kept[key] = { sign, all, at: Date.now(), parts: checked(out, B, R) }; }, e => { console.error(`Could not look for reasons in ${key}: ${e.killed ? 'it took too long' : e.message.slice(-300)}`); const tries = (k?.tries || 0) + 1; kept[key] = { ...k, tries, next: Date.now() + Math.min(24, 4 ** (tries - 1) / 2) * HOURS }; })
-          .finally(() => { running.delete(key); save(); });
+          .then(out => { kept[key] = { sign, all, at: Date.now(), parts: checked(out, B, R) }; }).catch(e => { console.error(`Could not look for reasons in ${key}: ${e.killed ? 'it took too long' : e.message.slice(-300)}`); const tries = (k?.tries || 0) + 1; kept[key] = { ...k, tries, next: Date.now() + Math.min(24, 4 ** (tries - 1) / 2) * HOURS }; })
+          .finally(() => { running.delete(key); save(); }).catch(e => console.error(`Could not save the reasons: ${e.message}`));
       }
       return { looking: running.has(key), waiting: !k && running.size > 0 && !running.has(key), failed: !!kept[key]?.tries, parts: holds(kept[key]?.parts, B, R), records: R.length };
     },

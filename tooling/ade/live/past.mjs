@@ -10,7 +10,7 @@ import { looksSecret, SECRET } from './inventory.mjs';
 import { out } from './sources.mjs';
 
 const LEFT = '[left out: looks like a secret]', NEAR = 120_000, IMAGE = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
-const GITHUB = /(https:\/\/github\.com\/[\w.-]{1,39}\/[\w.-]{1,100}\/(?:pull|issues)\/\d+\b)/, HOME = /(^|[\s("'`[])(?:~|\/(?:Users|home|private|tmp|var|opt|Volumes))\/[^\s`"'),;:\]|]*/g;
+const REPO = String.raw`https:\/\/github\.com\/[A-Za-z0-9][\w-]{0,38}\/(?!\.{1,2}\/)[\w.-]{1,100}`, NUMBER = String.raw`[1-9]\d{0,9}\b`, GITHUB = new RegExp(`(${REPO}\\/(?:pull|issues)\\/${NUMBER})`), PULL = new RegExp(`${REPO}\\/pull\\/${NUMBER}`, 'g'), HOME = /(^|[\s("'`[])(?:~|\/(?:Users|home|private|tmp|var|opt|Volumes))\/[^\s`"'),;:\]|]*/g;
 /** Text as written, without what the app's secret checks catch. Full paths become their last name, as everywhere in the app. */
 export function hide(text) {
   const mask = s => SECRET.reduce((t, re) => t.replace(new RegExp(re.source, re.flags + 'g'), LEFT), s);
@@ -70,7 +70,7 @@ export async function scan(file) {
         const told = w.commit.length ? [...said.matchAll(/^\[[^\]\n]* ([0-9a-f]{7,40})\] (.*)$/gm)] : [];
         for (const m of told) w.to.commits.push({ h: m[1], text: hide(m[2]), at, amend: w.amend, dir: (w.commit.find(k => k.text === flat(m[2])) || w.commit[0]).dir });
         for (const k of w.commit) if (k.text && !told.some(m => flat(m[2]) === k.text)) w.to.commits.push({ quiet: k.text, dir: k.dir, from: w.from, at, amend: w.amend }); // a quiet commit prints nothing, so it is looked up in the repo
-        const P = [...new Set(w.pr && !r.is_error && said.match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g) || [])]; if (P.length === 1) w.to.prs.push({ url: P[0], at }); // more than one, and it is unclear which was opened
+        const P = [...new Set(w.pr && !r.is_error && said.match(PULL) || [])]; if (P.length === 1) w.to.prs.push({ url: P[0], at }); // more than one, and it is unclear which was opened
       }
       if (j.toolUseResult) continue; const w = whose(j, bare(textOf(queued ? j.attachment.prompt : c)));
       if (w) begin(j, w.owner || ''); if (w?.other) now.other = true; // its work is not the answer to what the owner said before it
