@@ -8,3 +8,7 @@ about:
 # live: https://app.example.com/api/health
 # stays_off: https://old.example.com
 # builds: "Workers Builds: app"
+# To put it online from a tool. Write "on merge" if a merge already does it:
+# launch: npm ci && npm run deploy
+# launch_in: apps/web
+# online: https://app.example.com/version.json
