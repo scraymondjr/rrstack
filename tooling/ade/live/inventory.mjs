@@ -11,7 +11,7 @@ import { madeBy } from './outside.mjs';
 const FRESH = 120_000, SLOW = 10_000;
 
 // The token patterns of bin/check-privacy, plus any long word that mixes capitals, small letters and digits as keys do
-const SECRET = [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/, /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/, /\b(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{36}\b/, /\bgithub_pat_[A-Za-z0-9_]{22,}\b/, /\bsk-(?:proj-|ant-)?[A-Za-z0-9\-_]{20,}\b/, /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/, /\b(?:sk|rk)_live_[0-9a-zA-Z]{16,}\b/, /\bAIza[0-9A-Za-z\-_]{35}\b/, /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/, // privacy-allow: this line is the secret check itself
+export const SECRET = [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/, /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/, /\b(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{36}\b/, /\bgithub_pat_[A-Za-z0-9_]{22,}\b/, /\bsk-(?:proj-|ant-)?[A-Za-z0-9\-_]{20,}\b/, /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/, /\b(?:sk|rk)_live_[0-9a-zA-Z]{16,}\b/, /\bAIza[0-9A-Za-z\-_]{35}\b/, /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/, // privacy-allow: this line is the secret check itself
   /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:]+:[^\s/@]+@/i, /\b(?:api[_-]?key|api[_-]?secret|secret[_-]?key|access[_-]?token|auth[_-]?token|token|secret|password|passwd)\b\s*[:=]\s*['"]?[^\s'",}{]{8,}/i,
   /(?=[\w+/=-]*\d)(?=[\w+/=-]*[a-z])(?=[\w+/=-]*[A-Z])[\w+/=-]{24,}/, /\b[0-9a-f]{48,}\b/i];
 export const looksSecret = s => SECRET.some(re => re.test(String(s || '')));

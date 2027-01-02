@@ -30,6 +30,7 @@ To add another agent, add a line to `HARNESS` in `harness.mjs`.
 | Products | Git repos in `~/Code` with commits in the last 45 days. A repo listed in `companies` is not a product: each folder in its `products/` is one. |
 | Open chats, and what they ask you | `claude agents --json`, and the end of each chat's file |
 | Topics and decisions | An optional SQLite file of past chats (`topicsDb`) |
+| What came of a topic, and what was really said | The chat's own file in `~/.claude/projects`, and the commits and pull requests it made |
 | Name, one line, direction and written decisions | `product/product.yaml` and `product/direction.md` in each repo. See [the product-model format](../../../core/skills/product-model/reference/format.md) |
 | Milestones and use cases (features) | `product/` in each repo, as the product-model skill writes it. Every use case is read, with or without a milestone or a milestones file |
 | Knowledge subjects and map areas | Worked out by a small Claude model from the records above. A map made without a feature list says it is a draft. |
@@ -113,6 +114,14 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 - **Writing one down:** tell an assistant, or press **Write down a service**. It uses `record_service` and `remove_service`, at once with Undo, kept in `~/.local/share/ade-live`. A value that looks like a key, token or password is refused. Agents get the same from `read_product`.
 
 **Why**, on a part of a diagram, says why it is there or was done that way, with the words it comes from and a link to that decision or chat. Parts with a known reason carry a small mark. Claude reads each diagram against the records once, when you first open it, and again only when they change. A reason whose quote is not really in the record is thrown away, and a part with nothing on record says so (`why.mjs`).
+
+**A past topic or decision** says what it was and how it ended, what came of it, and what was said (`past.mjs`). Press an exchange to read it in full, with the messages around it. This works for closed chats too.
+
+- **Links come from records:** a commit or pull request command the chat ran, a file it wrote that is in a commit, or a written decision that names one of these. A commit that printed nothing is found by its first line, its repo and the seconds it ran in. If two fit, neither is shown.
+- **Written decisions:** besides the product's own, a decision in any tracked Markdown file counts, such as `## D-7: ...`. It came of the topic when its entry was added or changed in one of the topic's commits. One that only names a file or commit is under **Related decisions**.
+- **Not sure:** anything known only to come from the same chat is under **Later in the same chat**.
+- **Finding the exact message:** the saved topic is matched to the chat by time and words together. When more than one message fits, or none, the page shows only the summary.
+- **Private:** a chat's file is read on the server when you open a page, and only for chats the app lists. Tool output, messages from other agents, messages a program wrote, messages with no record of who wrote them, and anything that looks like a secret are left out.
 
 **Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom.
 

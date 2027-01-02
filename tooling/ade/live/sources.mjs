@@ -31,7 +31,7 @@ export function loadConfig(file = process.env.ADE_LIVE_CONFIG || path.join(HOME,
 }
 
 const problems = new Map(); // source name -> what went wrong, shown on the page
-async function out(cmd, args, opts = {}) {
+export async function out(cmd, args, opts = {}) {
   try { return (await run(cmd, args, { maxBuffer: 64e6, timeout: 25_000, ...opts })).stdout; }
   catch (e) { return opts.must ? Promise.reject(e) : ''; }
 }
@@ -253,15 +253,15 @@ export async function pastChats(cfg) {
       const by = {};
       for (const t of db.prepare('select id, topic_id, title, summary, takeaways from threads order by id').all()) (by[t.topic_id] ||= []).push({ id: t.id, title: t.title, summary: t.summary, points: JSON.parse(t.takeaways || '[]') });
       const said = {};
-      for (const r of db.prepare('select tt.thread_id, t.id, t.ts, coalesce(g.ask, substr(t.question, 1, 160)) ask, g.gist from thread_turns tt join turns t on t.id = tt.turn_id left join turn_gists g on g.turn_id = t.id order by t.ts').all()) (said[r.thread_id] ||= []).push({ at: Date.parse(r.ts), ask: r.ask, gist: r.gist || '' });
+      for (const r of db.prepare('select tt.thread_id, t.id, t.ts, coalesce(g.ask, substr(t.question, 1, 160)) ask, substr(t.question, 1, 400) q, g.gist from thread_turns tt join turns t on t.id = tt.turn_id left join turn_gists g on g.turn_id = t.id order by t.ts').all()) (said[r.thread_id] ||= []).push({ at: Date.parse(r.ts), ask: r.ask, gist: r.gist || '', q: r.q || '' }); // q finds the same words in the chat itself, and never leaves the server
       const topics = db.prepare("select id, session_id, name, summary from topics where name <> 'Unsorted'").all().map(t => {
         const threads = (by[t.id] || []).map(({ id, ...x }) => ({ ...x, turns: said[id] || [] }));
         return { id: String(t.id), chat: t.session_id, chatName: chat[t.session_id]?.name || '', slug: chat[t.session_id]?.project || '', name: t.name, outcome: t.summary || '', threads, at: Math.max(0, ...threads.flatMap(x => x.turns.map(q => q.at))) };
       }).filter(t => t.at);
       const decisions = [], outcomes = [];
-      for (const b of db.prepare('select b.turn_id, b.data, t.ts, t.session_id from breakdowns b join turns t on t.id = b.turn_id').all()) {
+      for (const b of db.prepare('select b.turn_id, b.data, t.ts, t.session_id, substr(t.question, 1, 400) q from breakdowns b join turns t on t.id = b.turn_id').all()) {
         const d = JSON.parse(b.data), base = { at: Date.parse(b.ts), chat: b.session_id, chatName: chat[b.session_id]?.name || '', slug: chat[b.session_id]?.project || '' };
-        const why = { wanted: d.intent || [], result: d.outcome || [], open: d.talking_points || [] };
+        const why = { wanted: d.intent || [], result: d.outcome || [], open: d.talking_points || [], q: b.q || '' };
         (d.decisions || []).forEach((x, n) => decisions.push({ ...base, ...why, id: `${b.turn_id}-${n}`, text: x.text, by: x.by === 'user' ? 'You' : 'An agent' }));
         outcomes.push({ ...base, text: (d.outcome || [])[0] || '' });
       }
