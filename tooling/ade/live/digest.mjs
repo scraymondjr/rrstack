@@ -50,7 +50,7 @@ For each: a name of 1 to 4 words; "know", one sentence with the main thing learn
       } });
     }
     for (const p of s.products) {
-      const C = p.milestones.flatMap(m => m.cases);
+      const C = p.useCases;
       if (C.length) L.push({ key: 'map:' + p.id, at: p.last, sign: C.map(c => c.id + c.title).join(), run: async () => tidy('map', await ask(MAP, `Below is every feature of ${p.name}. Group them into 3 to 7 areas of the product, named in 1 to 3 words by what a user does there, in the order a user meets them. Use every feature number exactly once.\n\n${C.map(c => `${c.id}: ${c.title}. ${c.statement}`).join('\n')}`), C.map(c => c.id)) });
       else {
         const doc = ['README.md', 'SPEC.md', 'CHARTER.md', 'BRIEF.md', 'AGENTS.md'].map(f => path.join(p.dir, f)).filter(f => fs.existsSync(f)).map(f => `## ${path.basename(f)}\n${fs.readFileSync(f, 'utf8').slice(0, 14_000)}`).join('\n\n');

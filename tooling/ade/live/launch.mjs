@@ -59,7 +59,7 @@ export function makeLaunch(cfg, { herdr = realHerdr, get = fetch, newest = newes
   const gitOf = repo => (...a) => run('git', [...GIT, `--git-dir=${path.join(clones, repo + '.git')}`, ...a], 600_000, { ...own('XDG_CONFIG_HOME', 'GH_CONFIG_DIR'), GIT_TERMINAL_PROMPT: '0', GIT_NO_REPLACE_OBJECTS: '1' }), active = id => busy.has(id) || S.runs.some(r => r.p === id && ACTIVE.includes(r.state)), last = id => S.runs.findLast(r => r.p === id);
   const within = (git, a, b) => git('merge-base', '--is-ancestor', a, b).then(() => true, () => false);
   /** Get a commit into the app's own clone, straight from GitHub. One at a time for each repo, since products can share one. */
-  const bring = (repo, m) => { const git = gitOf(repo), has = () => git('cat-file', '-e', m.commit + '^{commit}'), job = (turns.get(repo) || Promise.resolve()).then(() => has().catch(async () => { fs.mkdirSync(path.join(clones, repo + '.git'), { recursive: true }); await git('init', '-q', '--bare', '--template=', `--object-format=${m.commit.length === 64 ? 'sha256' : 'sha1'}`); await git('config', 'remote.origin.url', from(repo)); await git('fetch', '-q', '--force', '--tags', 'origin', `refs/heads/${m.branch}:refs/remotes/origin/${m.branch}`); await has(); })); turns.set(repo, job.catch(() => {})); return job; };
+  const bring = (repo, m) => { const git = gitOf(repo), has = () => git('cat-file', '-e', m.commit + '^{commit}'), job = (turns.get(repo) || Promise.resolve()).then(() => has().catch(async () => { fs.mkdirSync(path.join(clones, repo + '.git'), { recursive: true }); await git('init', '-q', '--bare', '--template=', `--object-format=${m.commit.length === 64 ? 'sha256' : 'sha1'}`); await git('config', 'remote.origin.url', from(repo)); await git('fetch', '-q', '--force', '--no-tags', 'origin', `refs/heads/${m.branch}:refs/remotes/origin/${m.branch}`); await has(); })); turns.set(repo, job.catch(() => {})); return job; };
 
   /** What is newest, what is online, and what is in between. Null when the main branch does not say how the product launches. */
   async function read(p) {
@@ -73,7 +73,7 @@ export function makeLaunch(cfg, { herdr = realHerdr, get = fetch, newest = newes
     else {
       const a = await answers(L.online, false, get), full = a.sha && await git('rev-parse', '--verify', '-q', `${a.sha}^{commit}`).catch(() => '');
       if (!a.sha) x.why = a.good ? 'The address does not say which commit is online' : `The address did not say which commit is online. ${a.why}`;
-      else if (!full || !await within(git, full, m.commit)) x.why = `The address shows ${a.commit}, which is not on the main branch`;
+      else if (!full.startsWith(a.sha.toLowerCase()) || !await within(git, full, m.commit)) x.why = `The address shows ${a.commit}, which is not on the main branch`;
       else x.online = full;
     }
     const before = S.runs.findLast(r => r.p === p.id && ['online', 'ended'].includes(r.state))?.commit; x.since = x.online || (before && await within(git, before, m.commit) ? before : '');

@@ -31,7 +31,7 @@ To add another agent, add a line to `HARNESS` in `harness.mjs`.
 | Open chats, and what they ask you | `claude agents --json`, and the end of each chat's file |
 | Topics and decisions | An optional SQLite file of past chats (`topicsDb`) |
 | Name, one line, direction and written decisions | `product/product.yaml` and `product/direction.md` in each repo. See [the product-model format](../../../core/skills/product-model/reference/format.md) |
-| Milestones and features | `product/` in each repo, as the product-model skill writes it |
+| Milestones and use cases (features) | `product/` in each repo, as the product-model skill writes it. Every use case is read, with or without a milestone or a milestones file |
 | Knowledge subjects and map areas | Worked out by a small Claude model from the records above. A map made without a feature list says it is a draft. |
 | Pull requests | `gh` |
 | Work on this Mac | Git in the repo's folder and each of its worktrees, and `gh` for pull requests |
@@ -88,12 +88,18 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 - **Graph:** you in the middle, chats around you, helpers and cloud agents further out. A purple line joins two chats that wrote to each other through Herdr.
 - **Cloud agents** show when they started. The ADE cannot see their steps.
 
+**Product map**, on a product's Product page, shows every use case, including those with no milestone. Search and agents (`read_product`) find them all too.
+
+- **Its milestone:** a link that says "Planned for", or "Delivered in" once the use case is checked. The milestone's page lists its use cases.
+- **When the records disagree:** if a use case's own file and the milestones file name different milestones, or two milestones list it, it says "Milestone unclear" and names both. Neither is chosen.
+- **Automatic work** starts only use cases that a milestone lists. When it works toward a goal instead, the agent is told not to build the others, and a lead is told not to start them unless you ask. An unclear one that a milestone lists can start, and its agent is told it is unclear. **Wait for me** works on all of them.
+
 **Running now**, on a product's System page, shows its latest build and whether its addresses answer (`live.mjs`). It checks when you open the page and needs no hosting key. A product lists what to check as `live`, `stays_off` and `builds` in `product/product.yaml`. A check that fails says "Unknown", never "off". Agents get the same from `read_product`.
 
 **Launch** puts a product online, by your press only (`launch.mjs`). The Overview and **Running now** say whether the newest version is online: "Up to date", "3 changes are not online yet", or "Unknown" with the reason. In a repo with several products, only changes in the product's own folder are listed. A product says how with `launch`, `launch_in` and `online` in `product/product.yaml` ([format](../../../core/skills/product-model/reference/format.md)). With `launch: on merge` the page says "Goes online when you merge", and has no button.
 
 - **Two presses:** the first shows the GitHub repo, the exact commit, the changes, the checks and the command. It says so when the repo or the command is not the one of the last launch. The second starts it. It is refused when checks failed or still run, when the commit is not on the main branch or is no longer the newest, when the repo or the command changed since you looked, or when a launch is already running.
-- **What runs:** only the command committed on GitHub's main branch, in a clean copy of that commit. The app fetches it from GitHub into a clone of its own, in `~/.local/share/ade-live`, so nothing in your working folder can change what runs: no hooks, no local git settings, no `node_modules`. It signs in to GitHub as `gh auth login` did. The first look at a product with a launch command clones its repo, which can take a while. The command gets your shell's own setup, and none of the app's keys. The copy is removed at the next launch, unless its command may still be running.
+- **What runs:** only the command committed on GitHub's main branch, in a clean copy of that commit. The app fetches it from GitHub into a clone of its own, in `~/.local/share/ade-live`, so nothing in your working folder can change what runs: no hooks, none of its git settings, no `node_modules`. It signs in to GitHub as `gh auth login` did. The first look at a product with a launch command clones its repo, which can take a while. The command gets your shell's own setup, and none of the app's keys. The copy is removed at the next launch, unless its command may still be running.
 - **Online means the address says so.** When the command ends well but the address still shows the old version, it keeps checking for 15 minutes, then says it is not confirmed.
 - **Waiting:** a command that stops on what looks like a question, or prints nothing for 2 minutes, says "Waiting for you" and opens its terminal, unless you have another one open. The app never types into it.
 - **Agents can only ask:** the chief of staff, a project's lead (`ade.mjs launch`) and any other agent (`propose_launch`) prepare a card that waits for you. No tool or key they are given can start one. This is a rule, not a lock: a program that runs as you could imitate this page, as it could for every button here, or run the command itself.
