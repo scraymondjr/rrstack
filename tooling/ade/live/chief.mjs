@@ -139,6 +139,7 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces, li
   // ---------- talking
   const STEP = { briefing: 'Looking across every product', read_product: 'Reading a product', read_chat: 'Reading a chat', find: 'Searching past chats', read_past: 'Reading a past chat', change_step: 'Changing a step', add_step: 'Adding a step', remove_step: 'Removing a step', save_for_later: 'Saving it for later', bring_back: 'Bringing it back', change_decision: 'Changing a decision', add_decision: 'Recording a decision', record_service: 'Writing down a service', remove_service: 'Removing a service', propose_reply: 'Writing a reply for you to check', propose_work: 'Writing a task for you to check', propose_goal: 'Writing a goal for you to check', propose_launch: 'Preparing a launch for you to check' };
   const shot = (pin, which) => path.join(dir, 'pins', `${pin.id}-${which}.jpg`);
+  const lost = {}, isLost = (t, again) => again || !(t in lost) ? lost[t] = ['whole', 'near'].some(k => !fs.existsSync(shot(S.pins[t], k))) : lost[t]; // looked at once, and again when the images are used, not on every poll
   /** Every message is in a thread, and each thread has its own memory. One without a thread starts a new one, and only that one can carry a marked place. */
   function ask(text, about, port, item = '', t = '', marked = null) {
     const mid = crypto.randomUUID(); t ||= mid.slice(0, 8); if (t in {}) throw new Error('A thread cannot have that name.'); // such as __proto__
@@ -147,7 +148,7 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces, li
     if (marked && S.messages.some(m => m.t === t)) throw new Error('A place can only be marked when a thread starts.');
     if (marked) { const p = { id: mid, ...marked.place }; fs.mkdirSync(path.join(dir, 'pins'), { recursive: true, mode: 0o700 }); for (const k of ['whole', 'near']) fs.writeFileSync(shot(p, k), marked[k], { mode: 0o600 }); S.pins[t] = p; }
     const before = S.messages.filter(m => m.t === t && !m.failed).slice(-6), of = S.threads[t]; delete S.closed[t];
-    let images = []; if (!of && S.pins[t]) try { images = ['whole', 'near'].map(k => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: fs.readFileSync(shot(S.pins[t], k)).toString('base64') } })); } catch { /* an image is missing, so it goes on with the words */ }
+    let images = []; if (!of && S.pins[t]) try { images = ['whole', 'near'].map(k => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: fs.readFileSync(shot(S.pins[t], k)).toString('base64') } })); } catch { /* an image is missing, so it goes on with the words */ } if (!of && S.pins[t]) isLost(t, true);
     const m = { id: mid, at: Date.now(), ask: cut(text, 8000), about: cut(about || '', 300), item: cut(item, 300), t, text: '', step: 'Thinking', busy: true, actions: [] };
     S.messages.push(m); save();
     const conf = path.join(dir, `tools-${m.id.slice(0, 8)}.json`);
@@ -191,7 +192,7 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces, li
     /** Every thread with what it did, and the session that holds its memory. */
     threads: () => { const by = new Map(); for (const m of S.messages) by.set(m.t, [...(by.get(m.t) || []), m]); return [...by].map(([t, L]) => ({ t, item: L[0].item || '', about: L[0].about, title: L[0].ask, memory: S.threads[t] || '', turns: L.map(m => ({ at: m.at, ask: m.ask, busy: m.busy, trace: m.trace, changes: m.changes, actions: (m.actions || []).map(id => S.actions.find(a => a.id === id)).filter(Boolean) })) })); },
     /** The close-up kept with a thread about a marked place. */
-    closeup: t => Object.hasOwn(S.pins, t) ? shot(S.pins[t], 'near') : null,
-    view: (products = []) => { const left = {}, messages = S.messages.toReversed().filter(m => (left[m.t] = (left[m.t] || 0) + 1) <= 40 || (m.actions || []).some(id => S.actions.find(a => a.id === id)?.state === 'waiting')).reverse(), used = new Set(messages.flatMap(m => m.actions || [])); return { messages, closed: S.closed, pins: Object.fromEntries(Object.entries(S.pins).map(([t, { id, sha, ...p }]) => [t, { ...p, old: outdated({ ...p, sha }, products), gone: ['whole', 'near'].some(k => !fs.existsSync(shot({ id }, k))) }])), actions: S.actions.filter(a => used.has(a.id)) }; },
+    closeup: t => Object.hasOwn(S.pins, t) ? (isLost(t, true), shot(S.pins[t], 'near')) : null,
+    view: (products = []) => { const left = {}, messages = S.messages.toReversed().filter(m => (left[m.t] = (left[m.t] || 0) + 1) <= 40 || (m.actions || []).some(id => S.actions.find(a => a.id === id)?.state === 'waiting')).reverse(), used = new Set(messages.flatMap(m => m.actions || [])); return { messages, closed: S.closed, pins: Object.fromEntries(Object.entries(S.pins).map(([t, { id, sha, ...p }]) => [t, { ...p, old: outdated({ ...p, sha }, products), gone: isLost(t) }])), actions: S.actions.filter(a => used.has(a.id)) }; },
   };
 }

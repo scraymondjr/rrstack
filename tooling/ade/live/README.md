@@ -123,14 +123,14 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 - **Finding the exact message:** the saved topic is matched to the chat by time and words together. When more than one message fits, or none, the page shows only the summary.
 - **Private:** a chat's file is read on the server when you open a page, and only for chats the app lists. Tool output, messages from other agents, messages a program wrote, messages with no record of who wrote them, and anything that looks like a secret are left out.
 
-**Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom, or pressing **A** when you are not typing and no terminal has the keyboard. A asks about the place you marked, otherwise the open item, otherwise the page.
+**Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom, or pressing **A** when you are not typing and no terminal has the keyboard. A asks about the place you marked, otherwise the open item, otherwise the page. With a thread already open beside it, A puts the cursor in that thread.
 
-**The thread opens beside the thing**, which stays where it was and can still be used, also when a picture is maximized. The cursor is ready in the message box.
+**The thread opens beside the thing**, which stays where it was and can still be used, also when a picture is maximized. The cursor is ready in its message box, and is back there after Send or Stop. The box at the bottom is hidden meanwhile, and its words are there again when the panel closes.
 
-- **Switching:** choose another thread or pin and the panel changes to it. Words you have not sent are kept with each thread until the page is reloaded.
+- **Switching:** choose another thread or pin and the panel changes to it. Words you have not sent are kept with each thread until the page is reloaded. After the app restarts or is updated, press Send again. If a step is removed, its thread says so and shows what you had written.
 - **Closing:** Esc and the browser's Back close the panel first, then the thing. Links and reloads keep both.
 - **More room:** **Fill the page** gives the thread the whole page, and **Back to the side** returns it.
-- **On a phone or in a narrow window:** the panel covers the lower part, and the marked place stays in sight above it. On a phone the keyboard opens by itself only for a new thread, and not when you tap a picture, so you can adjust the mark first.
+- **On a phone or in a narrow window:** the panel covers the lower part, and the marked place, picture or diagram is moved into sight above it. On a phone the keyboard opens by itself only for a new thread, and not when you tap a picture, so you can adjust the mark first.
 - **Opened from a list or ⌘K:** the thing opens with its thread beside it. A thread about nothing, or about something that is gone, opens on its own page.
 
 **Ask about one place on a picture** by clicking it, or dragging around a group, on the picture's page or maximized. Write in the box that opens and press Enter. On a phone, tap, then drag the mark's corners to make it a box. With the keyboard, press Enter on the picture, move with the arrows (Shift makes a box), and press Enter again.

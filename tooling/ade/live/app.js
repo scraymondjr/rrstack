@@ -49,6 +49,8 @@ let closing = false; // the browser goes back a moment later, and a second Esc m
 function closeTh() { if (closing) return; roomy = false; if (way().beside) { closing = true; history.back(); } else go({ th: '' }, history.state, true); }
 /** Close the panel, then go on. Its own entry goes first, so Back is not left with one too many. */
 function afterClose(then) { closeTh(); addEventListener('popstate', then, { once: true }); }
+/** Put words in the box at the bottom, which the panel hides. */
+function toAsk(text, say = '') { if (V.th) { if (way().beside) return afterClose(() => toAsk(text, say)); closeTh(); } const i = $('#ask textarea'); i.value = text; grow(); i.focus(); i.setSelectionRange(text.length, text.length); note = say; drawAsk(); }
 /** Go back to an item in the trail, or with -1 to the page itself. */
 function backTo(n) {
   const w = way(), item = n < 0 ? '' : w.trail[n].item, u = urlOf({ ...V, item, big: item !== 'chief:', th: '' });
@@ -587,7 +589,7 @@ const ITEM = {
     return s && [`${p ? pn(p) : 'Chief of staff'}, ${s[0] === 'today' && p ? s[2] : s[1]}`, x ? `<h1>${esc(x.name)}</h1>` : ''];
   },
   thread(id, side = false) {
-    const x = threadAt(id); if (!x) return ['Thread', '<h1>This thread is gone</h1>'];
+    const x = threadAt(id); if (!x) return ['Thread', `<h1>This ${/^(new:)?s:/.test(id) ? 'step' : 'thread'} is gone</h1>`];
     const pin = !x.fresh && !x.step && D.chief.pins[x.t], pic = pin && picOf(pin.item);
     const gone = pin && (!pic ? 'That picture is no longer here. This is how it looked.' : pin.old ? 'The picture has changed since. This is how it looked when you marked it.' : ''), lost = pin?.gone ? 'An image kept of it is gone, so Claude may no longer be able to look at it.' : '';
     const about = side && !(pin && (gone || lost)) ? `<p class="m tabout2">${pin ? 'About a place on' : x.step ? 'About the step' : 'About'} <b>${esc(pin ? pic.name : x.about)}</b>${pin ? ` <button class="a" data-topin="${esc(x.t)}">Show it</button>` : ''}</p>` : pin ? `<figure class="closeup">${lost ? '' : `<img alt="Close-up of the marked place" src="/pin?t=${encodeURIComponent(x.t)}">`}<figcaption><span>A place on <b>${esc(pic?.name || pin.item.split('|').at(-1))}</b>${lost || gone ? '<br>' + (lost || gone) : ''}</span>${pic ? `<button class="btn" data-topin="${esc(x.t)}">${side ? 'Show it' : 'Back to the picture'}</button>` : ''}</figcaption></figure>` : !x.item ? '' : `<p class="tabout"><span>${x.step ? 'About this step:' : 'About:'} <b>${esc(x.about)}</b></span><button class="a" ${open(...x.item.split(/:(.*)/s))}>${x.step ? 'Back to the step' : x.item.startsWith('view:') ? 'Go to that page' : 'Open it'}</button></p>`;
@@ -844,7 +846,7 @@ function drawAsk() {
   $('#to').textContent = t.use ? `To: ${t.use.to}` : `To: Chief of staff${t.th && !t.th.fresh ? '' : ', in a new thread'}${t.about ? ', about ' + t.about : ''}`; $('#to').className = t.use && !t.th ? 'chat' : '';
   $('#swap').hidden = !t.other; $('#swap').textContent = t.use ? 'Ask the chief of staff instead' : `Send to ${t.other?.to} instead`;
   i.placeholder = t.th ? t.th.fresh ? 'Ask, or say what to change' : 'Reply in this thread' : t.use ? 'This goes straight to that agent' : 'Ask, change direction, or hand out work';
-  $('#ask .go').textContent = busy && !t.use ? 'Stop' : 'Send'; $('#note').textContent = inTh ? '' : note; $('#th [role=status]').textContent = inTh ? note : '';
+  $('#ask .go').textContent = busy && !t.use ? 'Stop' : 'Send'; $('#note').textContent = V.th ? '' : note; $('#th [role=status]').textContent = V.th ? note : '';
 }
 async function post(url, data) { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-ade-token': D.token }, body: JSON.stringify(data) }); if (!r.ok) throw new Error(await r.text()); return (await r.json()).done; }
 async function act(url, data, b, wait = '') { b.disabled = true; note = wait; drawAsk(); try { const r = await post(url, data); note = typeof r === 'string' ? r : ''; } catch (e) { note = e.message; b.disabled = false; } version = ''; await refresh(); drawAsk(); }
@@ -869,44 +871,54 @@ async function submit() {
 
 // ---------- a thread beside the thing it is about. Its message box is drawn once, so no redraw can take the cursor or the words.
 let roomy = false, shownTh = '', inTh = false, held = null; // roomy: it fills the page. inTh: the last press was in it, so its messages show there. held: where the page was before it opened
-const sending = new Set(), names = {}, hand = () => matchMedia('(max-width:760px),(hover:none)').matches; // names: what a new thread will be called, so trying again cannot start two
+const sending = new Set(), names = {}, WAIT = 'Still answering. Send this when it is done.', small = () => matchMedia('(max-width:1100px)').matches, hand = () => matchMedia('(max-width:760px),(hover:none)').matches; // names: what a new thread will be called, so trying again cannot start two
 const sayBox = $('#th footer textarea'), sizeTh = () => { sayBox.style.height = 'auto'; sayBox.style.height = Math.min(sayBox.scrollHeight + 2, innerHeight * .25) + 'px'; };
 sayBox.addEventListener('input', () => { drafts['th:' + V.th] = sayBox.value; sizeTh(); });
 /** The cursor goes to the end of what is written. On a phone only for a new thread, so the keyboard does not cover one being read. */
 function focusTh(always) { if (!always && hand() && !V.th.startsWith('new:')) return; sayBox.focus({ preventScroll: true }); sayBox.setSelectionRange(sayBox.value.length, sayBox.value.length); }
 function askHere() {
   const e = paneNow(), item = e?.dataset.pane, m = placed[item], of = openNow(); if (m?.busy) return;
-  if (m) { roomy = false; drawTh(); m.aim = false; compose(item); } else if (of || !$('#ask textarea').offsetParent) openItem('thread:new:c:' + of); else $('#ask textarea').focus();
+  if (m && !(V.th && m.away)) { roomy = false; drawTh(); m.aim = false; compose(item); } else if (V.th && threadAt(V.th)) focusTh(true); else if (of || !$('#ask textarea').offsetParent) openItem('thread:new:c:' + of); else $('#ask textarea').focus();
 }
 function drawTh() {
-  const id = V.th, e = $('#th'), x = id && threadAt(id), turned = !id !== !shownTh, fresh = id !== shownTh, B = $('#thin'), y = B.scrollTop, n = B.querySelectorAll('.turn').length; shownTh = id;
+  const id = V.th, e = $('#th'), x = id && threadAt(id), turned = !id !== !shownTh, fresh = id !== shownTh, B = $('#thin'), y = B.scrollTop, n = B.querySelectorAll('.turn').length, words = drafts['th:' + id] || '', busy = x && !x.step && busyHere({ th: x }); shownTh = id; if (turned || fresh && inTh || !busy && note === WAIT) note = '';
   document.body.classList.toggle('beside', !!id); document.body.classList.toggle('roomy', !!id && roomy); e.hidden = !id; if (turned) dispatchEvent(new Event('resize')); // diagrams are drawn to fit
-  document.querySelectorAll('.threads [data-item^="thread:"]').forEach(c => c.toggleAttribute('aria-current', c.dataset.item === 'thread:' + id)); if (fresh) drawPins(); if (!id) return B.replaceChildren();
+  document.querySelectorAll('.threads [data-item^="thread:"]').forEach(c => c.toggleAttribute('aria-current', c.dataset.item === 'thread:' + id)); if (fresh) drawPins(); drawAsk(); if (!id) { B.replaceChildren(); return grow(); }
   const it = ITEM.thread(id, true), L = !x ? [] : x.step ? threads().filter(t => t.item === x.item && t.step === x.step.id) : pageThreads(x.item);
   e.querySelector('header').innerHTML = `<b>${x ? x.to : 'Thread'}</b><span class="acts"><button class="btn" data-room aria-pressed="${roomy}">${roomy ? 'Back to the side' : 'Fill the page'}</button><button class="btn" data-shutth>Close <kbd>Esc</kbd></button></span>`;
-  B.innerHTML = (L.length > (x.fresh ? 0 : 1) ? chipsOf(L, 'new:' + (x.step ? `s:${x.g.id}|${x.step.id}` : 'c:' + x.item)) : '') + it[1] + (x && !x.fresh ? `<p class="thbar">${threadBar(id)}</p>` : '');
+  B.innerHTML = (L.length > (x?.fresh ? 0 : 1) ? chipsOf(L, 'new:' + (x.step ? `s:${x.g.id}|${x.step.id}` : 'c:' + x.item)) : '') + it[1] + (!x && words ? `<p>What you had written is kept here.</p><p class="said">${esc(words)}</p><p><button class="btn" data-copy="${esc(words)}">Copy it</button></p>` : '') + (x && !x.fresh ? `<p class="thbar">${threadBar(id)}</p>` : '');
   B.querySelectorAll('.threads button').forEach(c => c.toggleAttribute('aria-current', c.dataset.item === 'thread:' + id));
-  e.querySelector('footer').hidden = !x; sayBox.placeholder = x?.fresh ? 'Ask, or say what to change' : 'Reply in this thread'; const go = $('[data-sendth]'); go.textContent = x && !x.step && busyHere({ th: x }) ? 'Stop' : 'Send'; go.disabled = sending.has(id);
+  e.querySelector('footer').hidden = !x; sayBox.placeholder = x?.fresh ? 'Ask, or say what to change' : 'Reply in this thread'; const go = $('[data-sendth]'); go.textContent = busy ? 'Stop' : 'Send'; go.disabled = sending.has(id);
   const T = B.querySelectorAll('.turn'); B.scrollTop = T.length && (fresh || T.length !== n) ? T[T.length - 1].offsetTop - 8 : fresh ? 0 : y;
-  if (fresh) { if (inTh) note = ''; drawAsk(); sayBox.value = drafts['th:' + id] || ''; sizeTh(); focusTh(); showPin(); }
+  if (fresh) { sayBox.value = words; sizeTh(); focusTh(); showPin(turned); }
 }
-/** The marked place stays in sight when the panel takes some of the room. */
-function showPin() { const p = paneNow()?.querySelector('.pin[aria-current]') || [...document.querySelectorAll('.pane .mark:not([hidden])')].at(-1), s = p?.closest('#side, .fit')?.getBoundingClientRect(), r = p?.getBoundingClientRect(); if (s && (r.top < s.top + 60 || r.bottom > Math.min(s.bottom, innerHeight) - 8)) p.scrollIntoView({ block: 'center' }); }
+const mover = box => box.scrollHeight > box.clientHeight + 1 ? box : document.scrollingElement; // on a phone a page scrolls as a whole
+/** The marked place stays in sight when the panel takes some of the room. On a small screen, so does the picture or diagram itself when the panel opens. */
+function showPin(opening) {
+  const low = opening && small() && !roomy, p = paneNow()?.querySelector('.pin[aria-current]') || [...document.querySelectorAll('.pane .mark:not([hidden])')].at(-1), e = p || low && (paneNow() || !max && /^view:[^|]*\|[^|]*\|./.test(threadAt(V.th)?.item) && $('#stage')), box = e ? e.closest('#side, .fit, #page') : null; if (!box) return; const s = box.getBoundingClientRect(), r = e.getBoundingClientRect(), by = mover(box);
+  const end = Math.min(s.bottom, innerHeight, small() ? $('#th').getBoundingClientRect().top : innerHeight), top = by !== box ? 8 : s.top + (box.id === 'side' ? 60 : 8);
+  if (p) { if (r.top < s.top + 60 || r.bottom > end - 8) p.scrollIntoView({ block: 'center' }); } else if (Math.min(r.bottom, end) - Math.max(r.top, top) < Math.min(r.height, end - top) - 8) by.scrollTop += r.top - top;
+  return true;
+}
 /** Open, switch or close the panel and nothing else. What was at the top of the page stays there, though the page got narrower or wider. */
 function turn(old) {
-  const s = V.item ? $('#side') : $('#page'), y = s.scrollTop, top = s.getBoundingClientRect().top + (V.item ? 60 : 0), leaf = y && [...s.querySelectorAll('#inside *, #body *')].find(e => { const r = e.getBoundingClientRect(); return !e.children.length && r.height && r.bottom > top; }), e = leaf && leaf.closest('svg')?.parentElement || leaf /* a diagram is drawn again */, a = e && e.getBoundingClientRect(), key = bareUrl(urlOf(V));
-  drawTh(); if (e?.isConnected && !old !== !V.th) { const b = e.getBoundingClientRect(); s.scrollTop = !V.th && held?.key === key && held.now === y ? held.y : y + b.top - (a.top > top ? a.top : top - (top - a.top) / a.height * b.height); held = V.th ? { key, y, now: s.scrollTop } : null; showPin(); }
-  const L = [...document.querySelectorAll(`[data-item="${CSS.escape('thread:' + (V.th || old))}"]`)].filter(x => x.offsetParent && !x.closest('#th')), from = L.at(-1); if (!V.th) from?.focus({ preventScroll: true }); else if (hand() && !old && L.every(x => x.getBoundingClientRect().bottom > $('#th').getBoundingClientRect().top)) from?.scrollIntoView({ block: 'nearest' }); // the panel came up over what was pressed
+  const s = V.item ? $('#side') : $('#page'), y = s.scrollTop, top = s.getBoundingClientRect().top + (V.item ? 60 : 0), leaf = y && [...s.querySelectorAll('#inside *, #body *')].find(e => { const r = e.getBoundingClientRect(); return !e.children.length && r.height && r.bottom > top; }), e = leaf && leaf.closest('svg')?.parentElement || leaf /* a diagram is drawn again */, a = e && e.getBoundingClientRect(), key = bareUrl(urlOf(V)), by = mover(s), was = by.scrollTop; let seen = false;
+  drawTh(); if (!old !== !V.th) {
+    const b = e?.isConnected && e.getBoundingClientRect(); if (!V.th && held?.key === key && held.now === was) by.scrollTop = held.y; else if (b) s.scrollTop = y + b.top - (a.top > top ? a.top : top - (top - a.top) / a.height * b.height);
+    seen = showPin(!!V.th); held = V.th ? { key, y: was, now: by.scrollTop } : null;
+  }
+  const L = [...document.querySelectorAll(`[data-item="${CSS.escape('thread:' + (V.th || old))}"]`)].filter(x => x.offsetParent && !x.closest('#th')), from = L.at(-1); if (!V.th) from?.focus({ preventScroll: true }); else if (small() && !old && !seen && L.every(x => x.getBoundingClientRect().bottom > $('#th').getBoundingClientRect().top)) from?.scrollIntoView({ block: 'nearest' }); // the panel came up over what was pressed
 }
 async function sendTh(say = '', typed = false) {
-  const id = V.th, x = threadAt(id), text = say || sayBox.value.trim(); if (!x || sending.has(id)) return; note = ''; inTh = true;
-  const stop = !x.step && busyHere({ th: x }), t = x.fresh ? names[id] ||= crypto.randomUUID().slice(0, 8) : x.t, real = x.step ? `s:${x.g.id}|${x.step.id}|${t}` : 'c:' + t, k = 'th:' + id; if (stop && typed) note = 'Still answering. Send this when it is done.'; if (stop ? typed : !text) return drawAsk();
+  const id = V.th, x = threadAt(id), text = say || sayBox.value.trim(); if (!x || sending.has(id)) return; note = ''; inTh = true; if (document.activeElement !== sayBox) focusTh(!say); // before the button is disabled, or the next words typed go nowhere
+  const stop = !x.step && busyHere({ th: x }), t = x.fresh ? names[id] ||= crypto.randomUUID().slice(0, 8) : x.t, real = x.step ? `s:${x.g.id}|${x.step.id}|${t}` : 'c:' + t, k = 'th:' + id; if (stop && typed) note = WAIT; if (stop ? typed : !text) return drawAsk();
   const raw = sayBox.value; sending.add(id); note = stop ? '' : 'Sending...'; drawAsk(); drawTh(); let bad = '';
-  try { await (stop ? post('/api/stop', { t }) : x.step ? post('/api/step/ask', { id: x.g.id, n: x.step.id, t, text }) : post('/api/ask', { text, about: x.about, item: x.item, t })); } catch (e) { bad = e.message; }
+  try { await (stop ? post('/api/stop', { t }) : x.step ? post('/api/step/ask', { id: x.g.id, n: x.step.id, t, text }) : post('/api/ask', { text, about: x.about, item: x.item, t })); } catch (e) { bad = /app restarted/.test(e.message) ? `The app restarted.${stop ? '' : ' Press Send again.'}` : e.message; }
   version = ''; await refresh(true); sending.delete(id);
   if (bad && !(x.fresh && threadAt(real))) { if (V.th !== id) return toast(`Your message about "${x.about || 'this'}" was not sent, and is kept in its thread. ${bad}`); note = bad; drawAsk(); return drawTh(); } // for a new thread, only the reply may have been lost
   if (V.th === id) note = ''; if (!stop) { const has = drafts[k] || '', left = !say && has.startsWith(raw) ? has.slice(raw.length).trimStart() : has; /* what was typed meanwhile */ delete drafts[k]; delete names[id]; if (left) drafts['th:' + real] = left; if (V.th === id) { sayBox.value = left || ''; sizeTh(); } }
   drawAsk(); if (V.th === id) real === id ? drawTh() : go({ th: real }, history.state, true);
+  if (!bad && updated) { await refresh(); toast('Sent. The app was updated, so reload this page to see the answer.'); } // it reloads by itself when nothing else is half written
 }
 for (const on of ['resize', 'scroll']) visualViewport?.addEventListener(on, () => { const v = visualViewport, kb = (v.scale === 1 ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0) + 'px'; if (document.body.style.getPropertyValue('--kb') !== kb) { document.body.style.setProperty('--kb', kb); if (V.th) showPin(); } }); // the phone's keyboard pushes the panel up
 
@@ -1015,8 +1027,8 @@ document.addEventListener('click', async e => {
   else if ('ms' in d) { openMs[d.ms] = !d.o; draw(); }
   else if ('more' in d) { more++; draw(); }
   else if ('closethread' in d) { await act('/api/thread', { t: d.closethread, done: !!d.done }, b); if (d.done && !note) V.th ? closeTh() : leave(); }
-  else if ('say' in d) { $('#ask textarea').value = d.say; aside = true; submit(); }
-  else if ('fill' in d) { const t = $('#ask textarea'); t.value = d.fill; t.focus(); t.setSelectionRange(t.value.length, t.value.length); }
+  else if ('say' in d) { const i = $('#ask textarea'), was = [i.value, aim], hid = V.th; i.value = d.say; if (hid) aim = ''; aside = true; await submit(); if (hid) { [i.value, aim] = was; } }
+  else if ('fill' in d) toAsk(d.fill);
   else if ('act' in d || 'drop' in d) { const id = d.act || d.drop; b.disabled = true; try { await post('/api/act', { id, send: !!d.act, text: $(`[data-draft="${id}"]`)?.value }); } catch (x) { note = x.message; } delete drafts[id]; await refresh(); }
   else if ('edittool' in d) { await act('/api/edit', { tool: d.edittool, args: JSON.parse(d.args) }, b); if (note) return; if ('close' in d) leave(); else if ('next' in d) document.querySelector('.gs:not(.done)')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); toast(); }
   else if ('lift' in d) await act('/api/hold', { p: d.of, feature: d.lift, on: false }, b);
@@ -1066,7 +1078,7 @@ document.addEventListener('click', async e => {
   else if ('shut' in d) V.th ? closeTh() : leave();
   else if ('big' in d) { landed = ''; back = 4; go({ big: !!d.big }); }
   else if ('back' in d) { const s = $('#side'), h = s.scrollHeight; back += 8; draw(); s.scrollTop += s.scrollHeight - h; }
-  else if ('answer' in d) { const i = $('#ask textarea'); i.value = d.answer; grow(); i.focus(); note = 'Press Send to answer.'; drawAsk(); }
+  else if ('answer' in d) toAsk(d.answer, 'Press Send to answer.');
   else if ('copy' in d) { await navigator.clipboard.writeText(d.copy); b.textContent = 'Copied'; }
 });
 
@@ -1110,7 +1122,7 @@ const drafts = {}, redraft = () => document.querySelectorAll('[data-draft]').for
 document.addEventListener('change', e => { const t = e.target; if (t.dataset.value) { const [n, k] = t.dataset.value.split(':'); post('/api/step/value', { id: t.dataset.id, n, k: +k, v: t.value }).catch(() => {}); } });
 document.addEventListener('input', e => { if (e.target.dataset.draft) drafts[e.target.dataset.draft] = e.target.value; });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.pinbox textarea')) { e.preventDefault(); return sendPin(e.target.closest('.pane').dataset.pane); } if (e.key === 'Enter' && !e.shiftKey && e.target.matches('#ask textarea, .askstep textarea, #th footer textarea') && !e.isComposing) { e.preventDefault(); if (e.target.closest('#th')) return sendTh('', true); e.target.closest('.askstep') ? e.target.nextElementSibling.click() : submit(); } });
-let timer = 0;
+let timer = 0, updated = false;
 async function refresh(now = false) { // now: even while something is selected or written, because draw() puts the cursor back
   clearTimeout(timer);
   try {
@@ -1118,7 +1130,7 @@ async function refresh(now = false) { // now: even while something is selected o
     if (r.status === 200) {
       const next = await r.json(), first = !D, sel = getSelection();
       const typing = floating || $('#ask textarea').value || Object.values(drafts).some(Boolean) || document.activeElement?.closest('#term');
-      if (D && D.build !== next.build && !typing) return location.reload(); // the app was updated, and old page code may not fit what it sends
+      if (D && D.build !== next.build) { if (!typing) return location.reload(); updated = true; ({ token: D.token } = next); } // the app was updated, and old page code may not fit what it sends. What is half written can still be sent
       if (first || D.build === next.build && ((now || (!sel || sel.isCollapsed) && !document.activeElement?.dataset.draft) && !drag)) {
         if (D && D.topics[0]?.id + D.topics.length + D.decisions.length !== next.topics[0]?.id + next.topics.length + next.decisions.length) past = null;
         const lost = D && Object.entries(next.inbox.going).find(([id, g]) => g.error && !D.inbox.going[id]?.error);
