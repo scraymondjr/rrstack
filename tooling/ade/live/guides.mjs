@@ -36,7 +36,7 @@ const DRAW = `ObjC.import('AppKit'); ObjC.import('CoreImage'); function run([tex
 export const drawQr = (url, once = false) => { if (!drawn.has(url)) drawn.set(url, new Promise((ok, no) => execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', DRAW, url], { timeout: 20_000, maxBuffer: 8e6 }, (e, out) => e ? no(e) : ok(Buffer.from(out.trim(), 'base64')))).catch(e => { drawn.delete(url); throw e; })); const q = drawn.get(url); if (once) drawn.delete(url); return q; };
 
 /** A command without the prompts in front of it. Odd spaces stay, because a shell reads them as part of a word. */
-export const bare = c => c.replace(/^(?:[ \t\r\n]|!|\$(?=[ \t]))+|[ \t\r\n]+$/g, '');
+export const bare = c => c.replace(/^(?:[ \t\r\n]|!|\$(?=[ \t]))+|(?<![ \t\r\n])[ \t\r\n]+$/g, '');
 const ODD = /(?![ \t])[\p{C}\p{Z}\p{DI}\u2800]/u; // control, hidden, and spaces that only look like one
 const BLOCK = /(?:^|[;&|({])\s*(?:if|then|elif|else|fi|for|while|until|do|done|case|esac)(?![^\s;&|()])/;
 const SHIFTS = /^(?:(?:cd|pushd|popd|export|unset|source|\.|alias|set|umask|exec|trap)(?!\S)|\w+\+?=(?:\(|.*\$\(|\S*(?:\s+\w+\+?=\S*)*$))/;
@@ -44,12 +44,14 @@ const SHIFTS = /^(?:(?:cd|pushd|popd|export|unset|source|\.|alias|set|umask|exec
 const plain = line => line.replace(/\\.|'[^']*'|"(?:\\.|[^"\\])*"|(?<=^|\s)#.*/g, x => x[0] === '#' ? '' : '_').trim();
 /** For each part of a line, whether it changes the shell for what comes after, such as its folder. */
 const shifts = line => plain(line).replace(/\$\([^()]*\)|`[^`]*`/g, '_').split(/[;&|{\n]+|(?<!\S)(?:do|then|else)\s/).map(c => c.trim()).filter(Boolean).map(c => SHIFTS.test(c));
+/** Whether a line of plain text looks like a command that does so, and not like a sentence such as "set the region first." */
+const typed = text => { const c = plain(text), n = c.split(/\s+/).length; return SHIFTS.test(c) && !/\w[.,;:!?](?:\s|$)/.test(c) && (n < 3 || n === 3 && /[-=/$~]/.test(c)); };
 /** Whether a line can be a command by itself. Not a shell parser: when unsure, it says no. */
 function complete(line) {
   const c = plain(line), n = x => c.split(x).length - 1;
   return !/['"]|^[|&]|(?:&&|\|&?|\\)$/.test(c) && !line.includes('<<') && n('`') % 2 === 0 && n('(') === n(')') && n('{') === n('}') && !BLOCK.test(c);
 }
-/** Tells whether a command stands whole in a text: a line in a code block, a line after a prompt, or a full piece of inline code. A part of one can do something else entirely. True: it can run alone. False: it is whole, but only changes the shell or comes after a command that did. */
+/** Tells whether a command stands whole in a text: a line in a code block for a shell, a line after a prompt, or a full piece of inline code. A part of one can do something else entirely. True: it can run alone. False: it is whole, but only changes the shell or comes after a command that did. */
 export function wrote(source) {
   const all = new Map(), L = source.split(/\r?\n/), flat = c => bare(c).replace(/[ \t]+/g, ' '), wide = s => s.replace(/\t/g, '    ').length; let prose = '', moved = false;
   const add = (lines, sure = true) => { const C = lines.map(bare).filter(c => c && c[0] !== '#'), ok = sure && C.every(complete); for (const c of C) { // one unfinished line, and none of them counts
@@ -58,17 +60,17 @@ export function wrote(source) {
   } };
   const spans = () => { const found = [], rest = prose.replace(/(?<!`)(`+)(?!`)([^]*?[^`])\1(?!`)/g, (m, t, c) => { found.push(c); return ''; }); for (const c of found) add([c], !rest.includes('`')); prose = ''; };
   for (let i = 0; i < L.length; i++) {
-    const at = L[i].match(/^(?:[ \t]*(?:>|(?:[-*+]|\d+[.)])[ \t]))*[ \t]*/)[0], text = L[i].slice(at.length), fence = text.match(/^(`{3,}|~{3,})[^`]*$/)?.[1]; // what a quote or a list puts in front
+    const at = L[i].match(/^(?:[ \t]*(?:>|(?:[-*+]|\d+[.)])[ \t]))*[ \t]*/)[0], text = L[i].slice(at.length), [, fence, lang] = text.match(/^(`{3,}|~{3,})([^`]*)$/) || []; // what a quote or a list puts in front
     const quote = new RegExp(`^(?:[ \\t]*>){${at.split('>').length - 1}}`), inner = l => l.replace(quote, '');
     if (fence) {
       const ends = l => { const t = l.trim(); return t.length >= fence.length && t === fence[0].repeat(t.length) && wide(l.match(/^\s*/)[0]) <= wide(at) + 3; }, end = L.findIndex((l, k) => k > i && (!quote.test(l) || ends(inner(l))));
       if (end < 0 || !quote.test(L[end])) break; // never closed, so what is code is a guess
-      spans(); add(L.slice(i + 1, end).map(inner).join('\n').replace(/\\\n/g, '').split('\n')); i = end; // a command carried on over lines is one command
+      spans(); if (/^(?:sh|bash|zsh|shell|console|terminal)?(?:\s|$)/i.test(lang.trim())) add(L.slice(i + 1, end).map(inner).join('\n').replace(/\\\n/g, '').split('\n')); i = end; // a command carried on over lines is one command
     } else if (/^(?:!(?!\[)|\$[ \t])/.test(text)) {
       let c = text; while (c.endsWith('\\') && i + 1 < L.length) c = c.slice(0, -1) + inner(L[++i]);
       spans(); add([c], /^(?:!+|\$)[ \t]/.test(c));
-    } else if (!text || wide(at.match(/[ \t]*$/)[0]) > 3) { spans(); add([text], false); } // indented this far, it is code
-    else { if (/[^\s>]/.test(at)) spans(); if (SHIFTS.test(text)) { spans(); add([text], false); } prose += text + '\n'; }
+    } else if (!text || wide(at.match(/(?<![ \t])[ \t]*$/)[0]) > 3) { spans(); add([text], false); } // indented this far, it is code
+    else { if (/[^\s>]/.test(at)) spans(); if (typed(text)) { spans(); add([text], false); } prose += text + '\n'; }
   }
   spans(); return c => ODD.test(c) ? undefined : all.get(flat(c));
 }

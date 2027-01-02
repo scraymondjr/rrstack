@@ -77,6 +77,16 @@ test('after a command that changes the shell, such as its folder, no later comma
   for (const t of [`\`${R}\`\n\n! cd build\n\n\`${R}\``, `!cd build\n\n\`${R}\``, `    cd build\n\n\`${R}\``, `cd build\n\n\`${R}\``, `${fenced('for d in *; do cd $d; done')}\n\`${R}\``, `${fenced('cat <<EOF', 'x', 'EOF', 'cd build')}\n\`${R}\``]) assert.deepEqual(made(t, R), [[], [R]], t); // the same text again, or a change that is itself no whole command
   assert.deepEqual(made(`# Setup\n\nSet the folder first.\n${fenced('# cd build', B)}\n\`${R}\``, B, R), [[B, R], []]); assert.deepEqual(made(`! cd build\n\n\`${R}\``, 'rm -rf .', 'made up'), [[], []]); // what the agent did not write is still left out
 });
+test('only a code block for a shell has commands, and only a line that looks like a command takes Run from later ones', () => {
+  const block = (lang, ...L) => ['```' + lang, ...L, '```'].join('\n'), after = t => keeps(`${t}\n\nThen \`npm ci\`.`, 'npm ci');
+  for (const [lang, c] of [['ts', 'export const port = 3000'], ['env', 'PORT=3000'], ['python', 'import os'], ['JSON', 'cd build'], ['{.python}', 'import os'], ['text', 'cd build'], ['diff', 'rm -rf x']]) { assert.deepEqual(keeps(block(lang, c), c), [], lang); assert.deepEqual(after(block(lang, c)), ['npm ci'], lang); }
+  for (const lang of ['', 'sh', 'bash', 'zsh', 'shell', 'console', 'terminal', 'Bash', ' bash title="x"']) { assert.deepEqual(keeps(block(lang, 'npm test'), 'npm test'), ['npm test'], lang); assert.deepEqual(after(block(lang, 'cd build')), [], lang); }
+  for (const t of ['set the DNS record in Cloudflare', 'source of truth', 'set the region first.', 'set it.', 'First pick a region, then\nset the region first.', '- source of truth', 'export it, please']) assert.deepEqual(after(t), ['npm ci'], t);
+  for (const t of ['cd build', 'cd', 'cd ..', 'cd "my folder"', '. .env', 'source .env', 'export A=1', 'A=1', 'set -o pipefail', 'export A=1 B=2']) assert.deepEqual(after(t), [], t);
+});
+test('a command with a very long gap does not hold up the app', () => {
+  const c = 'echo a' + ' '.repeat(100_000) + 'b', t = performance.now(); assert.deepEqual(keeps(fenced(c), c), [c]); for (const x of ['> x', '```bash', 'x']) keeps(' '.repeat(100_000) + x + ' '.repeat(100_000) + '`', 'x'); assert.ok(performance.now() - t < 1000);
+});
 test('a plain line of a message is not a command, unless it is in a code block or has a prompt', () => {
   const c = 'rm -rf node_modules will wipe the deps, so do not do that yet'; assert.deepEqual(keeps(`Careful.\n${c}\n\n    ${c}`, c), []);
   assert.deepEqual(keeps('! npm ci\n$ npm test\n1. ! fly auth login\n\n! fly secrets set \\\n  A=1', 'npm ci', 'npm test', 'fly auth login', 'fly secrets set A=1'), ['npm ci', 'npm test', 'fly auth login', 'fly secrets set A=1']);
