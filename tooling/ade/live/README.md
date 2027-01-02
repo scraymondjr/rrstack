@@ -78,7 +78,7 @@ Settle each of these before merging is turned on. While the ADE only shows what 
 | Knowledge subjects and map areas | Worked out by a small Claude model from the records above. A map made without a feature list says it is a draft. |
 | Pull requests | `gh` |
 | Work on this Mac | Git in the repo's folder and each of its worktrees, and `gh` for pull requests |
-| Diagrams | `.excalidraw` files, drawn in the page |
+| Diagrams | `.excalidraw` files, drawn in the page, with "how it fits together" first. Nothing under `docs/pr/` counts, because it shows one pull request. The ADE's own are in [`../docs`](../docs/README.md) |
 | Inventory: services | Hosting set up in the repo (`wrangler`, `vercel.json`, `fly.toml` and others), and services you or an agent wrote down |
 | Inventory: Cloudflare account | `account_id` in the product's wrangler file, else who `wrangler whoami` says is signed in on this computer. Only account names and IDs are kept |
 | Inventory: plan, and other accounts | Only what you or an agent wrote down. Otherwise "Not known" |
@@ -155,7 +155,20 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 - **Cloudflare:** the product's own installed wrangler, run by this Node from an empty folder, or else the `wrangler` on this computer. One committed to the repo is never run, and nothing is downloaded, installed or signed in to. Signed in to one account says so, without claiming the product is deployed there. Signed in to several, it lists them and says it does not know which.
 - **Writing one down:** tell an assistant, or press **Write down a service**. It uses `record_service` and `remove_service`, at once with Undo, kept in `~/.local/share/ade-live`. A value that looks like a key, token or password is refused. Agents get the same from `read_product`.
 
-**Why**, on a part of a diagram, says why it is there or was done that way, with the words it comes from and a link to that decision or chat. Parts with a known reason carry a small mark. Claude reads each diagram against the records once, when you first open it. It reads again when you open it after a change: at once if a reason shown no longer holds, 6 hours after the last reading if the diagram or a decision changed, and 24 hours after it if only chats did. A reason whose quote is not really in the record is thrown away, and a part with nothing on record says so (`why.mjs`).
+**Decisions**, a page on every product and on the chief of staff, is one list of what was decided (`decisions.mjs`), from the repo's own decision documents and from past chats. What still holds comes first.
+
+- **Three views:** All (newest first), By use case (then by requirement), and By session. The view and the words you typed are in the address. Typing also searches the full text of decisions in the repo.
+- **Each line** says who decided, when, where it is from, and which use cases it is for. "You, an agent on details" means you decided and left the rest to an agent, and counts as yours. Approving what an agent proposed is deciding. Anyone else is shown by name, and "Not said who" means the entry does not say. The date is the one written in the entry, or else when it was first committed.
+- **Links come from records:** lines such as `**Use cases:**`, `**Replaces:**` and `**Changes:**` ([format](../../../core/skills/product-model/reference/format.md)), or else IDs in the text that exist in that product. "UC-40 to UC-42" counts every one between. Inline code, file paths and quotes do not count, except a quote that says this entry was replaced. Replaced decisions stay, and link both ways.
+- **What counts as replaced:** best are the exact lines `**Use cases:**`, `**Replaces:**` and `**Changes:**`.
+  - Only a statement with nothing left over replaces a decision, such as "Supersedes D-7." or "Status: Superseded by D-39".
+  - Anything that limits it, such as "for phones", means it still holds and is partly changed. Words that doubt, plan or deny it only say "Mentioned with".
+  - An entry that is proposed, a draft, rejected or withdrawn replaces nothing. When unsure, a decision still holds.
+- **In both the repo and a chat:** shown once, as the repo's entry with its chat linked, when the chat decision plainly records that one entry (its ID and its words), or when the message it was made in committed that one entry and made no other decision. When unsure, both are shown. This is checked behind the page, so after a start both can show for a moment.
+- **Long logs:** up to 1,000 decisions for each product. Past that the newest are kept, and the page says how many are not shown. A log that is not there or cannot be read is named. Full texts are read only when opened.
+- **From elsewhere:** a use case lists its decisions, and so does a session. Agents and the chief of staff get the same list with `decisions`, 120 at a time with the full counts, and can ask for those that name no use case.
+
+**Why**, on a part of a diagram, says why it is there or was done that way, with the words it comes from and a link to that decision or chat. Parts with a known reason carry a small mark. Claude reads each diagram against the records once, when you first open it. It reads again when you open it after a change: at once if the diagram or a decision changed and a reason shown no longer holds, 6 hours after the last reading if the diagram or a decision changed, and 24 hours after it if only chats did. A reason whose quote is not really in the record is thrown away, and a part with nothing on record says so (`why.mjs`).
 
 **A past topic or decision** says what it was and how it ended, what came of it, and what was said (`past.mjs`). Press an exchange to read it in full, with the messages around it. This works for closed chats too.
 
