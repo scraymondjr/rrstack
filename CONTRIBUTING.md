@@ -44,7 +44,9 @@ GitHub Actions runs those checks on push and pull request. CI passes `secrets.RR
 
 ## Pull request review
 
-[REVIEW.md](REVIEW.md) is the rubric and the merge policy. When `scraymondjr` opens, reopens, or marks ready a pull request from a branch in this repository, or pushes to it, `.github/workflows/claude-review.yml` runs Claude Code against that rubric. `scraymondjr` can comment `@claude` in the conversation for another review. An `@claude` in an inline review comment does not start one, and neither does anyone else's comment. The review is posted as one comment that ends in a `review-verdict` block. Fork pull requests are not reviewed.
+[REVIEW.md](REVIEW.md) is the rubric and the merge policy. When `scraymondjr` opens, reopens, or marks ready a pull request from a branch in this repository, or pushes to it, `.github/workflows/claude-review.yml` runs Claude Code against that rubric. Pull requests by `scjr-grok-bot[bot]` are reviewed the same way, but never merge automatically. `scraymondjr` can comment `@claude` in the conversation for another review. An `@claude` in an inline review comment does not start one, and neither does anyone else's comment. The review is posted as one comment that ends in a `review-verdict` block. Fork pull requests are not reviewed.
+
+The result is also the commit status `claude-review`. Do not merge until it is `success` on the head commit. Its description says what to do next, and [REVIEW.md](REVIEW.md#status-on-the-commit) lists every state.
 
 `.github/workflows/merge-gate.yml` then squash-merges the pull request if it is low risk and everything passed. Low risk means Markdown docs and skill text only. Anything else stays open for the owner, and the job summary of the `merge-gate` run says why.
 

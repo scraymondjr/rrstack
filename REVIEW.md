@@ -2,9 +2,23 @@
 
 This is the rubric for pull request review on this repository. Claude Code follows it when it reviews. `bin/merge-gate` applies the merge policy at the end.
 
-`.github/workflows/claude-review.yml` reviews a pull request by `scraymondjr` from a branch in this repository when it is opened, reopened, marked ready, or gets new commits. Drafts wait. `scraymondjr` can also comment `@claude` to ask for another review. That comment is the brief: it can state the intent, what is out of scope, and a risk floor. Without a brief, the stated intent is the pull request description.
+`.github/workflows/claude-review.yml` reviews a pull request by `scraymondjr` from a branch in this repository when it is opened, reopened, marked ready, or gets new commits. Drafts wait. In this repository only, it also reviews pull requests by `scjr-grok-bot[bot]` the same way; they never merge automatically. `scraymondjr` can also comment `@claude` to ask for another review. That comment is the brief: it can state the intent, what is out of scope, and a risk floor. Without a brief, the stated intent is the pull request description.
 
 Claude reads this file and the diff, then writes one review that ends with the verdict block below. The workflow posts it as a comment. Claude does not push, comment, or merge.
+
+## Status on the commit
+
+`.github/workflows/claude-review-status.yml` posts the commit status `claude-review` on the reviewed commit, in this repository only. A ruleset can require it. It links to the review run, and the newest review of a commit decides.
+
+| Status | When | What to do |
+| --- | --- | --- |
+| `pending` | A review is waiting or running | Wait |
+| `success` | The verdict is a valid `approve`, at any risk | Nothing |
+| `failure` | The verdict is `changes-requested`, or its block is not valid | Push a fix, or comment `@claude` with a brief on why the finding is wrong |
+| `error` | The review did not finish, or the review secret is missing | Comment `@claude` |
+| none | The pull request is a draft, from a fork, or by any other author | `scraymondjr` comments `@claude` |
+
+A fork is never reviewed. After an `@claude` comment its status is `error`, and the commits have to be pushed to a branch in this repository.
 
 A risk floor in a brief is a hint. The floors in this file are the minimum. Use the higher of the two, then raise the risk when a rule below says to.
 
@@ -97,7 +111,7 @@ findings:
 
 ## Merge policy
 
-`.github/workflows/merge-gate.yml` runs `bin/merge-gate` each time `ci` or `claude-review` finishes. It squash-merges only when all of these are true for the current head commit:
+`.github/workflows/merge-gate.yml` runs `bin/merge-gate` each time `ci`, `claude-review`, or `claude-review-status` finishes. It squash-merges only when all of these are true for the current head commit:
 
 - the pull request is open, not a draft, has base `main`, and has no conflicts
 - the author is `scraymondjr` and the head branch is in this repository
@@ -106,6 +120,7 @@ findings:
 - the Claude review of that exact commit has a valid verdict block with `verdict: approve` and `risk: low`
 - no newer Claude review of it is waiting, running, or failed
 - every changed path passes the low-risk path check, counting both sides of a rename
+- in this repository, the `claude-review` status is `success`; until it is posted the gate waits, then runs again
 
 Anything else, `medium` included, stays open for the owner. The job summary of the `merge-gate` run says why. A skipped review, such as when the secret is missing, is not an approval.
 
@@ -121,3 +136,4 @@ Repositories set up by `bin/enroll-repos` run the same gate with these differenc
 - Low risk is only `README.md` files and Markdown under `docs/`. Agent instructions, skills, commands, hooks, prompts, scripts, `REVIEW.md`, and license files are never low risk, also inside those folders.
 - Every CI workflow named in the caller file must have a passing push run on the exact commit.
 - The base is that repository's default branch.
+- There is no `claude-review` status, and only pull requests by `scraymondjr` are reviewed automatically.

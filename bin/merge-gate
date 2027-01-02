@@ -2,6 +2,7 @@
 """Pick the pull request Claude reviews, and squash-merge the low-risk ones.
 
     bin/merge-gate review-target   # .github/workflows/claude-review.yml
+    bin/merge-gate review-status   # .github/workflows/claude-review-status.yml, rrstack only
     bin/merge-gate merge           # .github/workflows/merge-gate.yml
     bin/merge-gate --self-test
 
@@ -26,6 +27,7 @@ script through the API or the environment, never through a shell command.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import io
 import json
 import os
@@ -36,15 +38,21 @@ import time
 import zipfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 
 OWNER = "scraymondjr"
 HOME_REPO = "scraymondjr/rrstack"
+# Reviewed automatically in HOME_REPO, but never merged automatically.
+REVIEW_ONLY_AUTHOR = "scjr-grok-bot[bot]"
 BASE = os.environ.get("DEFAULT_BRANCH", "main")
 OPT_OUT_LABEL = "no-automerge"
 # Paths separated by spaces. Every one must pass.
 CI_WORKFLOWS = os.environ.get("CI_WORKFLOWS", ".github/workflows/ci.yml").split()
 REVIEW_WORKFLOW = ".github/workflows/claude-review.yml"
+STATUS_WORKFLOW = ".github/workflows/claude-review-status.yml"
+# The commit status that a ruleset in HOME_REPO can require.
+STATUS_CONTEXT = "claude-review"
 # Both events always run the workflow file on the default branch.
 REVIEW_EVENTS = {"workflow_run", "issue_comment"}
 ARTIFACT_PREFIX = "claude-verdict-"
@@ -121,20 +129,41 @@ def change_problems(changes: list[tuple[str, str, str]], repo: str) -> list[str]
     return problems
 
 
+def parse_verdict(text: str) -> tuple[str, str, str | None]:
+    """(verdict, risk, why the block is not valid). An invalid block never approves."""
+    fences = len(FENCE_RE.findall(text))
+    match = VERDICT_RE.search(text)
+    if fences != 1 or match is None:
+        return "changes-requested", "high", f"Claude's verdict block is missing, malformed, or duplicated ({fences} found)"
+    verdict, risk, _, findings = match.groups()
+    if verdict == "approve" and re.search(r"^- (?:blocker|major):", findings, re.M):
+        return "changes-requested", "high", "Claude's verdict approves despite a blocker or major finding"
+    return verdict, risk, None
+
+
 def verdict_problem(text: str | None) -> str | None:
     """Why this review is not a low-risk approval, or None when it is."""
     if text is None:
         return "no finished Claude review of this commit"
-    fences = len(FENCE_RE.findall(text))
-    match = VERDICT_RE.search(text)
-    if fences != 1 or match is None:
-        return f"Claude's verdict block is missing, malformed, or duplicated ({fences} found)"
-    verdict, risk, _, findings = match.groups()
-    if verdict != "approve" or risk != "low":
-        return f"Claude's verdict is {verdict} with {risk} risk"
-    if re.search(r"^- (?:blocker|major):", findings, re.M):
-        return "Claude's verdict approves despite a blocker or major finding"
-    return None
+    verdict, risk, problem = parse_verdict(text)
+    if problem is None and (verdict != "approve" or risk != "low"):
+        problem = f"Claude's verdict is {verdict} with {risk} risk"
+    return problem
+
+
+def review_result(run: dict, text: str | None, has_token: bool) -> tuple[str, str] | None:
+    """(state, description) of the commit status for one review run, or None if it reviewed nothing."""
+    if run["status"] != "completed":
+        return "pending", "Claude is reviewing this commit. Wait for the result before you merge."
+    if run["conclusion"] != "success":
+        return "error", f"The review did not finish ({run['conclusion']}). Comment @claude to try again."
+    if text is None:
+        return None if has_token else ("error", "The review secret is missing. Set it up as in CONTRIBUTING.md, then comment @claude.")
+    verdict, risk, problem = parse_verdict(text)
+    if verdict == "approve":
+        return "success", f"Claude approved this commit at {risk} risk. The review needs nothing more."
+    what = "The verdict block is not valid" if problem else "Claude requested changes"
+    return "failure", f"{what}. Push a fix, or comment @claude with a brief on why the finding is wrong."
 
 
 def ci_problem(runs: list[dict], sha: str, repo: str, workflows: list[str] = CI_WORKFLOWS) -> str | None:
@@ -164,10 +193,10 @@ def ci_problem(runs: list[dict], sha: str, repo: str, workflows: list[str] = CI_
     return None
 
 
-def is_review_run(run: dict, repo: str) -> bool:
-    """True when the run used the default branch's claude-review.yml in this repository."""
+def is_review_run(run: dict, repo: str, path: str = REVIEW_WORKFLOW) -> bool:
+    """True when the run used the default branch's claude-review.yml, or `path`, in this repository."""
     return (
-        run["path"] == REVIEW_WORKFLOW
+        run["path"] == path
         and run["event"] in REVIEW_EVENTS
         and run["head_branch"] == BASE
         and run["repository"]["full_name"] == repo
@@ -199,18 +228,23 @@ def newer_review_problem(runs: list[dict], repo: str, number: int, sha: str, app
     return None
 
 
-def eligibility_problems(pr: dict, repo: str) -> list[str]:
-    """Problems shared by automatic review and merge."""
+def eligibility_problems(pr: dict, repo: str, authors: tuple[str, ...] = (OWNER,)) -> list[str]:
+    """Problems shared by automatic review and merge. Only a review may pass more `authors`."""
     problems = []
     if pr["state"] != "open":
         problems.append("the pull request is not open")
     if pr["draft"]:
         problems.append("the pull request is a draft")
-    if pr["user"]["login"] != OWNER:
-        problems.append(f"the author is not {OWNER}")
+    if pr["user"]["login"] not in authors:
+        problems.append(f"the author is not {' or '.join(authors)}")
     if (pr["head"]["repo"] or {}).get("full_name") != repo:
         problems.append("the head branch is not in this repository")
     return problems
+
+
+def review_problems(pr: dict, repo: str) -> list[str]:
+    """Every reason not to review this pull request automatically."""
+    return eligibility_problems(pr, repo, (OWNER, REVIEW_ONLY_AUTHOR) if repo == HOME_REPO else (OWNER,))
 
 
 def merge_problems(
@@ -279,9 +313,24 @@ def find_review(repo: str, sha: str) -> tuple[dict | None, str | None]:
             continue
         if run["conclusion"] != "success" or artifact["expired"]:
             return run, None
-        archive = zipfile.ZipFile(io.BytesIO(gh(f"repos/{repo}/actions/artifacts/{artifact['id']}/zip")))
-        return run, archive.read("review.md").decode("utf-8", "replace")
+        return run, read_review(repo, artifact)
     return None, None
+
+
+def read_review(repo: str, artifact: dict) -> str:
+    archive = zipfile.ZipFile(io.BytesIO(gh(f"repos/{repo}/actions/artifacts/{artifact['id']}/zip")))
+    return archive.read("review.md").decode("utf-8", "replace")
+
+
+def verdict_artifacts(repo: str, run: dict) -> list[dict]:
+    """The verdict artifacts of one review run, newest first."""
+    artifacts = get_all(f"repos/{repo}/actions/runs/{run['id']}/artifacts", "artifacts")
+    return sorted((a for a in artifacts if a["name"].startswith(ARTIFACT_PREFIX)), key=lambda a: a["id"], reverse=True)
+
+
+def review_statuses(repo: str, sha: str) -> list[dict]:
+    """Our statuses on this commit, newest first. Anyone may read them while the repo is public."""
+    return [item for item in get_all(f"repos/{repo}/commits/{sha}/statuses") if item["context"] == STATUS_CONTEXT]
 
 
 def review_runs_since(repo: str, approved: dict) -> list[dict]:
@@ -338,7 +387,7 @@ def review_target() -> int:
         # The owner asked for this one, so a draft or another author is fine.
         pulls = [pr for pr in pulls if pr["state"] == "open" and (pr["head"]["repo"] or {}).get("full_name") == repo]
     else:
-        pulls = [pr for pr in open_pulls(repo, os.environ["HEAD_SHA"]) if not eligibility_problems(pr, repo)]
+        pulls = [pr for pr in open_pulls(repo, os.environ["HEAD_SHA"]) if not review_problems(pr, repo)]
     if not pulls:
         summarize("No review: the pull request is closed, a draft, from a fork, by another author, or has a newer commit.")
         return 0
@@ -351,6 +400,60 @@ def review_target() -> int:
         )
         return 0
     append_env_file("GITHUB_OUTPUT", f"number={pr['number']}\nsha={pr['head']['sha']}")
+    return 0
+
+
+def review_status() -> int:
+    """Post the `claude-review` status for the commit that the review run RUN_ID is about."""
+    repo = os.environ["GITHUB_REPOSITORY"]
+    has_token = os.environ.get("HAS_TOKEN") == "true"
+    own = get(f"repos/{repo}/actions/runs/{int(os.environ['RUN_ID'])}")
+    # A pull request can add its own workflow called claude-review, so check where the run came from.
+    title = re.fullmatch(r"claude-review (?:#([0-9]+)|([0-9a-f]+))", own["display_title"])
+    if not is_review_run(own, repo) or not title or (title[1] and (own["actor"] or {}).get("login") != OWNER):
+        summarize("No status: this is not a review that the owner or an automatic run started.")
+        return 0
+
+    # The artifact names the reviewed commit. Without one, use the title, or the head of the named pull request.
+    names = [artifact["name"] for artifact in verdict_artifacts(repo, own)]
+    pulls = get_all(f"repos/{repo}/pulls?state=open")
+    asked = [pr for pr in pulls if title[1] and pr["number"] == int(title[1])]
+    fork = any((pr["head"]["repo"] or {}).get("full_name") != repo for pr in asked)
+    sha = names[0].removeprefix(ARTIFACT_PREFIX) if names else title[2] or (asked[0]["head"]["sha"] if asked else "")
+    if not SHA_RE.fullmatch(sha):
+        summarize("No status: there is no open pull request to post it on.")
+        return 0
+    reviewable = any(pr["head"]["sha"] == sha and not review_problems(pr, repo) for pr in pulls)
+    wanted = bool(names or (asked and (not fork or own["status"] == "completed")) or reviewable)
+
+    # Several of these jobs can run at once. Each one posts the result of the newest review it knows of, then
+    # looks again. So the last job to write always sees the others' statuses and corrects its own if it is older.
+    for _ in range(5):
+        posted = review_statuses(repo, sha)
+        links = [re.fullmatch(rf"https://github\.com/{repo}/actions/runs/([0-9]+)", item["target_url"] or "") for item in posted]
+        ids = {int(link[1]) for link in links if link} | ({own["id"]} if wanted else set())
+        runs = [run for run in (get(f"repos/{repo}/actions/runs/{run_id}") for run_id in ids) if is_review_run(run, repo)]
+        if not runs:
+            summarize("No status: this commit is a draft, from a fork, or by another author. The owner can comment `@claude`.")
+            return 0
+        runs.sort(key=started, reverse=True)
+        for run in runs:
+            artifacts = [a for a in verdict_artifacts(repo, run) if a["name"] == ARTIFACT_PREFIX + sha and not a["expired"]]
+            text = read_review(repo, artifacts[0]) if artifacts else None
+            result = review_result(run, text, has_token)
+            if result:
+                break
+        else:
+            # No run reviewed it. Do not leave it pending.
+            run = runs[0]
+            why = "Forks are not reviewed. Push the commits to a branch in this repository." if fork else ""
+            result = "error", why or "This commit was not reviewed. Comment @claude to review it."
+        state, description = result
+        if posted and (posted[0]["state"], posted[0]["description"], posted[0]["target_url"]) == (*result, run["html_url"]):
+            break
+        fields = {"state": state, "context": STATUS_CONTEXT, "description": description, "target_url": run["html_url"]}
+        gh("-X", "POST", f"repos/{repo}/statuses/{sha}", *(arg for item in fields.items() for arg in ("-f", "=".join(item))))
+    summarize(f"`{sha[:12]}`: {state}. {description}")
     return 0
 
 
@@ -367,11 +470,13 @@ def merge(repo: str, number: int, sha: str) -> bool:
 def run_gate() -> int:
     repo = os.environ["GITHUB_REPOSITORY"]
     run = get(f"repos/{repo}/actions/runs/{int(os.environ['RUN_ID'])}")
+    if is_review_run(run, repo, STATUS_WORKFLOW):
+        # It posted a status for the review run named in its title. Go on as if that review had just finished.
+        run = get(f"repos/{repo}/actions/runs/{int(run['display_title'].split()[-1])}")
     if run["path"] in CI_WORKFLOWS:
         shas = {run["head_sha"]}
     elif is_review_run(run, repo):
-        names = [item["name"] for item in get_all(f"repos/{repo}/actions/runs/{run['id']}/artifacts", "artifacts")]
-        shas = {name.removeprefix(ARTIFACT_PREFIX) for name in names if name.startswith(ARTIFACT_PREFIX)}
+        shas = {artifact["name"].removeprefix(ARTIFACT_PREFIX) for artifact in verdict_artifacts(repo, run)}
     else:
         shas = set()
     status = 0
@@ -392,6 +497,9 @@ def run_gate() -> int:
             # Read the pull request last, so labels and state are as fresh as possible.
             problems = merge_problems(get_pull(repo, number), sha, changes, ci_runs, review, repo)
             problems += [newer] if newer else []
+            # The ruleset refuses a merge before this status is posted. Posting it runs the gate again.
+            if not problems and repo == HOME_REPO and [s["state"] for s in review_statuses(repo, sha)[:1]] != ["success"]:
+                problems = [f"its `{STATUS_CONTEXT}` status is not `success` yet; the gate runs again when it is posted"]
             if not problems:
                 if merge(repo, number, sha):
                     append_env_file("GITHUB_OUTPUT", "merged=true")
@@ -401,7 +509,7 @@ def run_gate() -> int:
                 status = 1
             more = [f"and {len(problems) - 15} more"] if len(problems) > 15 else []
             summarize("\n".join([f"#{number} stays open for the owner:", ""] + [f"- {item}" for item in problems[:15] + more]))
-    if not found and is_review_run(run, repo) and run["conclusion"] != "success":
+    if not found and is_review_run(run, repo) and run["conclusion"] not in {None, "success"}:
         summarize(
             f"The [Claude review]({run['html_url']}) did not finish ({run['conclusion']}). "
             "This is not an approval. Comment `@claude` to try again."
@@ -409,6 +517,61 @@ def run_gate() -> int:
     elif not found:
         summarize("Nothing to do: no open pull request has a commit from this run.")
     return status
+
+
+class FakeGitHub:
+    """Just enough of `gh api` to run each command without a network."""
+
+    def __init__(self, pulls: list[dict], runs: list[dict], reviews: dict[int, tuple[str, str]], ci_runs: list[dict]) -> None:
+        self.pulls, self.ci_runs, self.reviews = pulls, ci_runs, reviews
+        self.runs = {run["id"]: run for run in runs}
+        self.statuses: dict[str, list[dict]] = {}
+        self.before_post = lambda: None  # Lets a test put another job's write in between.
+        self.merged = False
+
+    def add_status(self, sha: str, **status: str) -> None:
+        self.statuses.setdefault(sha, []).insert(0, status)
+
+    def __call__(self, *args: str) -> bytes:
+        if args[0] == "-X":
+            path, fields = args[2], dict(arg.split("=", 1) for arg in args[4::2])
+            if args[1] == "PUT" and path.endswith("/merge"):
+                self.merged = True
+            elif args[1] == "POST" and "/statuses/" in path:
+                hook, self.before_post = self.before_post, lambda: None
+                hook()
+                self.add_status(path.rpartition("/")[2], **fields)
+            else:
+                raise AssertionError(f"unexpected write: {args}")
+            return b"{}"
+        path = args[0].removeprefix(f"repos/{HOME_REPO}/").partition("?")[0]
+        if path.endswith("/zip"):
+            data = io.BytesIO()
+            with zipfile.ZipFile(data, "w") as archive:
+                archive.writestr("review.md", self.reviews[int(path.split("/")[2])][1])
+            return data.getvalue()
+        return json.dumps(self.answer(path, args[0])).encode()
+
+    def answer(self, path: str, url: str) -> object:
+        parts = path.split("/")
+        if path == "pulls":
+            return self.pulls
+        if parts[0] == "pulls":
+            return next(pr for pr in self.pulls if pr["number"] == int(parts[1]))
+        if parts[0] == "commits":
+            return self.statuses.get(parts[1], [])
+        if parts[1] == "workflows":
+            return {"workflow_runs": self.ci_runs if parts[2] == "ci.yml" else list(self.runs.values())}
+        if parts[1] == "runs" and len(parts) == 3:
+            return self.runs[int(parts[2])]
+        # Each review run has at most one artifact, with the same id as the run.
+        artifacts = [
+            {"id": run_id, "name": ARTIFACT_PREFIX + sha, "expired": False, "workflow_run": {"id": run_id}}
+            for run_id, (sha, _) in self.reviews.items()
+        ]
+        if path == "actions/artifacts":
+            return {"artifacts": [item for item in artifacts if url.endswith("&per_page=100&page=1") and item["name"] in url]}
+        return {"artifacts": [item for item in artifacts if item["id"] == int(parts[2])]}
 
 
 def self_test() -> int:
@@ -587,6 +750,141 @@ def self_test() -> int:
         if bool(newer_review_problem([{**asked, **changes}], repo, 7, sha, approved)) != blocks:
             failures.append(f"newer review {label}: expected blocks={blocks}")
 
+    # Who is reviewed automatically is wider than who is merged automatically.
+    bot = {"login": REVIEW_ONLY_AUTHOR}
+    expect(False, "bot author", pr=pull(user=bot))
+    for label, ok, pr, where in (
+        ("owner", True, pull(), repo),
+        ("bot", True, pull(user=bot), repo),
+        ("bot draft", False, pull(user=bot, draft=True), repo),
+        ("bot fork", False, pull(user=bot, head={"sha": sha, "repo": fork}), repo),
+        ("another bot", False, pull(user={"login": "other[bot]"}), repo),
+        ("bot in another repo", False, pull(user=bot, head={"sha": sha, "repo": {"full_name": theirs}}), theirs),
+    ):
+        if (not review_problems(pr, where)) != ok:
+            failures.append(f"automatic review of {label}: expected {ok}")
+
+    def review_run(run_id: int, conclusion: str | None = "success", **changes: object) -> dict:
+        """An automatic review of `sha`. A higher id started later."""
+        base = {
+            "id": run_id, "status": "completed" if conclusion else "in_progress", "conclusion": conclusion, "actor": owner,
+            "display_title": f"claude-review {sha}", "run_started_at": f"2026-01-01T10:00:{run_id:02}Z",
+            "html_url": f"https://github.com/{repo}/actions/runs/{run_id}",
+        }
+        return {**trusted, **base, **changes}
+
+    def command(function: object, fake: FakeGitHub, **env: str) -> tuple[int, str]:
+        """Run one command against the fake. Returns its exit status and what it wrote."""
+        output = io.StringIO()
+        settings = {"GITHUB_REPOSITORY": repo, "HAS_TOKEN": "true", "GITHUB_STEP_SUMMARY": "", "GITHUB_OUTPUT": "", **env}
+        patches = {"gh": fake, "list_changes": lambda _: docs}
+        with mock.patch.dict(os.environ, settings), mock.patch.dict(globals(), patches), contextlib.redirect_stdout(output):
+            return function(), output.getvalue()
+
+    def post(fake: FakeGitHub, run_id: int, **env: str) -> tuple[str, int] | None:
+        """The (state, review run id) on `sha` after the status job for one run."""
+        command(review_status, fake, RUN_ID=str(run_id), **env)
+        for item in [item for items in fake.statuses.values() for item in items]:
+            if item["context"] != STATUS_CONTEXT or not 0 < len(item["description"]) <= 140:
+                failures.append(f"bad status: {item}")
+        latest = fake.statuses.get(sha)
+        return (latest[0]["state"], int(latest[0]["target_url"].rpartition("/")[2])) if latest else None
+
+    if "secret" not in (review_result(review_run(5), None, False) or ("", ""))[1]:
+        failures.append("status: a missing secret must be named")
+
+    numbered = pull(number=7)
+    by_comment = {"event": "issue_comment", "display_title": "claude-review #7"}
+    good_review = {5: (sha, review(risk="medium"))}
+    forked = pull(number=7, head={"sha": sha, "repo": fork})
+    for label, expected, pr, one_run, reviews, env in (
+        ("running", ("pending", 5), numbered, review_run(5, None), {}, {}),
+        ("queued", ("pending", 5), numbered, review_run(5, None, status="queued"), {}, {}),
+        ("approved", ("success", 5), numbered, review_run(5), good_review, {}),
+        ("changes requested", ("failure", 5), numbered, review_run(5), {5: (sha, review(verdict="changes-requested", risk="high"))}, {}),
+        ("invalid verdict", ("failure", 5), numbered, review_run(5), {5: (sha, "Looks fine.")}, {}),
+        ("approved with a major finding", ("failure", 5), numbered, review_run(5), {5: (sha, review(findings="- major: a.md:3 wrong -> fix it"))}, {}),
+        ("failed", ("error", 5), numbered, review_run(5, "failure"), {}, {}),
+        ("cancelled", ("error", 5), numbered, review_run(5, "cancelled"), {}, {}),
+        ("failed after the verdict", ("error", 5), numbered, review_run(5, "failure"), good_review, {}),
+        ("missing artifact", ("error", 5), numbered, review_run(5), {}, {}),
+        ("missing secret", ("error", 5), numbered, review_run(5), {}, {"HAS_TOKEN": "false"}),
+        ("bot author", ("success", 5), pull(number=7, user=bot), review_run(5), good_review, {}),
+        ("bot author running", ("pending", 5), pull(number=7, user=bot), review_run(5, None), {}, {}),
+        ("draft", None, pull(number=7, draft=True), review_run(5), {}, {}),
+        ("draft without the secret", None, pull(number=7, draft=True), review_run(5), {}, {"HAS_TOKEN": "false"}),
+        ("another author", None, pull(number=7, user={"login": "someone"}), review_run(5, None), {}, {}),
+        ("fork", None, forked, review_run(5), {}, {}),
+        ("draft, asked for and running", ("pending", 5), pull(number=7, draft=True), review_run(5, None, **by_comment), {}, {}),
+        ("draft, asked for", ("success", 5), pull(number=7, draft=True), review_run(5, **by_comment), good_review, {}),
+        ("fork, asked for and running", None, forked, review_run(5, None, **by_comment), {}, {}),
+        ("fork, asked for", ("error", 5), forked, review_run(5, **by_comment), {}, {}),
+        ("asked for on an issue", None, pull(number=8), review_run(5, None, **by_comment), {}, {}),
+        ("asked for by a stranger", None, numbered, review_run(5, None, **by_comment, actor={"login": "someone"}), {}, {}),
+        ("a pull request's own workflow", None, numbered, review_run(5, event="pull_request"), good_review, {}),
+        ("merged before the review finished", ("success", 5), pull(number=8, head={"sha": other, "repo": here}), review_run(5), good_review, {}),
+    ):  # fmt: skip
+        got = post(FakeGitHub([pr], [one_run], reviews, green), 5, **env)
+        if got != expected:
+            failures.append(f"status, {label}: expected {expected}, got {got}")
+
+    # Two reviews of one commit: run 5, then run 6. The newest one decides, whatever order their jobs run in.
+    for label, expected, first, second, reviews, order in (
+        ("newer approval replaces a failure", ("success", 6), "failure", "success", {6: (sha, review())}, (5, 6)),
+        ("newer review starts", ("pending", 6), "success", None, {5: (sha, review())}, (5, 6)),
+        ("older run finishes late", ("pending", 6), "success", None, {5: (sha, review())}, (6, 5)),
+        ("older run is cancelled late", ("success", 6), "cancelled", "success", {6: (sha, review())}, (6, 5)),
+        ("newer run is cancelled", ("error", 6), "success", "cancelled", {5: (sha, review())}, (5, 6)),
+        ("newer run reviewed nothing", ("success", 5), "success", "success", {5: (sha, review())}, (5, 6)),
+    ):
+        fake = FakeGitHub([numbered], [review_run(5, first), review_run(6, second)], reviews, green)
+        for run_id in order:
+            got = post(fake, run_id)
+        if got != expected:
+            failures.append(f"status, {label}: expected {expected}, got {got}")
+
+    fake = FakeGitHub([numbered], [review_run(5), review_run(6, None)], {5: (sha, review())}, green)
+    newer = {"state": "pending", "context": STATUS_CONTEXT, "description": "x", "target_url": review_run(6)["html_url"]}
+    fake.before_post = lambda: fake.add_status(sha, **newer)
+    if post(fake, 5) != ("pending", 6):
+        failures.append("status: an older job that writes at the same time must put the newer result back")
+
+    fake = FakeGitHub([numbered], [review_run(5, None)], {}, green)
+    post(fake, 5)
+    fake.pulls[0] = pull(number=7, draft=True)
+    fake.runs[5] = review_run(5)
+    if post(fake, 5) != ("error", 5):
+        failures.append("status: a review skipped after it was pending must not stay pending")
+    writes = len(fake.statuses[sha])
+    post(fake, 5)
+    if len(fake.statuses[sha]) != writes:
+        failures.append("status: the same result must not be posted twice")
+
+    # The gate runs after the review, and again after the status workflow.
+    after_status = {**review_run(9), "path": STATUS_WORKFLOW, "display_title": "claude-review-status 5"}
+    for label, merges, run_id, state, changes, pr in (
+        ("after the review, before the status", False, 5, None, {}, numbered),
+        ("after the review, status pending", False, 5, "pending", {}, numbered),
+        ("after the status", True, 9, "success", {}, numbered),
+        ("after a status that is not a success", False, 9, "error", {}, numbered),
+        ("after the status of a review that is still running", False, 9, "pending", {5: review_run(5, None)}, numbered),
+        ("after a status workflow from a pull request", False, 9, "success", {9: {**after_status, "head_branch": "evil"}}, numbered),
+        ("after the status of an untrusted review", False, 9, "success", {5: review_run(5, event="pull_request")}, numbered),
+        ("bot author", False, 9, "success", {}, pull(number=7, user=bot)),
+    ):
+        running = changes.get(5, {}).get("status") == "in_progress"
+        fake = FakeGitHub([pr], [review_run(5), after_status], {} if running else {5: (sha, review())}, green)
+        fake.runs.update(changes)
+        if state:
+            fake.add_status(sha, state=state, context=STATUS_CONTEXT, description="x", target_url="")
+        status, text = command(run_gate, fake, RUN_ID=str(run_id))
+        if status or fake.merged != merges:
+            failures.append(f"gate {label}: expected merge={merges} and no failure, got merge={fake.merged}, exit {status}: {text}")
+
+    fake = FakeGitHub([pull(number=7, user=bot)], [], {}, green)
+    if f"number=7\nsha={sha}" not in command(review_target, fake, HEAD_SHA=sha, PR_NUMBER="")[1]:
+        failures.append("review target: the bot's pull request is not picked")
+
     for text, ok in (("@claude look again", True), ("hi @claude.", True), ("@claude-bot", False), ("me@claude", False)):
         if bool(MENTION_RE.search(text)) != ok:
             failures.append(f"mention {text!r}: expected {ok}")
@@ -601,14 +899,14 @@ def self_test() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="bin/merge-gate", description="Review target and low-risk merge gate.")
-    parser.add_argument("command", nargs="?", choices=["review-target", "merge"])
+    parser.add_argument("command", nargs="?", choices=["review-target", "review-status", "merge"])
     parser.add_argument("--self-test", action="store_true", help="Check the merge rules, then exit.")
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
     if args.command is None:
-        parser.error("choose review-target, merge, or --self-test")
-    return review_target() if args.command == "review-target" else run_gate()
+        parser.error("choose review-target, review-status, merge, or --self-test")
+    return {"review-target": review_target, "review-status": review_status, "merge": run_gate}[args.command]()
 
 
 if __name__ == "__main__":

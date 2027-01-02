@@ -4,15 +4,16 @@ name: merge-gate
 # passed on its head commit. bin/merge-gate holds the rules. REVIEW.md explains them.
 #
 # workflow_run always uses this file and bin/merge-gate from the default branch,
-# so a pull request cannot change its own gate. It runs after either workflow, so
+# so a pull request cannot change its own gate. It runs after each workflow, so
 # the order they finish in does not matter, and running twice is harmless.
+# In rrstack it also waits for the `claude-review` status that claude-review-status posts.
 #
 # Other repos call this file through workflow_call. bin/enroll-repos adds their caller
 # files. There, github.* and the token belong to the calling repo, and
 # job.workflow_sha is the rrstack commit of this file.
 on:
   workflow_run:
-    workflows: [ci, claude-review]
+    workflows: [ci, claude-review, claude-review-status]
     types: [completed]
   workflow_call:
     inputs:
