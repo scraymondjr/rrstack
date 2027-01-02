@@ -113,7 +113,7 @@ The dashboard is for looking. `wrangler.jsonc` is the record:
 
 Keep account IDs out of public repos, as the [catalog pattern](../../../brain/patterns/catalog-config-secrets.md) says. Set `CLOUDFLARE_ACCOUNT_ID` in the terminal or CI instead. That also avoids deploying to the wrong account.
 
-**Wrangler or `cf`?** Cloudflare recommends its newer CLI, `cf`, for new projects; it uses `cloudflare.config.ts`. This guide uses Wrangler and `wrangler.jsonc`, which Cloudflare still supports. `cf` migrations target the live database by default; Wrangler migrations target the local one.
+**Wrangler or `cf`?** Cloudflare also has a newer CLI, `cf`; it uses `cloudflare.config.ts`. This guide uses Wrangler and `wrangler.jsonc`, which Cloudflare still supports. `cf` migrations target the live database by default; Wrangler migrations target the local one.
 
 ### Previews
 - `npx wrangler preview --name pr-12` makes or updates one preview. It needs Wrangler 4.135.0 or later.
