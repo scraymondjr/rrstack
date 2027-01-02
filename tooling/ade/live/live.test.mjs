@@ -122,6 +122,16 @@ test('products saved by an older version, without use cases, are read again befo
   const data = path.join(box, 'old-data'); fs.mkdirSync(data); fs.writeFileSync(path.join(data, 'read.json'), JSON.stringify({ repos: [{ id: 'demo', name: 'Old', milestones: [] }] }));
   const { products } = await makeSources({ ...cfg, data }).state(); assert.ok(products.length && products.every(p => p.useCases));
 });
+test('a picture of one pull request is never a diagram, and how it fits together comes first', async () => {
+  const d = path.join(box, 'drawn'), put = (f, s) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), s); }, git = (...a) => execFileSync('git', ['-C', d, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...a]), big = Buffer.alloc(16_000);
+  for (const f of ['docs/a-how-it-fits-together.excalidraw', 'docs/drawn-how-it-fits-together.excalidraw']) put(f, '{"elements":[]}'); git('init', '-q'); git('add', '-A'); execFileSync('git', ['-C', d, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-qm', 'a'], { env: { ...process.env, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' } });
+  for (const f of ['docs/ade-flow.excalidraw', 'docs/lemon-ade.excalidraw', 'docs/pr/9/flow.excalidraw']) put(f, '{"elements":[]}');
+  for (const f of ['docs/how-it-works.png', 'docs/pr/9/how-it-works.png', 'docs/pr/9/product-map.png', 'products/x/docs/pr/9/architecture.png']) put(f, big);
+  git('add', '-A'); git('commit', '-qm', 'b');
+  const r = await readRepo({ id: 'drawn', dir: d, sub: '' }), kind = Object.fromEntries(r.pictures.map(x => [x.file, x.kind]));
+  assert.deepEqual(r.drawings.map(x => x.name), ['drawn how it fits together', 'a how it fits together', 'ADE flow', 'lemon ade']); // the product's own, then its parts', though the flow is newer
+  assert.deepEqual(kind, { 'docs/how-it-works.png': 1, 'docs/pr/9/how-it-works.png': 0, 'docs/pr/9/product-map.png': 0, 'products/x/docs/pr/9/architecture.png': 0 }); // 1 is offered as a diagram. The others stay as pictures
+});
 test('the server answers only this computer, and shows only listed files', async t => {
   const s = makeServer(cfg); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
   const port = s.address().port, is = async (want, ...a) => assert.equal((await get(port, ...a)).status, want, JSON.stringify(a));

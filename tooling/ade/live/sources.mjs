@@ -134,10 +134,11 @@ const HOSTS = [['Cloudflare Workers', /(^|\/)wrangler\.(jsonc?|toml)$/], ['Verce
   ['Railway', /(^|\/)railway\.(json|toml)$/], ['App stores', /(^|\/)eas\.json$/], ['Netlify', /(^|\/)netlify\.toml$/], ['Container', /(^|\/)Dockerfile$/]];
 const NOTPROD = /(^|\/)(node_modules|tests?|e2e|evals?|templates?|fixtures?|examples?)\//;
 
-const NAME = f => path.basename(f).replace(/\.\w+$/, '').replace(/^\d+[-_]/, '').replace(/[-_]+/g, ' ');
-async function drawings(dir, files) {
-  const L = files.filter(f => /\.excalidraw$/.test(f) && !NOTPROD.test(f) && fs.existsSync(path.join(dir, f)));
-  return (await Promise.all(L.map(async f => ({ file: f, name: NAME(f), of: ABOUT_PRODUCT.test(f) ? 'product' : 'system', at: +(await out('git', ['-C', dir, 'log', '-1', '--format=%ct', '--', f])) * 1000 })))).sort((a, b) => b.at - a.at || a.name.localeCompare(b.name));
+const NAME = f => path.basename(f).replace(/\.\w+$/, '').replace(/^\d+[-_]/, '').replace(/[-_]+/g, ' ').replace(/^ade\b/, 'ADE');
+const RECORD = /(^|\/)docs\/pr\//i, FIRST = /how[-_ ]it[-_ ]fits[-_ ]together/i; // RECORD: what one pull request looked like, never how the product works now
+async function drawings(dir, files, id = '') { // id: the file named after the product comes before one about a part of it
+  const own = d => d.name.toLowerCase().startsWith(id.toLowerCase() + ' '), L = files.filter(f => /\.excalidraw$/.test(f) && !NOTPROD.test(f) && !RECORD.test(f) && fs.existsSync(path.join(dir, f)));
+  return (await Promise.all(L.map(async f => ({ file: f, name: NAME(f), of: ABOUT_PRODUCT.test(f) ? 'product' : 'system', at: +(await out('git', ['-C', dir, 'log', '-1', '--format=%ct', '--', f])) * 1000 })))).sort((a, b) => FIRST.test(b.file) - FIRST.test(a.file) || FIRST.test(a.file) && own(b) - own(a) || b.at - a.at || a.name.localeCompare(b.name));
 }
 const ABOUT_PRODUCT = /(product|story|opportunit|journey|persona|wardley|discovery)/i; // the rest is technical
 const KEEP = ['id', 'type', 'x', 'y', 'width', 'height', 'angle', 'points', 'text', 'fontSize', 'lineHeight', 'textAlign', 'containerId', 'strokeColor', 'backgroundColor', 'strokeWidth', 'strokeStyle', 'opacity', 'roundness', 'startArrowhead', 'endArrowhead'];
@@ -148,7 +149,7 @@ async function pictures(p, files) {
   const log = await out('git', ['-C', p.dir, 'log', '--format=@%ct', '--name-only', '--diff-filter=AM', '--relative', '--', '*.png', '*.jpg', '*.jpeg', '*.webp']);
   const when = {}; let t = 0;
   for (const l of log.split('\n')) if (l[0] === '@') t = +l.slice(1) * 1000; else if (l && !when[l]) when[l] = t;
-  const score = f => (/(screen|mock|shot|page|home|desktop)/i.test(f) ? 2 : /(diagram|architecture|map|how-)/i.test(f) ? 1 : 0);
+  const score = f => (/(screen|mock|shot|page|home|desktop)/i.test(f) ? 2 : !RECORD.test(f) && /(diagram|architecture|map|how-)/i.test(f) ? 1 : 0); // 1 is shown as a diagram
   return pics.filter(f => fs.existsSync(path.join(p.dir, f)) && fs.statSync(path.join(p.dir, f)).size > 15_000)
     .map(f => ({ file: f, name: NAME(f), of: ABOUT_PRODUCT.test(f) ? 'product' : 'system', at: when[f] || 0, kind: score(f), size: fs.statSync(path.join(p.dir, f)).size }))
     .sort((a, b) => b.at - a.at).slice(0, 48);
@@ -176,7 +177,7 @@ export async function readRepo(p, asked = {}) {
   return {
     ...p, repo, main: main.trim(), about: own.about || about(p.dir), direction: own.direction, choices: link(p.id, await firstIn(p.dir, own.choices), model.useCases), unread: own.unread || 0, lost: own.lost, missing: own.missing, live: own.live,
     commits: log.split('\n').filter(Boolean).map(l => { const [h, t, who, ...s] = l.split('\t'); return { h, at: t * 1000, who, text: s.join(' ') }; }),
-    prs, runPrs, prStates: Object.fromEntries(all.map(x => [x.n, x.state])), ...model, pictures: await pictures(p, files), drawings: await drawings(p.dir, files), work: await work,
+    prs, runPrs, prStates: Object.fromEntries(all.map(x => [x.n, x.state])), ...model, pictures: await pictures(p, files), drawings: await drawings(p.dir, files, p.id), work: await work,
     hosts: HOSTS.flatMap(([name, re]) => files.filter(f => re.test(f) && !NOTPROD.test(f)).map(f => ({ name, file: f }))),
   };
 }
