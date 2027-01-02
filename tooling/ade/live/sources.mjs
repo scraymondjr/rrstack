@@ -140,11 +140,11 @@ async function pictures(p, files) {
 }
 
 async function pulls(repo) {
-  const L = JSON.parse(await out('gh', ['pr', 'list', '-R', repo, '--state', 'all', '-L', '40', '--json', 'number,title,body,state,isDraft,createdAt,url,headRefName,headRefOid,isCrossRepository,files,statusCheckRollup'], { must: true }));
+  const L = JSON.parse(await out('gh', ['pr', 'list', '-R', repo, '--state', 'all', '-L', '40', '--json', 'number,title,body,state,isDraft,createdAt,url,headRefName,headRefOid,baseRefName,isCrossRepository,files,statusCheckRollup'], { must: true }));
   return L.map(x => {
     const c = x.statusCheckRollup || [], bad = c.filter(k => ['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED'].includes(k.conclusion || k.state));
     const busy = c.some(k => k.status && k.status !== 'COMPLETED' || k.state === 'PENDING');
-    return { n: x.number, title: x.title, body: (x.body || '').slice(0, 12_000), state: x.state, draft: x.isDraft, at: Date.parse(x.createdAt), url: x.url, branch: x.headRefName, head: x.headRefOid, fork: x.isCrossRepository, files: (x.files || []).map(f => f.path), run: (x.body?.match(/ADE-run:\s*([0-9a-f]{10})\b/) || [])[1] || '', built: c.filter(k => k.name && k.status).map(k => ({ name: k.name, state: resultOf(k), at: Date.parse(k.completedAt || k.startedAt) || 0 })), checks: !c.length ? 'No checks' : bad.length ? 'Checks failed' : busy ? 'Checks running' : 'Checks passed' };
+    return { n: x.number, title: x.title, body: (x.body || '').slice(0, 12_000), state: x.state, draft: x.isDraft, at: Date.parse(x.createdAt), url: x.url, branch: x.headRefName, head: x.headRefOid, base: x.baseRefName, fork: x.isCrossRepository, files: (x.files || []).map(f => f.path), run: (x.body?.match(/ADE-run:\s*([0-9a-f]{10})\b/) || [])[1] || '', built: c.filter(k => k.name && k.status).map(k => ({ name: k.name, state: resultOf(k), at: Date.parse(k.completedAt || k.startedAt) || 0 })), checks: !c.length ? 'No checks' : bad.length ? 'Checks failed' : busy ? 'Checks running' : 'Checks passed' };
   });
 }
 export async function readRepo(p, asked = {}) {
@@ -169,37 +169,38 @@ export async function readRepo(p, asked = {}) {
 // What could not be read is null here, so it is never taken for clean, saved or merged.
 // Ignored files that can be made again. Anything else git ignores, such as a database or .env, is in no commit, so losing the copy loses it
 const REMADE = /^(?:.*\/)?(?:node_modules\/?|(?:dist|build|coverage|test-results|playwright-report|\.next|\.nuxt|\.svelte-kit|\.astro|\.turbo|\.vite|\.cache|\.parcel-cache|\.nyc_output|\.venv|venv|__pycache__|\.(?:pytest|mypy|ruff)_cache)\/|\.DS_Store|\.eslintcache|[^/]+\.(?:tsbuildinfo|pyc))$/;
-const merged = new Set(); // commits GitHub said are in a merged pull request. That never changes
+const merged = new Set(); // commits GitHub said are in a pull request merged into the main branch. That never changes
 /** The pull requests a commit is in, whatever their age. */
-const pullsWith = (repo, sha) => out('gh', ['api', `repos/${repo}/commits/${sha}/pulls`], { must: true, timeout: 10_000 }).then(t => JSON.parse(t).map(x => ({ n: x.number, title: x.title, url: x.html_url, state: x.merged_at ? 'MERGED' : x.state.toUpperCase() }))).catch(e => /HTTP 422/.test(e.stderr) ? 'absent' : null); // 422: GitHub does not have it
+const pullsWith = (repo, sha) => out('gh', ['api', `repos/${repo}/commits/${sha}/pulls`], { must: true, timeout: 10_000 }).then(t => JSON.parse(t).map(x => ({ n: x.number, title: x.title, url: x.html_url, base: x.base?.ref, state: x.merged_at ? 'MERGED' : x.state.toUpperCase() }))).catch(e => /HTTP 422/.test(e.stderr) ? 'absent' : null); // 422: GitHub does not have it
 /** What is in a copy and in no commit: files that changed or are new, and ignored ones that cannot be made again. Null when git cannot say. */
 export const contents = (dir, main = false, here = []) => out('git', ['--no-optional-locks', '-C', dir, '-c', 'core.quotePath=false', 'status', '--porcelain', '-uall', '--ignore-submodules=none', ...(main ? [] : ['--ignored=matching']), ...here], { must: true, timeout: 10_000 }).then(t => { const L = t.split('\n').filter(Boolean).map(l => [l.startsWith('!!'), l.slice(3).replace(/^"|"$/g, '')]); return { changed: L.filter(([no]) => !no).map(([, f]) => f), holds: L.filter(([no, f]) => no && !REMADE.test(f)).map(([, f]) => f) }; }).catch(() => null);
-async function readCopies(p, repo, online, trees, asking) { // asking: the newest pull requests, still on their way while git is read
+async function readCopies(p, repo, online, trees, asking, ask = sha => pullsWith(repo, sha)) { // asking: the newest pull requests, still on their way while git is read
   const git = (dir, ...a) => out('git', ['--no-optional-locks', '-C', dir, ...a], { must: true, timeout: 10_000 }).catch(() => null), here = p.sub ? ['--', '.'] : [];
   const common = await git(p.dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'), own = common && path.join(common.trim(), 'worktrees'), kept = new Map((own && fs.existsSync(own) ? fs.readdirSync(own) : []).map(n => [path.dirname(path.resolve(own, n, read(path.join(own, n, 'gitdir')).trim())), path.join(own, n)])); // where git keeps what it knows about each copy
   const T = trees.split('\n\n').map((b, i) => { const at = k => (b.match(new RegExp(`^${k} (.*)$`, 'm')) || [])[1] || '', dir = at('worktree'), there = fs.existsSync(dir), cut = /^prunable/m.test(b); return { dir, locked: /^locked/m.test(b), git: kept.get(dir), main: !i, sha: at('HEAD'), branch: at('branch').replace('refs/heads/', ''), gone: !there && !/^locked/m.test(b), lost: cut && there }; }).filter(t => t.sha).slice(0, p.sub ? 1 : undefined);
   if (!T.length) return null;
-  const shas = [...new Set(T.map(t => t.sha).filter(s => /[^0]/.test(s)))], headsOf = L => (L || []).filter(x => x.state === 'MERGED').map(x => x.head);
-  const base = (await git(p.dir, 'for-each-ref', '--format=%(refname)', ...(online ? ['HEAD', 'main', 'master'].map(x => 'refs/remotes/origin/' + x) : ['refs/heads/main', 'refs/heads/master'])) || '').split('\n').filter(Boolean).slice(0, 1);
+  const shas = [...new Set(T.map(t => t.sha).filter(s => /[^0]/.test(s)))], names = online ? ['HEAD', 'main', 'master'].map(x => 'refs/remotes/origin/' + x) : ['refs/heads/main', 'refs/heads/master'];
+  const [found] = (await git(p.dir, 'for-each-ref', '--format=%(refname) %(symref)', ...names) || '').split('\n').map(l => l.split(' ')).filter(([f]) => names.includes(f)), base = found ? [found[0]] : [], into = found && (found[1] || found[0]).replace('refs/remotes/origin/', ''); // git also lists what is under such a name, like main/old
+  const inMain = x => x.state === 'MERGED' && !!into && x.base === into, headsOf = L => (L || []).filter(inMain).map(x => x.head); // merged into another branch, the work may never reach the main one
   const outside = (...known) => !shas.length ? new Set() : git(p.dir, 'rev-list', '--ignore-missing', ...shas, '--not', ...known).then(t => t === null ? null : new Set(t.split('\n'))); // the commits that are in none of these
   const [pulls, log, unpushed, unmerged, files] = await Promise.all([asking, shas.length ? git(p.dir, 'log', '--no-walk=unsorted', '--ignore-missing', '--format=%H%x09%ct%x09%s', ...shas) : '', outside('--remotes'), Promise.resolve(asking).then(L => outside(...base, ...headsOf(L))),
     Promise.all(T.map(t => t.gone || t.lost ? null : contents(p.sub ? p.dir : t.dir, t.main, here)))]);
   const info = new Map((log || '').split('\n').map(l => { const [h, at, ...s] = l.split('\t'); return [h, { at: at * 1000, text: s.join('\t') }]; }));
-  const isMerged = async sha => { if (merged.has(repo + sha)) return true; const P = repo && await pullsWith(repo, sha); return Array.isArray(P) && P.some(x => x.state === 'MERGED') && !!merged.add(repo + sha); };
-  /** How many commits were made in a copy and then left, on a branch here or on none, and are not on GitHub. An amended commit was replaced, so it does not count. */
+  const isMerged = async sha => { if (merged.has(repo + sha)) return true; const P = repo && await ask(sha); return Array.isArray(P) && P.some(inMain) && !!merged.add(repo + sha); };
+  /** How many commits were made in a copy and then left, on a branch here or on none, and are not on GitHub. An amended commit was replaced, so it does not count. One dropped by a reset or rebase counts when no branch here remembers it, because then only the copy does. */
   const leftIn = async t => {
-    const log = t.git && await git(p.dir, 'reflog', 'show', '--format=%H%x09%gs', `worktrees/${path.basename(t.git)}/HEAD`); if (!log) return null;
-    const R = log.trim().split('\n').map(l => l.split('\t')), safe = ['--not', t.sha, ...(online ? ['--remotes=origin'] : []), ...base, ...headsOf(pulls)], set = (...a) => git(p.dir, 'rev-list', '--ignore-missing', ...a, ...safe).then(x => x === null ? null : new Set(x.split('\n')));
+    const log = t.git && await git(p.dir, 'reflog', 'show', '--format=%H%x09%gs', `worktrees/${path.basename(t.git)}/HEAD`), past = log && await git(p.dir, 'log', '-g', '--branches', '--format=%H'); if (!log || past === null) return null;
+    const known = new Set(past.split('\n')), R = log.trim().split('\n').map(l => l.split('\t')), safe = ['--not', t.sha, ...(online ? ['--remotes=origin'] : []), ...base, ...headsOf(pulls)], set = (...a) => git(p.dir, 'rev-list', '--ignore-missing', ...a, ...safe).then(x => x === null ? null : new Set(x.split('\n')));
     for (let n = 0; n < 5; n++) { // a branch whose pull request is too old to be listed is asked about, newest first
       const lost = await set(...new Set(R.map(r => r[0]))), branches = lost && await set('--branches'); if (!branches) return null;
-      const L = R.filter(([h], i) => lost.has(h) && (branches.has(h) || R[i - 1]?.[1].startsWith('checkout:'))).map(r => r[0]); if (!L.length) return 0;
+      const L = R.filter(([h], i) => lost.has(h) && (branches.has(h) || /^checkout:/.test(R[i - 1]?.[1]) || !known.has(h) && /^reset:|\(start\):/.test(R[i - 1]?.[1]))).map(r => r[0]); if (!L.length) return 0;
       if (n === 4 || !await isMerged(L[0])) { const all = await set(...new Set(L)); return all && all.size - 1; } safe.push(L[0]);
     }
   };
   return Promise.all(T.map(async (t, i) => {
     const c = info.get(t.sha), known = c && unpushed && unmerged, n = files[i] && files[i].changed.filter(f => !T.some(x => f.startsWith(path.relative(t.dir, x.dir) + '/'))).length, holds = files[i]?.holds || []; // another copy inside this folder is not a file of it
-    let pr = (pulls || []).find(x => x.state === 'OPEN' && (x.head === t.sha || t.branch && !x.fork && x.branch === t.branch)), safe = pr?.head === t.sha, done = known && (!unmerged.has(t.sha) && (online || !t.main) || merged.has(repo + t.sha)), unsure = !pulls, absent = false; // with nothing online, being in the main branch here saves nothing
-    if (known && repo && !done && !safe) { let P = await pullsWith(repo, t.sha); unsure = !P; if (P === 'absent') { absent = !unpushed.has(t.sha); P = []; } const open = P?.find(x => x.state === 'OPEN'); if (P?.some(x => x.state === 'MERGED')) { done = true; merged.add(repo + t.sha); } else if (open) { pr ||= open; safe = true; } }
+    let pr = (pulls || []).find(x => x.state === 'OPEN' && (x.head === t.sha || t.branch && !x.fork && x.branch === t.branch)), safe = pr?.head === t.sha, done = known && (!unmerged.has(t.sha) && online || merged.has(repo + t.sha)), unsure = !pulls, absent = false; // with nothing online, being in the main branch here saves nothing
+    if (known && repo && !done && !safe) { let P = await ask(t.sha); unsure = !P; if (P === 'absent') { absent = !unpushed.has(t.sha); P = []; } const open = P?.find(x => x.state === 'OPEN'); if (P?.some(inMain)) { done = true; merged.add(repo + t.sha); } else if (open) { pr ||= open; safe = true; } }
     // A branch deleted on GitHub can still be remembered here, so GitHub's own answer counts more
     const only = known && !done && !safe && (absent || unpushed.has(t.sha)) ? await git(p.dir, 'rev-list', '--count', '--ignore-missing', t.sha, '--not', ...(absent ? ['--exclude=origin/*'] : []), '--remotes', ...(online ? base : []), ...headsOf(pulls), ...here) : '0';
     const ok = known && (done || safe || only === '0'), left = !t.main && ok && (done || t.gone) ? await leftIn(t) : 0;
@@ -207,11 +208,11 @@ async function readCopies(p, repo, online, trees, asking) { // asking: the newes
     return { state, title: pr?.title || c?.text || '', dir: short(t.dir), main: t.main, at: c?.at || 0, files: n || 0, only: +only || left || 0, unsure, ...(left && { left: true }), ...(state === 'holds' && { holds: holds.slice(0, 5), more: Math.max(0, holds.length - 5) }), ...(absent && { absent }), ...(pr && { pr: pr.n, url: pr.url }), sha: t.sha, copy: { dir: t.dir, git: t.git, branch: t.branch, locked: t.locked, gone: t.gone } };
   }));
 }
-/** The same, read from git and GitHub right now, for a removal. Anything that fails here stops it. */
-export async function copiesIn(p) {
+/** The same, read right now, for a removal. Anything that fails here stops it. `G` is what GitHub said earlier in the same look: with it only git is read, and what was not asked then is not known. */
+export async function copiesIn(p, G) {
   const git = (...a) => out('git', ['-C', p.repoDir, ...a], { must: true }), [trees, remotes] = await Promise.all([git('worktree', 'list', '--porcelain'), git('remote')]), online = remotes.split('\n').includes('origin');
-  const repo = online ? (await git('remote', 'get-url', 'origin')).match(/github\.com[:/](.+?)(?:\.git)?\s*$/)?.[1] || '' : '', asked = repo ? await pulls(repo).catch(() => null) : [], L = await readCopies(p, repo, online, trees, asked); // GitHub first, so that what is in the folders is read last
-  if (!L) throw new Error('Git could not say which copies there are.'); return { L, online, repo };
+  const repo = online ? (await git('remote', 'get-url', 'origin')).match(/github\.com[:/](.+?)(?:\.git)?\s*$/)?.[1] || '' : '', now = G || { pulls: repo ? await pulls(repo).catch(() => null) : [], with: new Map() }, L = await readCopies(p, repo, online, trees, now.pulls, async sha => { if (!G && !now.with.has(sha)) now.with.set(sha, await pullsWith(repo, sha)); return now.with.get(sha) ?? null; });
+  if (!L) throw new Error('Git could not say which copies there are.'); return { L, online, repo, G: now };
 }
 export async function workHere(...a) {
   const L = await readCopies(...a); if (!L) return null;
