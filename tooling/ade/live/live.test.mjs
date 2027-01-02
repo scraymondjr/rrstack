@@ -27,6 +27,7 @@ import { launchIn, makeLaunch, seemsToAsk } from './launch.mjs';
 import { brief, makeDrive, nextStep } from './drive.mjs';
 import { always, judge, ownerRule, scripts, signs, starts } from './risk.mjs';
 import { facts, makeReview, review } from './review.mjs';
+import './work.test.mjs';
 
 const line = (type, content, more = {}) => JSON.stringify({ type, timestamp: '2026-01-02T03:04:05Z', message: { content }, ...more });
 
@@ -775,7 +776,7 @@ test('an agent can ask for a launch, and only the owner\'s press in the page sta
 });
 
 test('the code of the page itself has no mistakes that stop it from loading', () => {
-  for (const f of ['app.js', 'decisions.mjs', 'diagram.js', 'terminal.js']) { const copy = path.join(box, f.replace('.js', '.mjs')); fs.copyFileSync(path.join(import.meta.dirname, f), copy); const r = spawnSync(process.execPath, ['--check', copy], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); }
+  for (const f of ['app.js', 'decisions.mjs', 'diagram.js', 'terminal.js', 'work.js']) { const copy = path.join(box, f.replace('.js', '.mjs')); fs.copyFileSync(path.join(import.meta.dirname, f), copy); const r = spawnSync(process.execPath, ['--check', copy], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); }
 });
 
 /** Runs one part of the page's code with stand-ins for the rest of the page. */

@@ -27,7 +27,7 @@ const typed = s => s.replace(/^<artifact-view-context[\s>][^]*?<\/artifact-view-
 // The app's own first words to a lead, and its tasks for agents
 const BRIEF = /^(?:From the ADE:|Another Claude session sent|You are the (?:strategy lead for|lead for one project in) [^\n]*?\. You talk with the owner about |(?:Goal for [^\n]+: [^]*?\n\n)?Your task: [^\n]+\n[^]*?\n\nRules:\n- )/;
 /** What a message in the record is: the owner's words, a message from someone else, or '' for the app's own notes. */
-function whose(j, text) {
+export function whose(j, text) {
   const cmd = /^<command-(?:name|message)>/.test(text) && [/<command-name>([^<]*)/, /<command-args>([^<]*)/].map(re => re.exec(text)?.[1].trim()).filter(Boolean).join(' '); if (cmd) return { owner: cmd };
   if (!text || /^(<(task-notification|local-command|bash-)|This session is being continued|\[Request interrupted)/.test(text)) return null;
   const kind = (j.origin ?? j.attachment?.origin)?.kind; text = typed(text); // a program can write as 'human', so a message that starts with a tag is never the owner's, unless it is something they pasted in

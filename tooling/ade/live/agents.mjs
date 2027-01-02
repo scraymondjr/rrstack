@@ -14,6 +14,11 @@ export function doing(name, i = {}) {
 }
 /** Minutes with something in them, as bars of [first, last]. */
 export function bars(minutes) { const L = []; for (const m of [...minutes].sort((a, b) => a - b)) if (L.length && m - L.at(-1)[1] <= GAP) L.at(-1)[1] = m; else L.push([m, m]); return L; }
+/** The whole lines of a record from where `r` stopped reading up to `to`. What is left of a line waits in `r` for the rest. */
+export function added(r, file, to) {
+  const fd = fs.openSync(file, 'r'), b = Buffer.alloc(to - r.at); let n; try { n = fs.readSync(fd, b, 0, b.length, r.at); } finally { fs.closeSync(fd); }
+  const all = Buffer.concat([r.rest, b.subarray(0, n)]), end = all.lastIndexOf(10) + 1; r.at += n; r.rest = all.length - end > 20e6 ? Buffer.alloc(0) : Buffer.from(all.subarray(end)); return all.subarray(0, end).toString('utf8').split('\n');
+}
 
 export function makeAgents(cfg, find = async t => (await herdr.get(t))?.foreground?.pid) {
   const R = new Map(), names = new Map(), slug = d => d.replace(/[^A-Za-z0-9]/g, '-'); // R: what is known of each record, by file
@@ -21,9 +26,8 @@ export function makeAgents(cfg, find = async t => (await herdr.get(t))?.foregrou
     let s; try { s = fs.statSync(file); } catch { return null; }
     let r = R.get(file); if (!r || s.size < r.at) R.set(file, r = { at: Math.max(0, s.size - FIRST), rest: Buffer.alloc(0), minutes: new Set(), now: '', ended: false, pending: false, heard: new Map() });
     if (s.size > r.at) {
-      const fd = fs.openSync(file, 'r'), b = Buffer.alloc(s.size - r.at); let n; try { n = fs.readSync(fd, b, 0, b.length, r.at); } finally { fs.closeSync(fd); }
-      const all = Buffer.concat([r.rest, b.subarray(0, n)]), end = all.lastIndexOf(10) + 1; r.at += n; r.rest = all.length - end > 20e6 ? Buffer.alloc(0) : Buffer.from(all.subarray(end)); const since = Date.now() - WINDOW * MINUTE;
-      for (const l of all.subarray(0, end).toString('utf8').split('\n')) {
+      const since = Date.now() - WINDOW * MINUTE;
+      for (const l of added(r, file, s.size)) {
         let j; try { j = JSON.parse(l); } catch { continue; } const t = Date.parse(j?.timestamp), m = j?.message; if (!(t > since)) continue;
         if (j.type === 'assistant' || j.type === 'user') r.minutes.add(Math.floor(t / MINUTE));
         if (j.type === 'assistant' && Array.isArray(m?.content)) { const T = m.content.filter(c => c?.type === 'tool_use'); if (T.length) r.now = doing(T.at(-1).name, T.at(-1).input || {}); r.pending = T.length > 0; r.ended = !T.length && !!m.stop_reason && m.stop_reason !== 'tool_use'; }

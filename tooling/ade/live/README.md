@@ -91,10 +91,25 @@ Not connected yet: product bets, live hosting status, and in the inventory: cost
 
 ## Conversations, steps and terminals
 
-- **Full width:** any open item can fill the page. A chat then shows its recent back and forth, and a question with numbered options becomes buttons that fill in the answer for you to send.
+- **Full width:** any open item can fill the page. A question with numbered options becomes buttons that fill in the answer for you to send.
 - **Steps for you:** when an agent asks you to do something by hand, Claude turns that message into a checklist that stays put (`guides.mjs`). Links are kept only if the agent wrote them, and commands only if they stand whole in its message: a line in a code block for a shell (or with no language), a line after a `!` or `$` prompt, or a full piece of inline code. If any line of a code block is unfinished or opens or closes a shell block, no line of it counts. Once a command changes the shell for later ones (such as `cd`, `export` or `A=1`), no command after it in that message gets a Run button, because each Run starts in the project's folder. Those can still be copied. A question asked inside a step goes to a helper that can only search the web, so the agent's chat is left alone.
 - **Terminal:** the panel at the bottom runs real terminals through Herdr (`terminals.mjs`, `term_view.py`, `terminal.js`), so they outlive the page. It can also show an agent's own terminal. It needs `python3` and Herdr Core's `hc`. The display is xterm.js, copied into `vendor/`.
 - **Safety:** a terminal can do anything you can, so opening, reading and typing all need the page's token, and the app answers only this computer. This keeps out other websites, and pages left from before a restart. It does not keep out other programs running as you: they can ask the app for the token.
+
+## What an agent is doing
+
+The page of a piece of agent work, or of an open chat, shows its state instead of its terminal (`work.mjs`, `work.js`): a question first if there is one, four cards, the stages with the time spent in each, a timeline of about 12 entries, and what it worked from. **Show its terminal** and **Show the conversation** open the rest.
+
+| On the page | Comes from |
+| --- | --- |
+| Steps, files, checks, times, helpers | The record Claude Code keeps, read only as it grows, and git in the work's copy. No model is asked |
+| Choices | What the agent noted with `note_choice`. With none, the "what you decided" part of `ADE-DONE.md`, or "It has not noted any choices" |
+| What a choice was based on | What the agent named. Press the choice to mark it |
+
+- **Not sure, so counted:** file names are taken from a command only when they stand whole in it. Otherwise the entry says "at least".
+- **Other agents:** Codex, OpenCode and cloud agents keep no record here. Their page shows the cards, stages, git facts and noted choices, and says that the steps are not available.
+- **Agents' words:** a choice is marked as the agent's, is shown as plain text, and has a limited length. Up to 40 are kept for each piece of work, in `choices.json`.
+- **Old addresses:** work that was approved or tried again has a new ID, and its old address opens the new one.
 
 ## Changing things by telling an assistant
 
@@ -214,7 +229,7 @@ claude mcp add --scope user --transport http ade http://127.0.0.1:4750/mcp
 codex mcp add ade --url http://127.0.0.1:4750/mcp
 ```
 
-- **They can:** ask you for a launch; look across every product, open chats and past decisions; add projects and set goals; start the next step; list work started elsewhere; build steps for you; and change steps and decisions, with Undo.
+- **They can:** ask you for a launch; look across every product, open chats and past decisions; add projects and set goals; start the next step; list work started elsewhere; build steps for you; note the choices they make; and change steps and decisions, with Undo.
 - **Still buttons in the app:** merging, launching, approving, publishing, Keep going, terminals, and letting a waiting feature start.
 - **Who did what:** the app sees which open chat a call comes from, also when the chat calls through a script, so changes carry its name and your answers go back to it. This is shown under System, with a link to the chat while it is open. Without a chat it shows the app's name, or "An agent, chat not known" when the caller is only a tool such as Python.
 - **Limits:** the daily limit and the at-once limit apply to work they start. A goal an agent writes reaches other agents marked as not written by you.
