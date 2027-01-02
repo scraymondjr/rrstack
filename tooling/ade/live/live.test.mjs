@@ -49,6 +49,31 @@ test('steps for the person are found under later chatter, and only commands the 
   const g = honest({ steps: [{ commands: ['! fly auth signup', 'rm -rf x'], links: [{ url: 'https://evil.example' }] }] }, steps);
   assert.deepEqual(g.steps[0], { commands: ['fly auth signup'], links: [], pictures: [] });
 });
+test('a command counts as the agent\'s only when it is a whole command in its message, never a piece of one', () => {
+  const source = 'Do this:\n\n1. Clear it: `rm -rf ./build && npm ci`\n2. Then:\n\n```bash\n$ fly  deploy --app demo --now\nfly secrets set \\\n  --app demo A=1\necho `date -u` done\n```\n\n! fly auth login\nIt\'s ``echo `id` now``.\r\nnpm test\r\n', kept = (...commands) => honest({ steps: [{ commands, links: [] }] }, source).steps[0].commands;
+  const whole = ['rm -rf ./build && npm ci', 'fly deploy --app demo --now', 'fly secrets set --app demo A=1', 'echo `date -u` done', 'fly auth login', 'echo `id` now', 'npm test'];
+  assert.deepEqual(kept(...whole), whole); assert.deepEqual(kept('! npm test', '$ npm test', '  fly deploy   --app demo --now '), ['npm test', 'npm test', 'fly deploy   --app demo --now']);
+  const pieces = ['rm -rf .', 'rm -rf ./build', 'npm ci', './build && npm', 'fly deploy --app demo', 'deploy --app demo', '--app demo --now', 'fly secrets set', 'fly secrets set \\', '--app demo A=1', 'date -u', 'id', 'fly auth', 'auth login', 'Clear it', '!', '$ '];
+  assert.deepEqual(kept(...pieces), []);
+  const g = { id: 'g', title: 'G', source, steps: [{ id: 's', title: 'S', commands: ['held by the step'], asks: [] }] }, E = makeEdits({ ...cfg, data: path.join(box, 'whole') }, { guides: () => ({ all: () => [g], get: () => g, save() {} }), sources: () => ({}) }), T = E.tools({ by: 'helper', guide: 'g' }), s = () => g.steps.find(x => x.id === 's');
+  T.change_step[2]({ step: 's', commands: [...whole.slice(0, 2), 'held by the step', 'held by'] }); assert.deepEqual([s().commands, s().suggested], [[...whole.slice(0, 2), 'held by the step'], ['held by']]);
+  for (const c of pieces.slice(0, -2)) { T.change_step[2]({ step: 's', commands: [c] }); assert.deepEqual([s().commands, s().suggested], [[], [c]]); }
+  T.add_step[2]({ list: 'g', title: 'New', commands: ['rm -rf .', 'npm test'] }); assert.deepEqual([g.steps[0].commands, g.steps[0].suggested], [['npm test'], ['rm -rf .']]);
+});
+test('a change that fails part way leaves everything as it was', async () => {
+  const q = { q: 'Why?', busy: true }, g = { id: 'g', title: 'G', source: '', steps: [{ id: 's', title: 'Old', actions: ['a'], commands: [], works: '', done: false, private: true, blocks: [{ type: 'text', text: 'x' }], values: { 0: 'v' }, asks: [q] }] }, was = JSON.stringify(g);
+  const E = makeEdits({ ...cfg, data: path.join(box, 'half') }, { guides: () => ({ all: () => [g], get: () => g, save() {} }), sources: () => ({}) });
+  await assert.rejects(E.call('change_step', { step: 's', title: 'New', actions: 'not a list' }), /list of texts/); assert.equal(JSON.stringify(g), was); assert.equal(g.steps[0].asks[0], q); assert.deepEqual(E.view().log, []);
+  const { id } = await E.call('change_step', { step: 's', title: 'New' }); E.undo(id); assert.equal(g.steps[0].title, 'Old');
+});
+test('a helper\'s message is sent once, also on a double click, and can be sent again only if it failed', async () => {
+  const data = path.join(box, 'once'), sent = []; fs.mkdirSync(data); let go, fail = true;
+  fs.writeFileSync(path.join(data, 'guides.json'), JSON.stringify({ seen: {}, list: [{ id: 'g', title: 'G', chat: 'c', source: '', steps: [{ id: 's', title: 'S', commands: [], links: [], asks: [{ q: 'Tell it', a: '', message: 'Hi' }] }] }] }));
+  const G = makeGuides({ ...cfg, data }, {}, { sendTo: async (c, t) => { await new Promise(r => { go = r; }); if (fail) throw new Error('That chat is working right now.'); sent.push(t); return 'Sent.'; } }, {});
+  const one = G.send('g', 's', 0, 'Hi'); await assert.rejects(G.send('g', 's', 0, 'Hi'), /being sent/); go(); await assert.rejects(one, /working right now/);
+  fail = false; const two = G.send('g', 's', 0, 'Hi'); await assert.rejects(G.send('g', 's', 0, 'Hi'), /being sent/); go(); assert.equal(await two, 'Sent.');
+  await assert.rejects(G.send('g', 's', 0, 'Hi'), /already sent/); assert.deepEqual(sent, ['Hi']);
+});
 test('a question the person already answered is not shown again', () => {
   const asked = [line('user', 'fix it'), line('assistant', [{ type: 'text', text: 'Merge?' }])];
   assert.equal(lastWords(asked.join('\n')).question, 'Merge?');
@@ -233,6 +258,13 @@ test('a terminal needs this page\'s token, shows what a program prints, and take
   const r = await fetch(`http://127.0.0.1:${h.address().port}`), id = r.headers.get('x-view'), from = r.body.getReader(); let seen = '';
   T.type(id, Buffer.from('hello there\n').toString('base64')); while (!seen.includes('hello there')) seen += new TextDecoder().decode((await from.read()).value);
   assert.throws(() => T.type(id, '"}\n{"x')); assert.throws(() => T.type('nope', 'aa')); await assert.rejects(T.close('t1')); await from.cancel();
+});
+test('what an agent\'s screen shows needs this page\'s token too, and the page sends it', async t => {
+  const s = makeServer(cfg); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close()); const port = s.address().port, { token } = JSON.parse((await get(port, '/api/state')).body);
+  for (const h of [{}, { 'x-ade-token': 'x'.repeat(token.length) }]) assert.equal((await get(port, '/screen?id=t1', h)).status, 403); assert.equal((await get(port, '/screen?id=t1', { 'x-ade-token': token })).status, 200);
+  const src = fs.readFileSync(path.join(import.meta.dirname, 'app.js'), 'utf8').match(/^async function screens\(\) .*$/m)[0], e = { dataset: { screen: 't1' }, isConnected: true }; let asked;
+  await new Function('document', 'fetch', 'getSelection', 'D', 'seen', `${src}; return screens();`)({ querySelectorAll: () => [e] }, async (...x) => { asked = x; return { text: async () => 'On it' }; }, () => null, { token }, {});
+  assert.deepEqual(asked, ['/screen?id=t1', { headers: { 'x-ade-token': token } }]); assert.equal(e.textContent, 'On it');
 });
 test('a step or decision can be changed, saved for later and undone, and a helper reaches only its own checklist', async () => {
   const step = (id, title) => ({ id, title, actions: [], commands: ['fly auth login'], links: [], works: '', done: false, asks: [] }), L = [{ id: 'g1', title: 'One', source: 'run fly auth login', steps: [step('s1', 'Sign up'), step('s2', 'Buy')] }, { id: 'g2', title: 'Two', source: '', steps: [step('s3', 'Other')] }];

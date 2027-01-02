@@ -786,7 +786,7 @@ const papers = c => (c.files || []).map(f => { const u = `/file?chat=${encodeURI
 const read = {};
 async function openPapers() { for (const e of document.querySelectorAll('[data-paper]')) { const u = e.dataset.paper; if (u in read) continue; read[u] = '<p class="m">Reading...</p>'; const r = await fetch(u).catch(() => null); read[u] = r?.ok ? md(await r.text()) : '<p class="m">This file is no longer there.</p>'; draw(); } }
 let seen = {};
-async function screens() { for (const e of document.querySelectorAll('[data-screen]')) { const id = e.dataset.screen; if (seen[id]) e.textContent = seen[id]; const t = await fetch('/screen?id=' + encodeURIComponent(id)).then(r => r.text()).catch(() => ''); if (e.isConnected && (!getSelection() || getSelection().isCollapsed)) { seen[id] = t.replace(/\n{3,}/g, '\n\n').trim(); e.textContent = seen[id] || 'Nothing on it yet.'; } } }
+async function screens() { for (const e of document.querySelectorAll('[data-screen]')) { const id = e.dataset.screen; if (seen[id]) e.textContent = seen[id]; const t = await fetch('/screen?id=' + encodeURIComponent(id), { headers: { 'x-ade-token': D.token } }).then(r => r.text()).catch(() => ''); if (e.isConnected && (!getSelection() || getSelection().isCollapsed)) { seen[id] = t.replace(/\n{3,}/g, '\n\n').trim(); e.textContent = seen[id] || 'Nothing on it yet.'; } } }
 setInterval(() => { if (!document.hidden) screens(); }, 3000);
 async function mount() {
   const s = $('#stage'); if (!s) return; const { of, file } = s.dataset, key = of + '|' + file, box = V.item.startsWith('box:' + key + '|') ? V.item.slice(key.length + 5) : '';

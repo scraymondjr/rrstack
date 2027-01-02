@@ -35,16 +35,27 @@ export const forPhone = l => l.phone === true && plainLink(l.url);
 const DRAW = `ObjC.import('AppKit'); ObjC.import('CoreImage'); function run([text]) { const f = $.CIFilter.filterWithName('CIQRCodeGenerator'); f.setValueForKey($(text).dataUsingEncoding($.NSUTF8StringEncoding), 'inputMessage'); f.setValueForKey('M', 'inputCorrectionLevel'); const i = f.outputImage.imageByApplyingTransform($.CGAffineTransformMakeScale(10, 10)); return $.NSBitmapImageRep.alloc.initWithCIImage(i).representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $()).base64EncodedStringWithOptions(0).js; }`, drawn = new Map();
 export const drawQr = (url, once = false) => { if (!drawn.has(url)) drawn.set(url, new Promise((ok, no) => execFile('/usr/bin/osascript', ['-l', 'JavaScript', '-e', DRAW, url], { timeout: 20_000, maxBuffer: 8e6 }, (e, out) => e ? no(e) : ok(Buffer.from(out.trim(), 'base64')))).catch(e => { drawn.delete(url); throw e; })); const q = drawn.get(url); if (once) drawn.delete(url); return q; };
 
+/** A command without the prompt in front of it. */
+export const bare = c => c.trim().replace(/^(?:!\s*|\$\s+)/, '').trim();
+/** Tells whether a command stands whole in a text: a full line, or a full piece of inline code. A part of one can do something else entirely. */
+export function wrote(source) {
+  const flat = c => bare(c).replace(/\s+/g, ' '), text = source.replace(/\\\r?\n/g, ''); // a command carried on over lines is one command
+  const prose = text.replace(/^[ \t]*(`{3,}|~{3,})[^`\n]*\n[^]*?(?:^[ \t]*\1[`~]*[ \t]*\r?$|$(?![^]))/gm, '\n\n'); // in a code block, backticks belong to the command
+  const spans = prose.split(/\n\s*\n/).flatMap(p => [...p.matchAll(/(?<!`)(`+)(?!`)([^]*?[^`])\1(?!`)/g)].map(m => m[2]));
+  const all = new Set([...text.split('\n'), ...spans].map(flat)); return c => all.has(flat(c));
+}
+
 /** Keep only commands and links the agent really wrote. */
 export function honest(g, source, files = []) {
-  const flat = s => s.replace(/\s+/g, ' '), from = flat(source), notes = from + ' ' + files.map(f => flat(f.text)).join(' ');
-  return { ...g, steps: g.steps.slice(0, 12).map(s => ({ ...s, commands: s.commands.map(c => c.trim().replace(/^!\s*/, '')).filter(c => c && !c.includes('\n') && from.includes(flat(c))), links: s.links.filter(l => /^https:\/\//.test(l.url) && notes.includes(l.url)), pictures: [...new Set(s.pictures || [])].filter(n => files[n - 1]).slice(0, 3).map(n => files[n - 1].file) })) };
+  const flat = s => s.replace(/\s+/g, ' '), from = flat(source), whole = wrote(source), notes = from + ' ' + files.map(f => flat(f.text)).join(' ');
+  return { ...g, steps: g.steps.slice(0, 12).map(s => ({ ...s, commands: s.commands.map(bare).filter(c => c && !c.includes('\n') && whole(c)), links: s.links.filter(l => /^https:\/\//.test(l.url) && notes.includes(l.url)), pictures: [...new Set(s.pictures || [])].filter(n => files[n - 1]).slice(0, 3).map(n => files[n - 1].file) })) };
 }
 
 export function makeGuides(cfg, sources, chief, edits, traces) {
   const file = path.join(cfg.data, 'guides.json'); fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 });
   const G = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { list: [], seen: {} };
   for (const g of G.list) for (const s of g.steps) s.id ||= crypto.randomBytes(4).toString('hex');
+  const sending = new Set(); // messages on their way
   const helpers = new Map(); // key -> the one checklist its helper may change
   for (const g of G.list) for (const s of g.steps) for (const q of s.asks) if (q.busy) { q.busy = false; q.a = 'The app stopped before this was answered. Ask again.'; }
   // A private step's pieces go as soon as it is done
@@ -145,7 +156,7 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
     },
     /** A helper's own door to the tools. Returns null for a key that opens nothing. */
     mcp: (key, msg) => helpers.has(key) ? speak(helpers.get(key), msg) : null, knows: key => helpers.has(key),
-    async send(id, n, k, text) { const [g, s] = step(id, n), q = s.asks[k]; if (!q?.message) throw new Error('There is nothing to send.'); const r = await chief.sendTo(g.chat, text); q.message = text; q.sent = Date.now(); save(); return r; },
+    async send(id, n, k, text) { const [g, s] = step(id, n), q = s.asks[k]; if (!q?.message) throw new Error('There is nothing to send.'); if (q.sent) throw new Error('That was already sent.'); if (sending.has(q)) throw new Error('That is being sent.'); sending.add(q); try { const r = await chief.sendTo(g.chat, text); q.message = text; q.sent = Date.now(); save(); return r; } finally { sending.delete(q); } },
     owns: t => G.list.some(g => g.steps.some(s => s.terminal === t)),
     async finish(id, text) { const g = G.list.find(x => x.id === id); if (!g) throw new Error('That checklist is gone.'); const r = await chief.sendTo(g.chat, text); g.sent = Date.now(); save(); return r; },
   };

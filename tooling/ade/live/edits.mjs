@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { bare, wrote } from './guides.mjs';
 import { serviceEntry } from './inventory.mjs';
 import { madeBy } from './outside.mjs';
 
@@ -12,7 +13,6 @@ const obj = (properties, required) => ({ type: 'object', properties, required, a
 const need = (x, what) => { if (!x) throw new Error(`There is no such ${what}. Use an ID you were given.`); return x; };
 const list = (v, n = 12) => { if (!Array.isArray(v) || v.some(x => typeof x !== 'string')) throw new Error('Give a list of texts.'); return v.map(x => cut(x, 600)).filter(Boolean).slice(0, n); };
 function when(until) { if (!until) return 0; const t = Date.parse(/^\d{4}-\d\d-\d\d$/.test(until) ? until + 'T08:00' : until); if (!t || t < Date.now()) throw new Error('Give a date to come, such as 2027-01-15, or leave it out.'); return t; }
-const flat = s => s.replace(/\s+/g, ' ');
 
 export function makeEdits(cfg, { guides, sources }) {
   const file = path.join(cfg.data, 'edits.json'); fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 });
@@ -27,13 +27,13 @@ export function makeEdits(cfg, { guides, sources }) {
   };
   /** Make one change, and keep how it was. */
   function change(ctx, kind, key, text, make) {
-    const before = copy(kinds[kind].get(key)); make(); if (kind === 'guide') guides().save();
+    const before = copy(kinds[kind].get(key)); try { make(); if (kind === 'guide') guides().save(); } catch (e) { kinds[kind].set(key, before); throw e; } // nothing half done
     const e = { id: id(), at: Date.now(), by: ctx.by, text, kind, key, before: before ?? null }; E.log.push(e); E.log = E.log.slice(-200); save(); ctx.note?.(e.id); return text;
   }
   const mineOnly = (ctx, g) => { if (ctx.agent && g.from && g.from !== ctx.agent) throw new Error('Another agent built that list, and it waits for the answer.'); return true; };
   const stepOf = (ctx, sid) => { for (const g of guides().all()) if (!ctx.guide || g.id === ctx.guide) { const s = g.steps.find(x => x.id === sid); if (s) return mineOnly(ctx, g) && [g, s]; } need(null, 'step'); };
   /** A command the agent did not write is kept apart, so it can be copied but never run with one press. */
-  const commands = (g, s, v) => { const L = list(v).map(c => c.replace(/^!\s*/, '')).filter(c => !c.includes('\n')); s.commands = L.filter(c => flat(g.source).includes(flat(c))); s.suggested = L.filter(c => !s.commands.includes(c)); };
+  const commands = (g, s, v) => { const L = list(v).map(bare).filter(c => c && !c.includes('\n')), whole = wrote(g.source), had = s.commands || []; s.commands = L.filter(c => whole(c) || had.includes(c)); s.suggested = L.filter(c => !s.commands.includes(c)); };
   const STEP = { title: str('Starts with a verb'), actions: strs('Short things to do, in order'), commands: strs('Terminal commands'), works: str('How they can tell it worked') };
   const fill = (g, s, a) => { if (a.title) s.title = cut(a.title, 120); if (a.actions) s.actions = list(a.actions); if (a.commands) commands(g, s, a.commands); if (a.works !== undefined) s.works = cut(a.works, 400); };
 
