@@ -1,8 +1,9 @@
 // What is on record behind a past topic or decision: the exact exchanges in its chat, and the commits, pull requests, decisions and files that came of them.
 // A chat's own file can be tens of megabytes, so it is read as a stream, only when a page asks, and what was found is kept until the file changes.
-// A link is made only when a command's output, a file the chat wrote, or a commit says so. Never from similar words or dates.
+// A link is made only when a command the chat ran, a file it wrote, or a commit says so. Never from similar words or dates alone.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { looksSecret, SECRET } from './inventory.mjs';
@@ -28,9 +29,22 @@ function whose(j, text) {
   return signed || (kind ? kind !== 'human' : text[0] === '<' && !/^<pasted_content/.test(text)) || /^(From the ADE:|You are the (strategy )?lead for|Another Claude session sent)/.test(text) ? { other: true } : { owner: text };
 }
 
+const T = `(?:[^\\s"';&|]|"(?:\\\\[^]|[^"\\\\])*"|'[^']*')+`, HERE = n => `<<-?\\s*\\\\?['"]?(\\w+)['"]?[^\\n]*\\n([^]*?)\\n\\s*\\${n}\\b`;
+const GIT = `(?:^|[;&|(\\n])\\s*cd\\s+(${T})|\\bgit((?:\\s+-[cC]\\s+${T}|\\s+(?!-[cC]\\s)--?[\\w-]+(?:=${T})?)*)\\s+commit(?![\\w-])(?:\\s+(?!-\\w*[mF]|--message|--file)${T})*`;
+const WORDS = `\\s+(?:(?:-\\w*?m|--message)[\\s=]*(?:"\\$\\(cat ${HERE(1)}|"((?:\\\\[^]|[^"\\\\])*)"|'([^']*)'|([^\\s"';&|]+))|(?:-\\w*?F|--file)[\\s=]*-\\s*${HERE(6)})`;
+/** Each commit a command makes: the folder it runs in, and its first line. Empty when the command does not say. */
+export function commitsIn(cmd, cwd) {
+  const L = [], git = new RegExp(GIT, 'g'), words = new RegExp(WORDS, 'y'), to = (dir, f) => { f = f.replace(/^~(?=\/|$)/, os.homedir()).replace(/["']/g, ''); return !/[$`]/.test(f) && (dir || path.isAbsolute(f)) ? path.resolve(dir, f) : ''; }; let dir = cwd || '';
+  for (let m; (m = git.exec(cmd));) {
+    if (m[1]) { dir = to(dir, m[1]); continue; } words.lastIndex = git.lastIndex; const w = words.exec(cmd); if (w) git.lastIndex = words.lastIndex;
+    L.push({ dir: [...m[2].matchAll(new RegExp(`\\s-C\\s+(${T})`, 'g'))].reduce((d, x) => to(d, x[1]), dir), text: flat((w?.[2] ?? w?.[3]?.replace(/\\(["\\$`])/g, '$1') ?? w?.[4] ?? w?.[5] ?? w?.[7] ?? '').trim().split(/\n\s*\n/)[0]) });
+  }
+  return L;
+}
+
 /** Read a chat's file once: each exchange with its words, and what its commands and edits left behind. */
 export async function scan(file) {
-  const L = [], waiting = new Map(); let now = null;
+  const L = [], waiting = new Map(), unsigned = []; let now = null, signs = false;
   const begin = (j, asked) => L.push(now = { id: String(j.uuid || ''), at: Date.parse(j.timestamp) || 0, asked: hide(asked), key: flat(asked), said: [], wrote: [], commits: [], prs: [] });
   for await (const l of readline.createInterface({ input: fs.createReadStream(file), crlfDelay: Infinity })) {
     let j; try { j = JSON.parse(l); } catch { continue; } if (!j || j.isSidechain || j.isMeta || j.attachment?.isMeta || j.isCompactSummary) continue;
@@ -40,24 +54,35 @@ export async function scan(file) {
         if (x?.type === 'text' && bare(String(x.text))) { if (!now) begin(j, ''); now.said.push(hide(bare(x.text))); }
         else if (x?.type === 'tool_use' && now) {
           const i = x.input || {}, f = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(x.name) && (i.file_path || i.notebook_path), cmd = x.name === 'Bash' ? String(i.command || '') : '';
-          const commit = /\bgit\b[^\n;&|]*\bcommit\b/.test(cmd), pr = /\bgh\s+pr\s+create\b/.test(cmd) || /^mcp__.*create_pull_request$/.test(x.name);
-          if (f || commit || pr) waiting.set(x.id, { to: now, f, commit, pr, amend: /--amend\b/.test(cmd), heads: x.name === 'Edit' ? heads(i.new_string) : [], text: String(i.content || '') });
+          const commit = commitsIn(cmd, j.cwd), pr = /\bgh\s+pr\s+create\b/.test(cmd) || /^mcp__.*create_pull_request$/.test(x.name);
+          if (f || commit.length || pr) waiting.set(x.id, { to: now, from: Date.parse(j.timestamp) || now.at, f, commit, pr, amend: /--amend\b/.test(cmd), heads: x.name === 'Edit' ? heads(i.new_string) : [], text: String(i.content || '') });
         }
       }
     } else if (j.type === 'user' || queued) {
       for (const r of Array.isArray(c) ? c.filter(x => x?.type === 'tool_result') : []) {
-        const w = waiting.get(r.tool_use_id); if (!w) continue; waiting.delete(r.tool_use_id); if (r.is_error) continue; const said = textOf(r.content), at = Date.parse(j.timestamp) || w.to.at, made = j.toolUseResult?.type === 'create';
+        const w = waiting.get(r.tool_use_id); if (!w) continue; waiting.delete(r.tool_use_id); if (r.is_error && !w.commit.length) continue; const said = textOf(r.content), at = Date.parse(j.timestamp) || w.to.at, made = j.toolUseResult?.type === 'create';
         if (w.f) w.to.wrote.push({ file: String(w.f), at, made, heads: made ? heads(w.text) : w.heads, blob: made ? crypto.createHash('sha1').update(`blob ${Buffer.byteLength(w.text)}\0${w.text}`).digest('hex') : '' });
-        if (w.commit) for (const m of said.matchAll(/^\[[^\]\n]* ([0-9a-f]{7,40})\] (.*)$/gm)) w.to.commits.push({ h: m[1], text: hide(m[2]), at, amend: w.amend });
-        const P = [...new Set(w.pr && said.match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g) || [])]; if (P.length === 1) w.to.prs.push({ url: P[0], at }); // more than one, and it is unclear which was opened
+        const told = w.commit.length ? [...said.matchAll(/^\[[^\]\n]* ([0-9a-f]{7,40})\] (.*)$/gm)] : [];
+        for (const m of told) w.to.commits.push({ h: m[1], text: hide(m[2]), at, amend: w.amend, dir: (w.commit.find(k => k.text === flat(m[2])) || w.commit[0]).dir });
+        for (const k of w.commit) if (k.text && !told.some(m => flat(m[2]) === k.text)) w.to.commits.push({ quiet: k.text, dir: k.dir, from: w.from, at, amend: w.amend }); // a quiet commit prints nothing, so it is looked up in the repo
+        const P = [...new Set(w.pr && !r.is_error && said.match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g) || [])]; if (P.length === 1) w.to.prs.push({ url: P[0], at }); // more than one, and it is unclear which was opened
       }
       if (j.toolUseResult) continue; const w = whose(j, bare(textOf(queued ? j.attachment.prompt : c)));
       if (w) begin(j, w.owner || ''); if (w?.other) now.other = true; // its work is not the answer to what the owner said before it
+      if (j.origin || j.attachment?.origin) signs = true; else if (w?.owner && !/^<command-/.test(bare(textOf(queued ? j.attachment.prompt : c)))) unsigned.push(now); // commands never say who typed them
     }
   }
+  if (signs) for (const x of unsigned) Object.assign(x, { asked: '', key: '', other: 'unknown' }); // this chat records who wrote each message, and for these it does not say
   return L;
 }
 const heads = s => (String(s || '').match(/^#+ +.*$/gm) || []).map(h => flat(h.replace(/^#+/, '').replace(/[*_`]/g, '')));
+
+/** The decisions written in a Markdown file: headings with a number such as D-7 or ADR 7, or else each main heading of a file kept for decisions. */
+export function entries(file, text) {
+  let code = false; const L = text.split('\n'), H = L.flatMap((l, n) => { if (/^\s*(```|~~~)/.test(l)) code = !code; const m = !code && /^(#{1,6}) +(.+)/.exec(l); return m ? [{ n, deep: m[1].length, title: m[2].replace(/[*_`]/g, '').trim() }] : []; });
+  const coded = H.filter(h => /^\W*((D|DR|DEC|ADR)-\d+\b|(ADR|Decision) #?\d+\b|Decision:)/i.test(h.title)), own = /(^|\/)(decisions?|adrs?)(\.md$|\/(?!readme)[^/]+\.md$)/i.exec(file), E = coded.length || !own ? coded : H.filter(h => h.deep === (own[3][0] === '/' ? 1 : 2));
+  return E.map(h => ({ title: h.title, text: L.slice(h.n + 1, H.find(x => x.n > h.n && (x.deep <= h.deep || E.includes(x)))?.n).join('\n').trim() }));
+}
 
 /** The one exchange a saved turn is about, by its time and its words together. Unclear means none. */
 export function match(L, turn) {
@@ -66,23 +91,28 @@ export function match(L, turn) {
 }
 
 export function makePast(cfg, sources) {
-  const kept = new Map(), found = new Map();
+  const kept = new Map(), found = new Map(), asked = new Map();
+  /** What GitHub says, asked once: for good when it is all merged, else for five minutes. */
+  const gh = a => {
+    const old = asked.get(a); if (old && (old.done || Date.now() - old.at < 300_000)) return old.job; const k = { at: Date.now(), done: false }; asked.set(a, k);
+    return k.job = out('gh', ['api', a], { timeout: 10_000 }).then(s => { const x = JSON.parse(s), L = [x].flat(); k.done = !!L.length && L.every(y => y?.merged_at); return x; }).catch(() => null);
+  };
   /** A chat the app already lists, by its ID. Nothing else can be read, and the page never gives a path. */
   async function chatAt(id) {
     const s = await sources.state(), c = s.chats.find(x => x.id === id) || [...s.topics, ...s.decisions, ...s.outcomes].find(x => x.chat === id); if (!c || !/^[\w-]+$/.test(id)) return null;
     let dirs = []; try { dirs = fs.readdirSync(cfg.chats); } catch { /* none kept */ } const file = dirs.map(d => path.join(cfg.chats, d, id + '.jsonl')).find(f => fs.existsSync(f));
     return { name: c.name && !c.chatName ? c.name : c.chatName, p: c.p, at: c.at, file };
   }
-  async function read(file) {
+  function read(file) {
     const { size, mtimeMs } = fs.statSync(file), v = `${size} ${mtimeMs}`; let k = kept.get(file);
-    if (k?.v !== v) { k = { v, job: scan(file) }; k.job.catch(() => kept.delete(file)); } kept.delete(file); kept.set(file, k); if (kept.size > 6) kept.delete(kept.keys().next().value); return k.job;
+    if (k?.v !== v) { k = { v, job: scan(file) }; k.job.catch(() => kept.delete(file)); } kept.delete(file); kept.set(file, k); if (kept.size > 6) kept.delete(kept.keys().next().value); return k;
   }
-  const page = x => x && { id: x.id, at: x.at, asked: x.asked, said: x.said.join('\n\n'), other: !!x.other };
+  const page = x => x && { id: x.id, at: x.at, asked: x.asked, said: x.said.join('\n\n'), other: x.other || false };
 
   /** One exchange in full, with the one before and after it. Without an ID, the end of the chat. */
   async function exchange(chat, id) {
     const c = await chatAt(chat); if (!c) return null; if (!c.file) return { name: c.name, p: c.p, at: c.at, gone: true };
-    const L = await read(c.file), i = id ? L.findIndex(x => x.id === id) : L.length - 1, w = L.slice(Math.max(0, i - 1), i + 2); if (i < 0) return { name: c.name, p: c.p, at: c.at, lost: true };
+    const L = await read(c.file).job, i = id ? L.findIndex(x => x.id === id) : L.length - 1, w = L.slice(Math.max(0, i - 1), i + 2); if (i < 0) return { name: c.name, p: c.p, at: c.at, lost: true };
     return { name: c.name, p: c.p, at: L[i].at, id: L[i].id, L: w.map(page), before: L[i - 2]?.id || '', after: L[i + 2]?.id || '' };
   }
 
@@ -90,33 +120,49 @@ export function makePast(cfg, sources) {
   async function about(id) {
     const s = await sources.state(), t = [...s.topics, ...s.decisions].find(x => x.id === id); if (!t?.chat) return null;
     const c = await chatAt(t.chat), turns = t.threads ? t.threads.flatMap(h => h.turns) : [{ at: t.at, q: t.q }]; if (!c?.file) return { gone: true };
-    const L = await read(c.file), v = kept.get(c.file).v + JSON.stringify([turns, s.products.find(p => p.id === t.p)?.choices?.map(x => x.title)]), old = found.get(id); if (old?.v === v && Date.now() - old.at < 300_000) return old.job;
+    const k = read(c.file), L = await k.job, v = k.v + JSON.stringify([turns, s.products.find(p => p.id === t.p)?.choices?.map(x => x.title)]), old = found.get(id); if (old?.v === v && Date.now() - old.at < 300_000) return old.job;
     const job = gather(L, turns, s, t.p); job.catch(() => found.delete(id)); found.set(id, { v, at: Date.now(), job }); return job;
   }
   async function gather(L, turns, s, pid) {
     const mine = turns.map(q => match(L, q)), M = new Set(mine.filter(Boolean)), from = Math.min(...[...M].map(x => x.at)), said = turns.map((q, n) => ({ at: q.at, id: mine[n]?.id || '', words: mine[n]?.asked.slice(0, 400) || '', more: mine[n]?.asked.length > 400 }));
     const p = s.products.find(x => x.id === pid), dir = p?.repoDir || p?.dir || (Object.hasOwn(cfg.companies, pid) ? path.join(cfg.root, pid) : ''), git = (...a) => dir ? out('git', ['-C', dir, '--literal-pathspecs', '-c', 'core.quotePath=false', ...a]) : '', repo = p?.repo || '', none = { said, decisions: [], prs: [], commits: [], files: [], later: { prs: [], commits: [] } };
     if (!M.size) return none;
-    const tops = [...(p?.copies || []).map(x => x.dir), dir].filter(Boolean), inRepo = f => { const top = tops.filter(d => f.startsWith(d + path.sep)).sort((a, b) => b.length - a.length)[0]; return top ? path.relative(top, f).replace(/^\.(claude\/)?worktrees\/[^/]+\//, '') : ''; }; // a copy of the repo that is gone still says which file it was
+    const tops = [...(p?.copies || []).map(x => x.dir), dir].filter(Boolean), inRepo = f => { const d = tops.filter(d => f.startsWith(d + path.sep)).sort((a, b) => b.length - a.length)[0]; if (!d) return { top: '', file: '' }; const gone = /^\.(claude\/)?worktrees\/[^/]+(?=\/)/.exec(path.relative(d, f))?.[0], top = gone ? path.join(d, gone) : d; return { top, file: path.relative(top, f) }; }, topOf = d => d ? inRepo(path.join(d, 'x')).top : ''; // a copy of the repo that is gone still says which file it was
     const look = async (h, more = {}) => { const [a, ...F] = (await git('show', '--no-renames', '--name-status', '--format=@%H%x09%ct%x09%P%x09%s', h, '--')).split('\n').filter(Boolean), [H, at, on, ...w] = (a || '').slice(1).split('\t'); return H ? { h: H, on, at: at * 1000, text: hide(w.join(' ')), files: F.map(x => x.split('\t')).map(([k, file]) => ({ file, k: k[0] })), ...more } : { h, files: [], lost: true, ...more }; };
     // Commits the chat made from here on. One made in another exchange belongs here too when it is the first to hold a file written in these
-    let all = await Promise.all(L.flatMap(x => x.commits.map(k => ({ ...k, x }))).filter(k => k.at >= from).map(async k => ({ ...k, ...await look(k.h, { made: k.at, x: k.x }) })));
+    let made = L.flatMap(x => x.commits.map(k => ({ ...k, x, top: topOf(k.dir) }))).filter(k => k.at >= from);
+    if (made.some(k => k.quiet && k.top)) { // the same first line, in this repo, in the seconds the command ran. More than one, and it is unclear which
+      const log = (await git('log', '--all', `--since=${Math.floor(from / 1000) - 1}`, '--format=%H%x09%at%x09%ct%x09%s')).split('\n').map(l => l.split('\t')).map(([h, a, c, ...s]) => ({ h, times: [a * 1000, c * 1000], text: flat(s.join(' ')) }));
+      for (const k of made) if (k.quiet && k.top) { const fit = log.filter(y => y.text === k.quiet && y.times.some(t => t >= k.from - 1000 && t <= k.at + 5000)); if (fit.length === 1) k.h = fit[0].h; }
+    }
+    made = made.filter(k => k.h);
+    let all = await Promise.all(made.map(async k => ({ ...k, ...await look(k.h, { made: k.at, x: k.x }) })));
+    all = all.filter((k, n) => all.findIndex(y => y.h === k.h) === n);
     all = all.filter(k => k.lost || !all.some(y => y.amend && y.on === k.on && y.made >= k.made && y.h !== k.h && all.indexOf(y) > all.indexOf(k))); // an amended commit stands on the same one as what it replaced
-    const wrote = [...M].flatMap(x => x.wrote).map(w => ({ ...w, file: inRepo(w.file) })).filter(w => w.file), firsts = new Set(wrote.map(w => all.filter(k => k.made >= w.at && k.files.some(f => f.file === w.file)).sort((a, b) => a.made - b.made)[0]));
+    const wrote = [...M].flatMap(x => x.wrote).map(w => ({ ...w, ...inRepo(w.file) })).filter(w => w.file), firsts = new Set(), checks = new Map(), tied = new Map();
+    // The first commit after a write, made in the same copy of the repo, when no one else's commit under it took the file first
+    for (const w of wrote) { const k = all.filter(k => k.top === w.top && k.made >= w.at && k.files.some(f => f.file === w.file)).sort((a, b) => a.made - b.made)[0]; if (k) { const id = k.h + w.file, c = checks.get(id) || { k, L: [], at: 0 }; checks.set(id, c); c.L.push(w); c.at = Math.max(c.at, w.at); } }
+    await Promise.all([...checks.values()].map(async ({ k, L, at }) => { if ((await git('log', `--since=${Math.floor(at / 1000)}`, '--format=%H', k.h, '--', L[0].file)).trim().split('\n').at(-1) === k.h) { firsts.add(k); L.forEach(w => tied.set(w, k)); } }));
     // A file made here can be committed by hand later: the commit that added it, with the very same content
-    for (const w of wrote.filter(w => w.made && !all.some(k => k.files.some(f => f.file === w.file)))) { const h = (await git('log', '--all', '--diff-filter=A', '--reverse', `--since=${Math.floor(w.at / 1000) - 1}`, '--format=%H', '--', w.file)).split('\n')[0]; if (h && (await git('rev-parse', `${h}:${w.file}`)).trim() === w.blob) { let k = all.find(y => y.h === h); if (!k) all.push(k = { ...await look(h), made: w.at }); firsts.add(k); } }
+    for (const w of wrote.filter(w => w.made && !all.some(k => k.files.some(f => f.file === w.file)))) { const h = (await git('log', '--all', '--diff-filter=A', '--reverse', `--since=${Math.floor(w.at / 1000) - 1}`, '--format=%H', '--', w.file)).split('\n')[0]; if (h && (await git('rev-parse', `${h}:${w.file}`)).trim() === w.blob) { let k = all.find(y => y.h === h); if (!k) all.push(k = { ...await look(h), made: w.at }); firsts.add(k); tied.set(w, k); } }
     all.sort((a, b) => b.made - a.made); const ours = all.filter(k => M.has(k.x) || firsts.has(k)), others = all.filter(k => !ours.includes(k)), theirs = L.filter(x => !M.has(x)).flatMap(x => x.prs).filter(x => x.at >= from), prs = new Map();
-    const add = (url, x, held) => { const y = prs.get(url) || { url, n: +url.split('/').at(-1), title: '', state: '', at: 0 }; if (x?.title) Object.assign(y, { title: hide(x.title), state: x.merged_at ? 'Merged' : x.state === 'closed' ? 'Closed' : 'Open', at: Date.parse(x.created_at) || 0 }); y.held ||= held; prs.set(url, y); }, gh = async a => { try { return JSON.parse(await out('gh', ['api', a], { timeout: 10_000 })); } catch { return null; } };
+    const add = (url, x, held) => { const y = prs.get(url) || { url, n: +url.split('/').at(-1), title: '', state: '', at: 0 }; if (x?.title) Object.assign(y, { title: hide(x.title), state: x.merged_at ? 'Merged' : x.state === 'closed' ? 'Closed' : 'Open', at: Date.parse(x.created_at) || 0 }); y.held ||= held; prs.set(url, y); };
     await Promise.all([...[...ours.slice(0, 8), ...others.slice(0, 6)].map(async k => { const on = repo && !k.lost ? await gh(`repos/${repo}/commits/${k.h}/pulls`) : null; k.url = repo && !k.lost && (Array.isArray(on) || await git('branch', '-r', '--contains', k.h)) ? `https://github.com/${repo}/commit/${k.h}` : ''; if (ours.includes(k) && Array.isArray(on)) for (const x of on) if (GITHUB.test(x.html_url)) add(x.html_url, x, true); }),
       ...[...[...M].flatMap(x => x.prs), ...theirs].map(async x => { const [o, r, , n] = x.url.split('/').slice(3), seen = await gh(`repos/${o}/${r}/pulls/${n}`); add(x.url, seen, !theirs.includes(x)); })]);
     // Files: written in these exchanges and in a commit, and the pictures and pages those commits added
-    const files = new Map(); for (const k of ours) for (const f of k.files) if (files.has(f.file)) { if (f.k === 'A') files.get(f.file).made = true; } else if (!f.file.split('/').some(looksSecret) && (wrote.some(w => w.file === f.file) || M.has(k.x) && (path.extname(f.file).toLowerCase() in IMAGE || /\.html?$/i.test(f.file)))) files.set(f.file, { file: f.file, h: k.h, off: f.k === 'D', made: f.k === 'A', url: k.url ? `https://github.com/${repo}/blob/${k.h}/${f.file.split('/').map(encodeURIComponent).join('/')}` : '', picture: path.extname(f.file).toLowerCase() in IMAGE });
+    const files = new Map(); for (const k of ours) for (const f of k.files) if (files.has(f.file)) { if (f.k === 'A') files.get(f.file).made = true; } else if (!f.file.split('/').some(looksSecret) && ([...tied].some(([w, t]) => w.file === f.file && (t === k || k.top && t.top === k.top)) || M.has(k.x) && (path.extname(f.file).toLowerCase() in IMAGE || /\.html?$/i.test(f.file)))) files.set(f.file, { file: f.file, h: k.h, off: f.k === 'D', made: f.k === 'A', url: k.url ? `https://github.com/${repo}/blob/${k.h}/${f.file.split('/').map(encodeURIComponent).join('/')}` : '', picture: path.extname(f.file).toLowerCase() in IMAGE });
     const rank = f => f.picture ? 0 : /\.html?$/i.test(f.file) ? 1 : /\.md$/i.test(f.file) ? 2 : 3, F = [...files.values()].filter(f => !f.off).sort((a, b) => rank(a) - rank(b));
     const sub = p?.sub ? p.sub + '/' : '', alone = f => p.choices.filter(c => c.file === f).length === 1, names = (text, f) => new RegExp(`(^|[^\\w./-])${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w/-])`).test(text);
+    // Last names count only when no other file in the repo has the same one
+    const all1 = F.some(f => f.made) ? (await git('ls-tree', '-r', '--name-only', 'HEAD')).split('\n') : [], lone = f => !all1.some(x => x !== f && path.basename(x) === path.basename(f)), called = F.filter(f => f.made).flatMap(f => [f.file, f.file.replace(sub, ''), lone(f.file) ? path.basename(f.file) : '/'].filter((x, n) => x !== '/' && (n === 2 || x.includes('/'))));
+    const ties = text => (text.match(/\b[0-9a-f]{7,40}\b/g) || []).find(h => ours.some(k => !k.lost && k.h.startsWith(h))) || called.find(x => names(text, x)) || [...prs.values()].find(x => x.held && text.split(x.url).slice(1).some(t => !/^\d/.test(t)))?.url, status = text => (/(?:^|\n)[\s#>*_-]*status[\s:*_]*(accepted|superseded|deprecated|rejected|reversed|replaced)\b/i.exec(text) || [])[1]?.toLowerCase() || '';
     const decisions = (p?.choices || []).flatMap((c, i) => {
-      const own = wrote.some(w => w.file === sub + c.file && files.has(w.file) && (alone(c.file) || w.heads.includes(flat(c.title)))), by = ours.some(k => !k.lost && (c.text.match(/\b[0-9a-f]{7,40}\b/g) || []).some(h => k.h.startsWith(h))) || F.some(f => f.made && [f.file, f.file.replace(sub, '')].some(x => x.includes('/') && names(c.text, x))) || [...prs.values()].some(x => x.held && c.text.includes(x.url) && !/^\d/.test(c.text.split(x.url)[1]));
-      return own || by ? [{ i, title: c.title, status: (/(?:^|\n)[\s#>*_-]*status[\s:*_]*(accepted|superseded|deprecated|rejected|reversed|replaced)\b/i.exec(c.text) || [])[1]?.toLowerCase() || '' }] : [];
+      const own = wrote.some(w => w.file === sub + c.file && tied.has(w) && (alone(c.file) || w.heads.includes(flat(c.title))));
+      return own || ties(c.text) ? [{ i, title: c.title, status: status(c.text) }] : [];
     });
+    // Decisions kept in any other tracked Markdown file: the entry that names one of these files or commits
+    const terms = [...new Set([...called, ...ours.filter(k => !k.lost).map(k => k.h.slice(0, 7))])].slice(0, 60), docs = terms.length ? (await git('grep', '-lzIF', ...terms.flatMap(x => ['-e', x]), 'HEAD')).split('\0').map(f => f.slice(5)).filter(f => /\.md$/i.test(f) && !p?.choices?.some(c => sub + c.file === f)) : [];
+    for (const file of docs.slice(0, 20)) for (const e of entries(file, await git('show', `HEAD:${file}`))) { const by = ties(`${e.title}\n${e.text}`); if (by) decisions.push({ title: hide(e.title), status: status(e.text), file, names: path.basename(by), text: hide(e.text).slice(0, 6000) }); }
     const shown = k => ({ h: k.h, at: k.at || k.made, text: k.text, url: k.url || '' }), P = [...prs.values()].map(x => ({ ...x, here: !!p?.prs?.some(y => y.url === x.url) }));
     return { said, decisions, prs: P.filter(x => x.held), commits: ours.map(shown), files: F, later: { prs: P.filter(x => !x.held), commits: others.map(shown) } };
   }
@@ -131,9 +177,9 @@ export function makePast(cfg, sources) {
     /** The same for an assistant: the records, and the exchanges in full. */
     async tell(id) {
       const s = await sources.state(), t = [...s.topics, ...s.decisions].find(x => x.id === id); if (!t) { const e = await exchange(...id.split('|')); if (!e) throw new Error('No such topic, decision or past chat.'); return JSON.stringify(e); }
-      const r = await about(id), c = r && !r.gone && await chatAt(t.chat), L = c ? await read(c.file) : [], p = s.products.find(x => x.id === t.p);
+      const r = await about(id), c = r && !r.gone && await chatAt(t.chat), L = c ? await read(c.file).job : [], p = s.products.find(x => x.id === t.p);
       return JSON.stringify({ ...JSON.parse(JSON.stringify({ name: t.name || t.text, chat: t.chatName || 'none', ended: t.outcome || t.result }, safe)), product: p?.name || '', date: new Date(t.at).toDateString(), noLongerTrue: t.state === 'reversed' || undefined, transcript: !r || r.gone ? 'No longer on this computer' : undefined,
-        ...(r && !r.gone && { decisionsInRepo: r.decisions.map(d => ({ title: d.title, status: d.status, file: p.choices[d.i].file })), pullRequests: r.prs, commits: r.commits, files: r.files.map(f => ({ file: f.file, url: f.url })), laterInTheSameChat: r.later, said: r.said.map(x => { const e = L.find(y => x.id && y.id === x.id); return e ? { at: new Date(e.at).toISOString(), owner: e.asked.slice(0, 4000), agent: e.said.join('\n\n').slice(-8000) } : { at: new Date(x.at).toISOString(), note: 'Could not be matched to one message for certain' }; }) }) });
+        ...(r && !r.gone && { decisionsInRepo: r.decisions.map(d => ({ title: d.title, status: d.status, file: d.file || p.choices[d.i].file, names: d.names, text: d.text })), pullRequests: r.prs, commits: r.commits, files: r.files.map(f => ({ file: f.file, url: f.url })), laterInTheSameChat: r.later, said: r.said.map(x => { const e = L.find(y => x.id && y.id === x.id); return e ? { at: new Date(e.at).toISOString(), owner: e.asked.slice(0, 4000), agent: e.said.join('\n\n').slice(-8000) } : { at: new Date(x.at).toISOString(), note: 'Could not be matched to one message for certain' }; }) }) });
     },
   };
 }

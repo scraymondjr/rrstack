@@ -178,7 +178,10 @@ export function makeServer(cfg = loadConfig()) {
         const q = await guides.qr(url.searchParams.get('g'), url.searchParams.get('s'), +url.searchParams.get('n'), url.searchParams.has('b'));
         return q ? send(200, 'image/png', q) : send(404, 'text/plain', 'No such link.');
       }
-      if (url.pathname === '/past-picture') { const x = await past.picture(url.searchParams.get('id'), +url.searchParams.get('n')); return x ? send(200, x.type, x.data) : send(404, 'text/plain', 'No such picture.'); }
+      if (url.pathname === '/past-picture') { // as private as the record it came from. An image cannot send a header, so the page's token is in its address
+        if (!same(url.searchParams.get('t'), pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
+        const x = await past.picture(url.searchParams.get('id'), +url.searchParams.get('n')); return x ? send(200, x.type, x.data) : send(404, 'text/plain', 'No such picture.');
+      }
       if (url.pathname === '/picture') {
         const f = await sources.picture(url.searchParams.get('p'), url.searchParams.get('f'));
         return f ? send(200, TYPES[path.extname(f).toLowerCase()], fs.readFileSync(f)) : send(404, 'text/plain', 'No such picture.');
