@@ -2,6 +2,7 @@
 // The app works out which chat is calling, so its changes carry its name and answers go back to it.
 // Agents can look, plan and start work here. Merging, approving, launching, Keep going and terminals stay buttons in the app.
 import { STEP } from './blocks.mjs';
+import { cause } from './lineage.mjs';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,6 +10,7 @@ import path from 'node:path';
 const S = d => ({ type: 'string', description: d }), obj = (properties, required) => ({ type: 'object', properties, required, additionalProperties: false });
 const cut = (s, n) => String(s || '').trim().slice(0, n);
 const PRODUCT = S('Product ID from briefing'), PROJECT = S('Project ID from status. Leave out for the main one');
+const AFTER = S('IDs of work, or pull request numbers, that must come first. Shown to the owner, and holds nothing back'), ORIGIN = { why: S('Why this is needed, in one plain sentence the owner will read. If the owner did not ask for it, say so'), after: AFTER };
 
 /** What to call a caller no open chat was found for. A tool such as python or node says nothing about who ran it, and neither does a bare version number. */
 export const NOT_KNOWN = 'An agent, chat not known', TOOL = /^(?:(?:python|ipython|pypy|node|nodejs|deno|bun|bunx|npm|npx|tsx|uv|uvx|ruby|perl|php|java|go|curl|wget|http|bash|zsh|sh|dash|ksh|tcsh|fish|pwsh|osascript|env|mainthread)?[\d.]*t?(?:-intel64)?(?:\.exe)?|an agent)$/i;
@@ -34,7 +36,7 @@ export function makeOutside(cfg, { sources, drive, guides = null, edits = null, 
   /** `who` is { id, name, chat }. */
   function tools(who) {
     const by = who.name === NOT_KNOWN ? NOT_KNOWN : `The session "${who.name}"`;
-    const product = async id => { const s = await sources.state(), p = s.products.find(x => x.id === id); if (!p) throw new Error('No such product. Use an ID from briefing.'); return [p, drive.view(s.products)]; };
+    const from = a => cause(a, who.chat && { chat: who.chat.id, name: who.name }), product = async id => { const s = await sources.state(), p = s.products.find(x => x.id === id); if (!p) throw new Error('No such product. Use an ID from briefing.'); return [p, drive.view(s.products)]; };
     const project = (p, v, id) => { const L = v.sessions.filter(x => x.p === p.id && !x.strategy), d = id ? L.find(x => x.id === id) : L[0]; if (!d) throw new Error('No such project. Use an ID from status.'); return d; };
     const feature = (p, id) => { const c = p.useCases.find(x => x.id === id); if (!c) throw new Error('No such feature. Use its ID, such as UC-01.'); return c; };
     const T = {
@@ -43,21 +45,21 @@ export function makeOutside(cfg, { sources, drive, guides = null, edits = null, 
         const [p, v] = await product(a.product), R = v.runs.filter(r => r.p === p.id).slice(-15), W = v.holds.filter(h => h.p === p.id);
         return `# ${p.name} (product ${p.id})\n${v.sessions.filter(d => d.p === p.id && !d.strategy).map(d => `## Project ${d.id}: ${d.name}\nGoal: ${d.goal || 'not set'}\nNext step: ${d.next || 'none: set a goal first'}${d.held ? ' (waits for the owner)' : ''}\nKeep going: ${d.on ? 'on' : 'off'}${d.lead ? '. It has a lead that hands out its work' : ''}${d.cannot ? `\nAgents cannot work on it: ${d.cannot}` : ''}`).join('\n')}\n\nWork:\n${R.map(r => `- ${r.id} "${r.title}": ${r.state}${r.pr ? `, pull request ${r.pr}` : ''}, started by ${r.by}. ${cut(r.note, 200)}`).join('\n') || '- none'}\n\nWaits for the owner before starting:\n${W.map(h => `- ${h.feature}: ${h.why}`).join('\n') || '- nothing'}\n\nOpen pull requests:\n${p.prs.map(x => `- ${x.n} ${x.title}: ${x.checks}${x.draft ? ', draft' : ''}`).join('\n') || '- none'}`;
       }],
-      add_project: ['Add a project to a product. Each has its own goal and agents.', obj({ product: PRODUCT, name: S('A short name'), goal: S('The outcome wanted, and how to tell it is reached'), milestone: S('Milestone ID it covers, if any') }, ['product', 'name']), async a => { const [p] = await product(a.product); return `Added the project "${cut(a.name, 80)}" to ${p.name} (${await drive.addProject(p.id, a, by)}).`; }],
-      set_goal: ['Set what a project should reach. Replaces its goal.', obj({ product: PRODUCT, project: PROJECT, goal: S('The outcome wanted, and how to tell it is reached') }, ['product', 'goal']), async a => { const [p, v] = await product(a.product), d = project(p, v, a.project); await drive.set(d.id, { goal: a.goal }, by); return `Set the goal of ${p.name}, ${d.name}. It was: ${d.goal || 'not set'}`; }],
-      start_next: ['Start an agent on a project\'s next step. It ends at a pull request. The daily limit applies.', obj({ product: PRODUCT, project: PROJECT }, ['product']), async a => {
+      add_project: ['Add a project to a product. Each has its own goal and agents.', obj({ product: PRODUCT, name: S('A short name'), goal: S('The outcome wanted, and how to tell it is reached'), milestone: S('Milestone ID it covers, if any'), ...ORIGIN }, ['product', 'name']), async a => { const [p] = await product(a.product); return `Added the project "${cut(a.name, 80)}" to ${p.name} (${await drive.addProject(p.id, a, by, from(a))}).`; }],
+      set_goal: ['Set what a project should reach. Replaces its goal.', obj({ product: PRODUCT, project: PROJECT, goal: S('The outcome wanted, and how to tell it is reached'), ...ORIGIN }, ['product', 'goal']), async a => { const [p, v] = await product(a.product), d = project(p, v, a.project); await drive.set(d.id, { goal: a.goal }, by, from(a)); return `Set the goal of ${p.name}, ${d.name} (${d.id}). It was: ${d.goal || 'not set'}`; }],
+      start_next: ['Start an agent on a project\'s next step. It ends at a pull request. The daily limit applies.', obj({ product: PRODUCT, project: PROJECT, ...ORIGIN }, ['product']), async a => {
         const [p, v] = await product(a.product), d = project(p, v, a.project); if (!d.next) throw new Error('It has no next step. Set a goal first.');
-        const r = await drive.next(d.id, false, by); return `Started "${r.title}" in ${p.name} (${r.id}). ${r.url}`;
+        const r = await drive.next(d.id, false, by, from(a)); return `Started "${r.title}" in ${p.name} (${r.id}). ${r.url}`;
       }],
-      add_run: ['List work that was already started somewhere else, such as a Claude cloud session, so it shows here and is not started twice.', obj({ product: PRODUCT, project: PROJECT, title: S('What it does, in a few words'), url: S('Its https://claude.ai/code/ address'), feature: S('Feature ID it builds, such as UC-01'), pull_request: S('Its pull request number, if open') }, ['product', 'title', 'url']), async a => {
-        const [p, v] = await product(a.product), d = project(p, v, a.project), c = a.feature && feature(p, a.feature); const r = drive.adopt(p, d.id, { title: a.title, url: a.url, step: c ? `${c.id}:${c.status}` : '', pr: +a.pull_request || 0, by }); return `Listed "${r.title}" in ${p.name} (${r.id}).`;
+      add_run: ['List work that was already started somewhere else, such as a Claude cloud session, so it shows here and is not started twice.', obj({ product: PRODUCT, project: PROJECT, title: S('What it does, in a few words'), url: S('Its https://claude.ai/code/ address'), feature: S('Feature ID it builds, such as UC-01'), pull_request: S('Its pull request number, if open'), ...ORIGIN }, ['product', 'title', 'url']), async a => {
+        const [p, v] = await product(a.product), d = project(p, v, a.project), c = a.feature && feature(p, a.feature); const r = drive.adopt(p, d.id, { title: a.title, url: a.url, step: c ? `${c.id}:${c.status}` : '', pr: +a.pull_request || 0, by, origin: from(a) }); return `Listed "${r.title}" in ${p.name} (${r.id}).`;
       }],
       link_pull_request: ['Say which pull request belongs to work listed with add_run.', obj({ product: PRODUCT, run: S('ID from status'), pull_request: S('Its number') }, ['product', 'run', 'pull_request']), async a => { const [p] = await product(a.product); drive.link(p, a.run, +a.pull_request); return `Linked pull request ${+a.pull_request} in ${p.name}.`; }],
       wait_for_owner: ['Stop a feature from being started until the owner has checked something. Only the owner can lift it.', obj({ product: PRODUCT, feature: S('Feature ID that must wait, such as UC-02'), why: S('What the owner has to check first, in one sentence') }, ['product', 'feature', 'why']), async a => { const [p] = await product(a.product), c = feature(p, a.feature); await drive.hold(p.id, c.id, a.why, by); return `"${c.title}" in ${p.name} now waits for the owner.`; }],
     };
     if (launch) T.propose_launch = ['Ask the owner to put a product\'s newest version online. It prepares a card with the exact commit and command, and nothing starts until the owner presses it. Use this instead of a step that says to run a command.', obj({ product: PRODUCT }, ['product']), async a => launch.ask((await product(a.product))[0], by)];
     if (guides) Object.assign(T, {
-      ask_owner: ['Build steps the owner must do by hand, out of ready pieces: pictures, QR codes, checklists, choices, answer boxes and more. Use this instead of listing steps in chat. To put a product online, use propose_launch, not a step with a command to run. Their answers come back as data.', { type: 'object', additionalProperties: false, required: ['product', 'title', 'steps'], properties: { product: PRODUCT, title: S('What the whole list achieves, under 9 words'), why: S('One sentence on what it unlocks'), steps: { type: 'array', items: STEP, description: '1 to 12 steps' } } }, async a => {
+      ask_owner: ['Build steps the owner must do by hand, out of ready pieces: pictures, QR codes, checklists, choices, answer boxes and more. Use this instead of listing steps in chat. To put a product online, use propose_launch, not a step with a command to run. Their answers come back as data.', { type: 'object', additionalProperties: false, required: ['product', 'title', 'steps'], properties: { product: PRODUCT, title: S('What the whole list achieves, under 9 words'), why: S('Why the owner has to do this, in one plain sentence'), after: AFTER, steps: { type: 'array', items: STEP, description: '1 to 12 steps' } } }, async a => {
         const [p] = await product(a.product), c = who.chat; if (!who.id) throw new Error('The app could not tell which agent is asking, so answers could not come back. Try again.'); // only ever the chat that is calling
         return JSON.stringify(guides().show(who.id, { p: p.id, chat: c?.id || '', name: who.name, dir: p.dir }, a)) + (c ? ' Answers will be sent to your chat.' : ' Read the answers with read_answers.');
       }],

@@ -18,6 +18,7 @@ import { makeLive } from './live.mjs';
 import { makeInventory } from './inventory.mjs';
 import { makeWhy } from './why.mjs';
 import { makePast, safe } from './past.mjs';
+import { makeLineage } from './lineage.mjs';
 import { connect, productOf } from './map.mjs';
 import { makeReview } from './review.mjs';
 import { makeInbox } from './inbox.mjs';
@@ -38,20 +39,22 @@ const BUILD = crypto.createHash('sha256').update(Object.values(STATIC).map(([f])
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
 export function makeServer(cfg = loadConfig(), parts = {}) {
-  const launch = makeLaunch(cfg, { opened: (...x) => terms.add(...x), ...parts.launch }), traces = makeTraces(cfg), agents = makeAgents(cfg), live = makeLive(), edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits), inventory = makeInventory(cfg, { edits }), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), why = makeWhy(cfg, sources, digest.ask), past = makePast(cfg, sources), chief = makeChief(cfg, sources, drive, digest, edits, () => guides, traces, live, inventory, launch, past), terms = makeTerminals(cfg, parts.terminals), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, launch, reads: chief.reads }), guides = makeGuides(cfg, sources, chief, edits, traces), inbox = makeInbox(cfg, { ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel), sendTo: chief.sendTo }), review = makeReview(cfg, { sources, drive, ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel) }), pageId = crypto.randomBytes(24).toString('hex');
+  const launch = makeLaunch(cfg, { opened: (...x) => terms.add(...x), ...parts.launch }), traces = makeTraces(cfg), agents = makeAgents(cfg), live = makeLive(), edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits), inventory = makeInventory(cfg, { edits }), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), why = makeWhy(cfg, sources, digest.ask), past = makePast(cfg, sources, id => lineage.chat(id)), chief = makeChief(cfg, sources, drive, digest, edits, () => guides, traces, live, inventory, launch, past, () => lineage), lineage = makeLineage(cfg, { sources, drive, guides: () => guides, chief: () => chief, past }), terms = makeTerminals(cfg, parts.terminals), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, launch, reads: chief.reads }), guides = makeGuides(cfg, sources, chief, edits, traces), inbox = makeInbox(cfg, { ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel), sendTo: chief.sendTo }), review = makeReview(cfg, { sources, drive, ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel) }), pageId = crypto.randomBytes(24).toString('hex');
   const atWork = async () => { const s = await sources.state(); try { return agents.view(s, drive.view(s.products).runs); } catch (e) { console.error(`Could not read what agents are doing: ${e.message}`); return { minute: 0, window: 180, chats: [], runs: [], talks: [], working: 0, failed: true }; } };
   const same = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
   const body = (req, most = 100_000) => new Promise((ok, no) => { let s = ''; req.setEncoding('utf8'); req.on('data', c => { s += c; if (s.length > most) { no(new Error('That is too long.')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s)); } catch { no(new Error('Unexpected request.')); } }); req.on('error', no); });
   const text = b => { if (typeof b.text !== 'string' || !b.text.trim()) throw new Error('Write something first.'); return b.text.trim(); };
+  const leadChat = async L => (await sources.state()).chats.find(x => L?.terminal && drive.terminalOf(x.pid) === L.terminal);
   /** A lead builds steps for the owner. Returns null for any other command. */
   const byLead = async (key, { cmd, a, b }) => {
     if (cmd === 'launch') { const L = drive.leadOf(key); return L ? launch.ask(await product(L.p), `The ${L.name}`) : null; }
-    if (!['ask', 'change', 'remove', 'answers', 'blocks'].includes(cmd)) return null; const L = drive.leadOf(key); if (!L) return null; const from = 'lead:' + L.id;
-    if (cmd === 'blocks') return `ask takes a JSON file: {"title": "...", "why": "...", "steps": [step]}. change takes a step ID and a file with title, blocks, private or done. A step is:\n${JSON.stringify(STEP, null, 1)}`;
+    if (!['ask', 'change', 'remove', 'answers', 'blocks', 'why'].includes(cmd)) return null; const L = drive.leadOf(key); if (!L) return null; const from = 'lead:' + L.id;
+    if (cmd === 'why') return lineage.tell(String(a), L.id);
+    if (cmd === 'blocks') return `ask takes a JSON file: {"title": "...", "why": "...", "after": "what must come first, if anything", "steps": [step]}. change takes a step ID and a file with title, blocks, private or done. A step is:\n${JSON.stringify(STEP, null, 1)}`;
     if (cmd === 'remove') { guides.remove(from, a); return 'Removed.'; } if (cmd === 'answers') return JSON.stringify(guides.read(from, a), null, 1);
     let spec; try { spec = JSON.parse(cmd === 'ask' ? a : b); } catch { throw new Error('That file is not valid JSON.'); }
     if (cmd === 'change') return `Changed "${guides.change(from, a, spec)}".`;
-    const s = await sources.state(), c = s.chats.find(x => L.terminal && drive.terminalOf(x.pid) === L.terminal); return JSON.stringify(guides.show(from, { p: L.p, chat: c?.id || '', name: c?.name || L.name, dir: s.products.find(p => p.id === L.p)?.dir }, spec));
+    const s = await sources.state(), c = await leadChat(L); return JSON.stringify(guides.show(from, { p: L.p, chat: c?.id || '', name: c?.name || L.name, dir: s.products.find(p => p.id === L.p)?.dir }, spec));
   };
   const product = async id => { const p = (await sources.state()).products.find(x => x.id === id); if (!p) throw new Error('No such product.'); return p; };
   const POST = {
@@ -118,7 +121,7 @@ export function makeServer(cfg = loadConfig(), parts = {}) {
       if (!/^application\/json\b/.test(req.headers['content-type'] || '')) return send(415, 'text/plain', 'Unexpected request.');
       if (at === '/agent') { // a product's lead, with its own key
         if (origin) return send(401, 'text/plain', 'Not allowed.');
-        try { const key = String(req.headers.authorization || '').replace(/^Bearer /, ''), m = await body(req), r = await byLead(key, m) ?? await drive.command(key, m); return r === null ? send(401, 'text/plain', 'That key does not open anything.') : send(200, 'text/plain; charset=utf-8', r); } catch (e) { return send(400, 'text/plain; charset=utf-8', e.message); }
+        try { const key = String(req.headers.authorization || '').replace(/^Bearer /, ''), m = await body(req), r = await byLead(key, m) ?? await drive.command(key, m, await leadChat(drive.leadOf(key)).then(c => c && { chat: c.id, name: c.name })); return r === null ? send(401, 'text/plain', 'That key does not open anything.') : send(200, 'text/plain; charset=utf-8', r); } catch (e) { return send(400, 'text/plain; charset=utf-8', e.message); }
       }
       if (at === '/mcp') {
         const key = String(req.headers.authorization || '').replace(/^Bearer /, ''), helper = guides.knows(key), open = !req.headers.authorization; // any agent on this computer; a web page always sends an origin
@@ -160,7 +163,7 @@ export function makeServer(cfg = loadConfig(), parts = {}) {
       if (url.pathname === '/api/past') { const s = await sources.state(); return send(200, 'application/json; charset=utf-8', JSON.stringify({ topics: s.topics, decisions: s.decisions }, safe)); }
       if (['/api/record', '/api/exchange'].includes(url.pathname)) { // what was really said is private, so this needs the page's token like a terminal does
         if (!same(req.headers['x-ade-token'], pageId)) return send(403, 'text/plain', 'This page is from before the app restarted. Reload it.');
-        const q = k => url.searchParams.get(k) || '', r = await (url.pathname === '/api/record' ? past.about(q('id')) : past.exchange(q('chat'), q('at')));
+        const q = k => url.searchParams.get(k) || '', r = await (url.pathname === '/api/record' ? past.about(q('id')).then(x => x || (q('id').startsWith('why:') ? lineage.look(q('id').slice(4)) : null)) : past.exchange(q('chat'), q('at')));
         return r ? send(200, 'application/json; charset=utf-8', JSON.stringify(r)) : send(404, 'text/plain', 'Not listed.');
       }
       if (url.pathname === '/term') { // everything a terminal shows, so it needs this page's token like an action does
