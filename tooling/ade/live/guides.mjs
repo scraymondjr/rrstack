@@ -6,8 +6,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { answer, answers, build, filesOf, inWords, plainLink } from './blocks.mjs';
-import { claudeEnv, speak } from './chief.mjs';
+import { answer, answers, build, filesOf, inWords, plainLink, unsent } from './blocks.mjs';
+import { CLOSED, STOPPED, claudeEnv, later, speak } from './chief.mjs';
 import { filesIn } from './sources.mjs';
 import { herdr } from './harness.mjs';
 import { NOT_KNOWN, TOOL } from './outside.mjs';
@@ -47,6 +47,7 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
   for (const g of G.list) for (const s of g.steps) s.id ||= crypto.randomBytes(4).toString('hex');
   const helpers = new Map(); // key -> the one checklist its helper may change
   for (const g of G.list) for (const s of g.steps) for (const q of s.asks) if (q.busy) { q.busy = false; q.a = 'The app stopped before this was answered. Ask again.'; }
+  for (const g of G.list) for (const s of g.steps) if (s.sending) { s.sending = s.deliver = false; s.note = STOPPED; }
   // A private step's pieces go as soon as it is done
   const wipe = () => { for (const g of G.list) for (const s of g.steps) if (s.private && s.done && s.blocks?.length) { s.result ??= []; s.blocks = []; s.values = {}; } };
   const save = () => { wipe(); fs.writeFileSync(file + '.new', JSON.stringify(G), { mode: 0o600 }); fs.renameSync(file + '.new', file); sweep(); };
@@ -68,12 +69,20 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
   const tidy = make => { try { return make(); } catch (e) { sweep(); throw e; } }; // a refused step leaves no pictures behind
   const mineOf = (from, id) => { const g = G.list.find(x => x.from === from && (x.id === id || x.steps.some(s => s.id === id))); if (!g) throw new Error('That is not a list you made.'); return g; };
   const nameOf = g => g.from?.startsWith('agent:') && !g.chat && TOOL.test(g.name) ? NOT_KNOWN : g.name;
-  /** Hand answers to the chat that asked, as soon as it is free. One without a chat reads them itself. */
+  /** Hand one thing to a chat. It is marked and saved first, so that a restart in the middle can never send it twice. Returns '' when it went, or why not. */
+  async function pass(x, chat, text) { x.sending = true; save(); try { await chief.sendTo(chat, text); return ''; } catch (e) { return e; } finally { x.sending = false; } }
+  async function give(g, s) {
+    const no = await pass(s, g.chat, `From the ADE: the owner finished your step "${s.title}" (${s.id}).\n${inWords(s.result)}`);
+    s.deliver = !!no && later(no); delete s.note; delete s.gone; if (!no) s.told = Date.now(); else if (!s.deliver) s.note = no.message; save();
+  }
+  const gotIt = (g, s) => s.told ? `Sent to "${g.name}".` : s.deliver ? `Saved. "${g.name}" gets it when it stops working.` : s.note ? `Your answers are kept, but were not delivered. ${s.note}` : `Saved. "${nameOf(g)}" can read it here.`;
+  /** Hand answers to the chat that asked, as soon as it is free, or when it opens again after it had closed. One without a chat reads them itself. */
   async function deliver() {
-    for (const g of G.list.filter(x => x.from && x.chat)) for (const s of g.steps.filter(x => x.deliver)) {
-      s.deliver = false; // before sending, so that it can never go twice
-      try { await chief.sendTo(g.chat, `From the ADE: the owner finished your step "${s.title}" (${s.id}).\n${inWords(s.result)}`); s.told = Date.now(); } catch (e) { if (/working right now/.test(e.message)) s.deliver = true; else s.note = e.message; }
-      save();
+    const all = G.list.filter(x => x.from && x.chat).flatMap(g => g.steps.map(s => [g, s])); let open = null;
+    if (all.some(([, s]) => unsent(s))) { const now = await sources.state(); if (!now.problems.some(x => x.source === 'Open chats')) open = new Set(now.chats.map(c => c.id)); } // not read is not closed
+    for (const [g, s] of all) {
+      if (open && unsent(s) && s.note !== STOPPED) { if (!open.has(g.chat)) { if (!s.gone) { s.gone = true; save(); } } else if (s.gone || s.note === CLOSED) s.deliver = true; }
+      if (s.deliver && !s.sending) await give(g, s);
     }
   }
   const step = (id, sid) => { const g = G.list.find(x => x.id === id), s = g?.steps.find(x => x.id === sid); if (!s) throw new Error('That step is gone.'); return [g, s]; };
@@ -109,7 +118,7 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
     },
     change(from, id, { title, blocks, done, private: hide }) {
       const g = mineOf(from, id), s = g.steps.find(x => x.id === id); if (!s) throw new Error('Give a step ID.');
-      if (blocks) { const old = s.blocks, vals = s.values || {}, isPrivate = hide ?? s.private, L = tidy(() => build(blocks, isPrivate === true, picture)); s.private = isPrivate === true; s.blocks = L; s.values = Object.fromEntries(L.map((b, i) => [i, old.findIndex(o => JSON.stringify(o) === JSON.stringify(b))]).filter(([, k]) => k >= 0 && vals[k] !== undefined).map(([i, k]) => [i, vals[k]])); if (done === undefined) { s.done = false; delete s.result; delete s.deliver; } }
+      if (blocks) { const old = s.blocks, vals = s.values || {}, isPrivate = hide ?? s.private, L = tidy(() => build(blocks, isPrivate === true, picture)); s.private = isPrivate === true; s.blocks = L; s.values = Object.fromEntries(L.map((b, i) => [i, old.findIndex(o => JSON.stringify(o) === JSON.stringify(b))]).filter(([, k]) => k >= 0 && vals[k] !== undefined).map(([i, k]) => [i, vals[k]])); if (done === undefined) { s.done = false; for (const k of ['result', 'deliver', 'told', 'note', 'gone']) delete s[k]; } }
       if (title) s.title = need(title, 'title').slice(0, 120); if (typeof done === 'boolean') s.done = done; save(); return s.title;
     },
     remove(from, id) { const g = mineOf(from, id); if (g.id === id) G.list = G.list.filter(x => x !== g); else g.steps = g.steps.filter(s => s.id !== id); if (!g.steps.length) G.list = G.list.filter(x => x !== g); save(); },
@@ -117,11 +126,13 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
     /** The person's side: fill in a piece, then send it all back. */
     value(id, sid, k, v) { const s = step(id, sid)[1]; (s.values ||= {})[k] = answer(s.blocks?.[k], v, s.values[k]); save(); },
     async answer(id, sid, values) {
-      const [g, s] = step(id, sid); for (const [k, v] of Object.entries(values || {})) (s.values ||= {})[k] = answer(s.blocks?.[k], v, s.values[k]);
-      s.result = answers(s); s.answered = Date.now(); s.done = true; s.deliver = !!g.chat; save(); await deliver(); return s.told ? `Sent to "${g.name}".` : s.deliver ? `Saved. "${g.name}" gets it when it stops working.` : `Saved. "${nameOf(g)}" can read it here.`;
+      const [g, s] = step(id, sid); if (s.sending) throw new Error('That is being sent.'); for (const [k, v] of Object.entries(values || {})) (s.values ||= {})[k] = answer(s.blocks?.[k], v, s.values[k]);
+      s.result = answers(s); s.answered = Date.now(); s.done = true; s.deliver = !!g.chat; for (const k of ['told', 'note', 'gone']) delete s[k]; save(); if (s.deliver) await give(g, s); return gotIt(g, s);
     },
+    /** Send answers again that never arrived. */
+    async resend(id, sid) { const [g, s] = step(id, sid); if (!unsent(s) || s.sending) throw new Error('That was already sent.'); await give(g, s); return gotIt(g, s); },
     all: () => G.list, get: id => G.list.find(g => g.id === id), save,
-    view: () => G.list.map(({ dir, from, ...g }) => ({ ...g, name: nameOf({ ...g, from }), made: !!from, sent: g.sent || (from && g.steps.every(s => s.done) ? Math.max(g.at, ...g.steps.map(s => s.answered || 0)) : 0), steps: g.steps.map(({ later, ...s }) => later && (!later.until || later.until > Date.now()) ? { ...s, later } : s) })),
+    view: () => G.list.map(({ dir, from, ...g }) => ({ ...g, name: nameOf({ ...g, from }), made: !!from, sent: g.sent || (from && g.steps.every(s => s.done && !unsent(s)) ? Math.max(g.at, ...g.steps.map(s => s.answered || 0)) : 0), steps: g.steps.map(({ later, sending, ...s }) => later && (!later.until || later.until > Date.now()) ? { ...s, later } : s) })),
     drop(id) { G.list = G.list.filter(g => g.id !== id); save(); },
     file: as => G.list.some(g => g.steps.some(s => s.files?.some(f => f.as === as) || filesOf(s).includes(as))) ? path.join(shelf, as) : null,
     /** A picture of a step's phone link. Drawn on this Mac, and never for a link that seems to carry a secret. */

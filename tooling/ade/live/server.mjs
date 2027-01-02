@@ -93,6 +93,7 @@ export function makeServer(cfg = loadConfig(), parts = {}) {
     '/api/undo': b => edits.undo(b.id),
     '/api/step/value': b => guides.value(b.id, b.n, b.k, b.v),
     '/api/step/answer': b => guides.answer(b.id, b.n, b.values),
+    '/api/step/resend': b => guides.resend(b.id, b.n),
     '/api/step/ask': (b, port) => guides.ask(b.id, b.n, text(b), port, typeof b.t === 'string' ? b.t.slice(0, 40) : ''),
     '/api/step/send': b => guides.send(b.id, b.n, b.k, text(b)),
     '/api/step/run': async b => { const r = await guides.run(b.id, b.n, b.i); return terms.add(r.t, r.p, r.name); },

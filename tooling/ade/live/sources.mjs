@@ -250,9 +250,9 @@ export function filesIn(said) {
   const L = [...new Set(said.match(/(?:~|\/(?:Users|home|private|tmp|var))\/[^\s`"'),;:\]|]*\.(?:md|png|jpe?g|webp)\b/gi) || [])];
   return L.filter(f => { try { const real = fs.realpathSync(f.replace(/^~/, HOME)), s = fs.statSync(real); return s.isFile() && s.size < 5e6 && path.extname(real).toLowerCase() === path.extname(f).toLowerCase(); } catch { return false; } }).slice(0, 4);
 }
-export async function openChats(cfg) {
-  const L = await attempt('Open chats', async () => JSON.parse(await out('claude', ['agents', '--json'], { must: true })), []);
-  return L.filter(s => s.sessionId && !(cfg.data && s.cwd === cfg.data)).map(s => { // the app's own short calls to Claude are not chats
+export async function openChats(cfg, must = false) { // must: a list that could not be read is an error, not an empty one
+  const L = await attempt('Open chats', async () => JSON.parse(await out('claude', ['agents', '--json'], { must: true })), null); if (!L && must) throw new Error('The open chats could not be read right now. Try again.');
+  return (L || []).filter(s => s.sessionId && !(cfg.data && s.cwd === cfg.data)).map(s => { // the app's own short calls to Claude are not chats
     let w = { said: '', at: 0, asked: '', question: '' };
     const f = path.join(cfg.chats, slugOf(s.cwd), s.sessionId + '.jsonl');
     try { w = lastWords(tail(f)); } catch { /* the chat has no file yet */ }
@@ -316,7 +316,7 @@ export function makeSources(cfg, edits = null, ties = () => new Map()) { // ties
       return { now: Date.now(), products: linked.products, companies: cfg.companies, companyDrawings, chats: own(chats, 'dir'), topics: own(past.topics, 'slug'), decisions: linked.decisions, outcomes: own(past.outcomes, 'slug'), hasPast: !!cfg.topicsDb, problems: [...problems].map(([source, text]) => ({ source, text })) };
     },
     forget() { if (kept.repos) kept.repos.at = 0; }, // look at the repos again on the next read
-    freshChats: () => openChats(cfg), // read right now, for checks before sending
+    freshChats: must => openChats(cfg, must), // read right now, for checks before sending
     // Only diagrams already listed can be read, and only what drawing them needs
     async drawing(id, file) {
       const s = await this.state(), p = s.products.find(x => x.id === id), dir = p?.dir || (Object.hasOwn(cfg.companies, id) && path.join(cfg.root, id));

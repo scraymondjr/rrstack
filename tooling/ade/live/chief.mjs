@@ -53,6 +53,9 @@ export async function speak(TOOLS, msg) {
   return { jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Not supported' } };
 }
 
+/** A reason to send the same words again by itself: nothing was sent, and nothing says that the chat is gone. */
+export const later = e => /working right now|could not be read right now/.test(e.message), CLOSED = 'That chat has closed.', STOPPED = 'The app stopped while sending this, so it may have arrived. Check that chat before you send it again.';
+
 export function makeChief(cfg, sources, drive, digest, edits, guides, traces, live = null, inventory = null, launch = null, past = null) {
   const dir = cfg.data; fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, 'chief.json');
@@ -74,8 +77,8 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces, li
     throw new Error('That chat is not open in Herdr, so it can only be answered where it is open.');
   }
   async function sendTo(chatId, text, seenAt) {
-    const chat = (await sources.freshChats()).find(c => c.id === chatId);
-    if (!chat) throw new Error('That chat has closed.');
+    const look = async () => (await sources.freshChats(true)).find(c => c.id === chatId), chat = await look() || await new Promise(r => setTimeout(r, 1500)).then(look); // closed only when it is missing twice in a row
+    if (!chat) throw new Error(CLOSED);
     if (chat.state === 'Working') throw new Error('That chat is working right now. Try again when it stops.');
     if (seenAt && chat.at !== seenAt) throw new Error('That chat has moved on since this was written. Read it again first.');
     await herdr.send(await terminalOf(chat), text);

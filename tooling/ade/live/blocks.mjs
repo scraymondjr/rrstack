@@ -33,11 +33,16 @@ export function build(raw, isPrivate, keep) {
 }
 export const filesOf = s => (Array.isArray(s.blocks) ? s.blocks : []).flatMap(b => [b.file, b.before, b.after].filter(Boolean).map(f => f.as));
 
-/** Put one answer in its place. Returns what to keep. For a choice, a number is an option and a text is the person's own words, which stay when they pick an option again. */
+/** What a person typed, as it may reach a terminal: no control characters, only line breaks. */
+export const clean = s => s.replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, '');
+/** Answered, but the chat that asked never got it. */
+export const unsent = s => !!(s.done && s.result && s.note && !s.told);
+
+/** Put one answer in its place. Returns what to keep. For a choice, a number is an option and a text is the person's own words, which stay when they pick an option again. `last` is the option picked before their own words. */
 export function answer(b, v, was) {
-  if (b?.type === 'answer' && typeof v === 'string') return v.slice(0, 8000);
+  if (b?.type === 'answer' && typeof v === 'string') return clean(v).slice(0, 8000);
   if (b?.type === 'choice' && Number.isInteger(v) && v >= 0 && v < b.options.length) return was?.own ? { pick: v, own: was.own } : v;
-  if (b?.type === 'choice' && typeof v === 'string') return { pick: -1, own: v.slice(0, 8000) };
+  if (b?.type === 'choice' && typeof v === 'string') { const last = was?.last ?? was?.pick ?? was; return { pick: -1, own: clean(v).slice(0, 8000), ...(last >= 0 && { last }) }; }
   if (b?.type === 'checklist' && Array.isArray(v)) return b.items.map((_, i) => v[i] === true);
   throw new Error('That does not fit this question.');
 }
@@ -47,7 +52,7 @@ export function answers(s) {
   return (s.blocks || []).map((b, i) => [b, s.values?.[i]]).filter(([b]) => ASKS.includes(b.type)).map(([b, v]) => {
     if (empty(b, v) && !b.optional) throw new Error(`${own(b, v) ? 'Write your own answer first, because an empty box is not one' : 'Answer this first'}: ${b.question}`);
     if (own(b, v) && !empty(b, v)) return { question: b.question, answer: v.own.trim(), own: true };
-    return { question: b.question || 'Checklist', answer: b.type === 'choice' ? b.options[v?.pick ?? v] ?? '' : b.type === 'answer' ? (v || '').trim() : b.items.map((text, n) => ({ text, done: v?.[n] === true })) };
+    return { question: b.question || 'Checklist', answer: b.type === 'choice' ? b.options[own(b, v) ? v.last : v?.pick ?? v] ?? '' : b.type === 'answer' ? (v || '').trim() : b.items.map((text, n) => ({ text, done: v?.[n] === true })) };
   });
 }
 export const inWords = L => L.map(a => `- ${a.question}\n${Array.isArray(a.answer) ? a.answer.map(x => `  [${x.done ? 'x' : ' '}] ${x.text}`).join('\n') : `  ${a.own ? 'In their own words: ' : ''}${a.answer.replace(/\n/g, '\n  ') || '(left empty)'}`}`).join('\n');

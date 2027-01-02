@@ -154,7 +154,7 @@ body.big:has(#trail:not([hidden])){background:#dfe5ec;grid-template-rows:48px au
 .a.small{font-size:13px}.tstep{border-top:1px solid var(--line);padding:12px 0}.tstep small{margin-left:10px}#inside .tstep pre,#inside .given{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;line-height:1.5;background:var(--bg);border-radius:8px;padding:10px 12px;margin:6px 0;max-height:260px;overflow:auto}#inside .given{max-height:420px}.tstep .got{color:var(--mut)}
 .guide code{cursor:copy}.guide code:hover{background:#dde8fb}
 .own{border-left:3px solid #c5cfdb;padding:2px 0 2px 14px;margin:16px 0;color:#3b4653;font-size:14.5px}.own>small{display:block;margin-bottom:3px}.own h1,.own h2,.own h3{font-size:14.5px;margin:6px 0 2px}.own blockquote{border:0;padding:0;margin:0}
-.soon{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;display:flex;gap:8px;align-items:center;justify-content:space-between}.soon b{display:block}
+.soon{background:#fff;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;display:flex;gap:8px;align-items:center;justify-content:space-between}.soon b{display:block}.soon.lost{display:block;overflow-wrap:anywhere}.soon.lost p{margin:4px 0;white-space:pre-wrap;max-height:12em;overflow:auto}#toc .soon.lost .btn{display:inline-block;margin:4px 6px 0 0;border:1px solid #cfd6df;padding:5px 11px}
 #toc .soon .btn{width:auto;flex:none;margin:0;color:var(--ink)}
 /* agents: a timeline, or a graph */
 .crew #page{display:block;padding-left:36px;padding-right:36px}.crew #toc{display:none}.crew #body{max-width:1320px;margin:0 auto}#tabs i.go2{background:#dfe9fd;color:#1b49ab}

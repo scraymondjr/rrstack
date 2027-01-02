@@ -11,6 +11,7 @@ import { makeTerminals } from './terminals.mjs';
 import { forPhone, honest, looksLikeSteps, makeGuides } from './guides.mjs';
 import { makeChief } from './chief.mjs';
 import { makeInbox, checked, waits } from './inbox.mjs';
+import { unsent } from './blocks.mjs';
 import { bars, doing, makeAgents } from './agents.mjs';
 import { answers, makeLive, newest, publicUrl } from './live.mjs';
 import { looksSecret, makeInventory, whoami } from './inventory.mjs';
@@ -406,6 +407,58 @@ test('own words on a card go to whoever asked, can be taken back, and never star
   I.answer({ id: 'run:r1', text: 'Yes, start it', own: true, seenAt: 1 }, 1); await wait(30); assert.equal(sent[0][0], 'lead'); assert.match(sent[0][1], /still waits for them, and this does not approve it[^]*In their own words: Yes, start it$/); assert.equal(state('r1'), 'proposed'); assert.equal(going()['run:r1'].state, 'sent');
   busy = true; I.answer({ id: 'pr:demo|7', text: 'Merge', own: true, seenAt: 1 }, 1, 40); await wait(20); assert.equal(going()['pr:demo|7'].state, 'held'); busy = false; await wait(60); assert.match(sent[1][1], /pull request 7[^]*Merge$/); assert.equal(state('r2'), 'review'); // it goes when the lead is free
   await d.reply('run:r3', 'Use port 80'); assert.equal(sent[2][0], 't5'); assert.match(sent[2][1], /own words: Use port 80/); for (const i of ['run:r4', 'run:r5', 'run:no']) await assert.rejects(d.reply(i, 'x'));
+});
+
+test('an answer with nothing in it is never sent, for a chat, a task or a step', async t => {
+  onPath(t, 'claude', `echo '[{"sessionId":"night","pid":1,"name":"Night shift","cwd":"${dir}","status":"idle"}]'`);
+  const data = path.join(box, 'blank'), step = { id: 's', title: 'S', actions: [], commands: [], links: [], works: '', done: false, asks: [], values: {}, blocks: [{ type: 'choice', question: 'Which colour?', options: ['Red', 'Blue'] }] }, run = { id: 'r', p: 'demo', sid: 'demo#x', title: 'Add a map', at: 1, by: 'The lead', agent: 'claude', state: 'proposed', note: '', pr: 0 };
+  fs.mkdirSync(data); fs.writeFileSync(path.join(data, 'drive.json'), JSON.stringify({ own: { 'demo#x': { name: 'Go live', lead: 'lead' } }, runs: [run] })); fs.writeFileSync(path.join(data, 'guides.json'), JSON.stringify({ seen: {}, list: [{ id: 'g', from: 'k', chat: 'night', name: 'N', p: 'demo', at: 1, title: 'T', why: '', tell: '', next: [], source: '', steps: [step] }] }));
+  const s = makeServer({ ...cfg, data }); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
+  const port = s.address().port, state = async () => JSON.parse((await get(port, '/api/state')).body), ok = { origin: `http://127.0.0.1:${port}`, 'x-ade-token': (await state()).token };
+  for (const id of ['chat:night', 'run:r', 'guide:g']) for (const text of ['', ' \n\t ', '\u0007', undefined]) { const r = await post(port, '/api/inbox/answer', { id, text, own: true, seenAt: 1 }, ok); assert.equal(r.status, 400, id); assert.equal(await r.text(), 'Write something first.'); }
+  for (const text of ['', ' \n ']) assert.equal((await post(port, '/api/step/answer', { id: 'g', n: 's', values: { 0: text } }, ok)).status, 400); const now = await state(); assert.deepEqual(now.inbox.going, {}); assert.equal(now.guides[0].steps[0].done, false);
+});
+
+test('own words that wait are kept over a restart, sent once, and never lost or sent twice', async () => {
+  const wait = n => new Promise(r => setTimeout(r, n)), data = path.join(box, 'held'), sent = []; let no = 'It is working right now. Try again when it stops.', hang = false;
+  const open = () => makeInbox({ ...cfg, data }, { pause: 10, ask: async () => ({}), sendTo: async (c, x) => { if (no) throw new Error(no); sent.push(x); }, tell: async (i, x) => { if (no) throw new Error(no); sent.push(x); if (hang) await new Promise(() => {}); } }), going = I => I.view({ products: [], chats: [] }, [], []).going;
+  const say = (I, id, text, ...ms) => I.answer({ id, text, own: true, seenAt: 1 }, ...ms); let I = open(); say(I, 'run:a', 'After lunch', 1, 1e6); say(I, 'run:b', 'Just typed', 1e6); await wait(30); assert.deepEqual([going(I)['run:a'].state, going(I)['run:b'].state], ['held', 'soon']);
+  no = ''; I = open(); assert.equal(going(I)['run:a'].text, 'After lunch'); await wait(50); assert.deepEqual(sent.sort(), ['After lunch', 'Just typed']); I = open(); await wait(50); assert.equal(sent.length, 2); assert.equal(going(I)['run:a'].state, 'sent');
+  hang = true; say(I, 'run:c', 'Cut off', 1); await wait(30); assert.equal(going(I)['run:c'].state, 'sending'); I = open(); await wait(50); assert.equal(sent.length, 3); assert.equal(going(I)['run:c'].text, 'Cut off'); assert.match(going(I)['run:c'].error, /may have arrived/); // stopped in the middle: said, and not sent again
+  hang = false; no = 'Nobody is there to read it.'; say(I, 'run:d', 'Too late', 1); await wait(30); I = open(); assert.deepEqual([going(I)['run:d'].state, going(I)['run:d'].text, going(I)['run:d'].error], ['failed', 'Too late', no]); I.unsend({ id: 'run:d' }); assert.equal(going(open())['run:d'], undefined);
+  no = 'The open chats could not be read right now. Try again.'; say(I, 'chat:e', 'Later', 1, 30); await wait(15); assert.equal(going(I)['chat:e'].state, 'held'); no = ''; await wait(50); assert.equal(sent.at(-1), 'Later');
+  const long = 'x'.repeat(9000); say(I, 'chat:f', long); assert.equal(going(I)['chat:f'].text.length, 8000); say(I, 'chat:g', 'In my own words: ' + long); assert.equal(going(I)['chat:g'].text.length, 8017); say(I, 'chat:h', 'a\u001b[201~\r\nb\u0000\tc'); assert.equal(going(I)['chat:h'].text, 'a[201~\nb c'); for (const k of 'fgh') I.unsend({ id: 'chat:' + k });
+});
+
+test('a chat is closed only when the list was read twice without it, and a failed read is said', async t => {
+  const S = L => ({ freshChats: async () => { const x = L.shift(); if (!x) throw new Error('The open chats could not be read right now. Try again.'); return x; } }), to = (...L) => makeChief({ ...cfg, data: path.join(box, 'chief-closed') }, S(L), null, null, null, null, null).sendTo('c', 'Hi'), c = { id: 'c', state: 'Working' };
+  await assert.rejects(to([], []), /has closed/); await assert.rejects(to([], [c]), /working right now/); await assert.rejects(to(null), /could not be read/); await assert.rejects(to([], null), /could not be read/);
+  onPath(t, 'claude', 'exit 1'); const real = makeSources({ ...cfg, data: path.join(box, 'chats-unread') }, null); await assert.rejects(real.freshChats(true), /could not be read/); assert.deepEqual(await real.freshChats(), []);
+});
+
+test('answers that could not be delivered stay with the person, and go once when the chat opens again', async () => {
+  const data = path.join(box, 'undelivered'), sent = [], now = { chats: [], problems: [] }; let no = 'That chat has closed.', hang = false; const open = () => makeGuides({ ...cfg, data }, { state: async () => now }, { sendTo: async (c, x) => { if (no) throw new Error(no); sent.push(x); if (hang) await new Promise(() => {}); } }, {});
+  let G = open(); const ask = () => { const r = G.show('k', { p: 'a', chat: 'c', name: 'N' }, { title: 'T', steps: [{ title: 'S', blocks: [{ type: 'answer', question: 'Which day?' }] }] }); return [r.list, r.steps[0].step]; }, at = id => G.view().find(g => g.id === id), [l, s] = ask();
+  assert.match(await G.answer(l, s, { 0: 'Mon\u001bday' }), /not delivered/); assert.equal(at(l).sent, 0); assert.ok(unsent(at(l).steps[0])); assert.equal(at(l).steps[0].result[0].answer, 'Monday');
+  const items = waits({ products: [], chats: [] }, G.view(), []); assert.match(items[0].text, /did NOT reach/); assert.equal(checked({ items: [{ id: items[0].id, label: 'L', title: 'T', why: '', facts: [], product: '', picture: '', asks: [], put: 'outdated', reason: 'All done', same: '' }] }, items, [])[0].put, 'decide'); // the sorter cannot set it aside
+  await G.deliver(); now.problems = [{ source: 'Open chats' }]; now.chats = [{ id: 'c' }]; no = ''; await G.deliver(); assert.deepEqual(sent, []); // the list was not read
+  now.problems = []; G = open(); await G.deliver(); await G.deliver(); assert.equal(sent.length, 1); assert.match(sent[0], /Monday/); assert.ok(at(l).sent); assert.ok(!unsent(at(l).steps[0])); await assert.rejects(G.resend(l, s), /already/);
+  const [l2, s2] = ask(); no = 'It is waiting on a prompt of its own. Open it in Herdr.'; await G.answer(l2, s2, { 0: 'Two' }); await G.deliver(); assert.equal(at(l2).sent, 0); no = ''; await G.deliver(); assert.equal(sent.length, 1); assert.match(await G.resend(l2, s2), /^Sent/); assert.equal(sent.length, 2); // that chat never closed, so only the person's press
+  const [l3, s3] = ask(); hang = true; G.answer(l3, s3, { 0: 'Three' }); await new Promise(r => setTimeout(r, 10)); await assert.rejects(G.answer(l3, s3, {}), /being sent/); await G.deliver(); assert.equal(sent.length, 3); hang = false; G = open(); await G.deliver(); assert.equal(sent.length, 3); assert.match(at(l3).steps[0].note, /may have arrived/); assert.equal(at(l3).sent, 0); // stopped in the middle
+});
+
+test('an empty "Something else" keeps the option picked before, the last of two quick saves wins, and a card says what Enter and sending do', async () => {
+  const data = path.join(box, 'keeps'), G = makeGuides({ ...cfg, data }, {}, { sendTo: async () => {} }, {}), r = G.show('k', { p: 'a', chat: 'c', name: 'N' }, { title: 'T', steps: [{ title: 'S', blocks: [{ type: 'choice', question: 'Sign?', options: ['Red', 'Blue'], optional: true }] }] }), s = r.steps[0].step;
+  G.value(r.list, s, 0, 1); G.value(r.list, s, 0, ''); G.value(r.list, s, 0, ' '); await G.answer(r.list, s, { 0: '' }); assert.deepEqual(G.read('k')[0].steps[0].answers, [{ question: 'Sign?', answer: 'Blue' }]);
+  const src = fs.readFileSync(path.join(import.meta.dirname, 'app.js'), 'utf8'), cutOut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a))), one = n => src.match(new RegExp(`^const ${n} = .*$`, 'm'))[0], got = [];
+  const save = new Function('D', 'fetch', `${cutOut('let saved = ', 'async function act(')}; return post;`)({}, async (u, o) => { const { v } = JSON.parse(o.body); await new Promise(r => setTimeout(r, v === 'first' ? 30 : 1)); got.push(v); return v === 'first' ? { ok: false, text: async () => 'x' } : { ok: true, json: async () => ({}) }; });
+  await Promise.allSettled([save('/api/step/value', { v: 'first' }), save('/api/step/value', { v: 'last' })]); assert.deepEqual(got, ['first', 'last']);
+  const D = { inbox: { going: {}, cards: {} }, drive: { runs: [{ id: 'r', p: 'a', state: 'asks', terminal: 't', hears: 'the agent' }, { id: 'q', p: 'a', state: 'proposed', hears: 'the lead' }] }, launch: { asks: [] }, guides: [], chats: [{ id: 'c', name: 'N', question: 'Q' }] };
+  const draw = new Function('D', 'x', 'own', `const drafts = {}, V = {}, REC = '', ITEM = {}, str = () => '', tile = str, pn = str, md = str, edit = str, when = str, low = str, chiefChips = str, laterPanel = str, open = str, nowCard = () => x, waiting = () => [x], away = () => [], cardOf = () => x.c, sess = str; ${one('esc')} ${one('ownBox')} ${one('notSent')} ${cutOut('let chosen = {}', '// ---------- "Agents"')}; if (own) chosen[ofCard(x)] = { 0: 'own' }; return queue() + decision();`);
+  const c = { title: 'T', why: '', facts: [], put: 'decide', asks: [{ name: 'Q', options: [{ label: 'Red' }, { label: 'Blue' }], best: 0 }] }, chat = { item: 'chat:c', at: 1, title: 'T', sub: 'N', c }; assert.match(draw(D, chat), /class="o y".*Recommended ↵/); assert.doesNotMatch(draw(D, chat, true), /class="o y"|↵<\/i>/);
+  assert.match(draw(D, { item: 'run:r', at: 1, title: 'T' }), /goes on with what you write/); assert.match(draw(D, { item: 'run:q', at: 1, title: 'T' }), /keeps waiting for you/);
+  D.inbox.going['run:z'] = { state: 'failed', text: 'My <words>', error: 'Nobody is there to read it.' }; assert.match(draw(D, chat), /Not delivered.*Nobody is there.*My &lt;words&gt;.*data-sendagain="run:z"/s);
+  const where = new Function('D', 'g', 's', `${one('esc')} ${one('lostWhy')} ${one('opener')} ${one('passed')} return passed(g, s);`), lost = { id: 's', done: true, result: [], note: 'That chat has closed.' }; assert.match(where({ chats: [] }, { id: 'g', chat: 'c', name: 'N' }, lost), /Not delivered: the chat has closed\..*claude --resume c.*data-resend/s); assert.match(where({ chats: [] }, { chat: 'c', name: 'N' }, { ...lost, told: 1 }), /Sent to/);
 });
 
 test('what needs the person is sorted, never answered for them, and never shown for a newer question', async () => {
