@@ -35,7 +35,8 @@ export const Diagram = (() => {
     const E = cache.get(url), X = E.flatMap(e => e.points ? e.points.map(p => e.x + p[0]) : [e.x, e.x + e.width]), Y = E.flatMap(e => e.points ? e.points.map(p => e.y + p[1]) : [e.y, e.y + e.height]);
     if (!E.length) { stage.textContent = 'This diagram is empty.'; return; }
     const B = { x: Math.min(...X) - 16, y: Math.min(...Y) - 16 }; B.w = Math.max(...X) + 16 - B.x; B.h = Math.max(...Y) + 16 - B.y;
-    const W = stage.clientWidth, full = 'full' in stage.dataset, tall = full ? stage.clientHeight : Math.min(Math.max(B.h * Math.min(1, W / B.w), 260), innerHeight - 300), fit = Math.min(full ? 2 : 1, W / B.w, tall / B.h);
+    // In the page a diagram is as wide as its panel and as tall as it needs, so a tall one stays readable. The page scrolls
+    const W = stage.clientWidth, full = 'full' in stage.dataset, tall = full ? stage.clientHeight : Math.max(B.h * Math.min(1, W / B.w), 260), fit = Math.min(full ? 2 : 1, W / B.w, tall / B.h);
     // Boxes under lines under words, so a frame never covers what is in it
     const svg = el('svg', { width: W, height: tall, role: 'group' }), g = el('g', {}, E.map(e => shape(e, E, picked)).filter(Boolean)), badge = e => el('g', { class: 'why', 'data-box': e.id, transform: `translate(${e.x + e.width - 3} ${e.y + 3})` }, [el('circle', { r: 10, 'data-box': e.id }), el('text', { 'text-anchor': 'middle', y: 4.5, 'font-size': 13 }, ['?']), el('title', {}, ['Why it is this way'])]); g.append(...E.filter(e => Object.hasOwn(known, e.id)).map(badge)); svg.append(g); stage.replaceChildren(svg);
     let v = spot.get(url) || { k: fit, x: (W - B.w * fit) / 2 - B.x * fit, y: (tall - B.h * fit) / 2 - B.y * fit };

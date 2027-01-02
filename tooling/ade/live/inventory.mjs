@@ -57,14 +57,19 @@ export function makeInventory(cfg, { edits, limit = SLOW }) {
     fs.mkdirSync(quiet, { recursive: true, mode: 0o700 });
     const job = new Promise(ok => execFile(cmd, [...args, 'whoami'], { cwd: quiet, timeout: limit, killSignal: 'SIGKILL', maxBuffer: 1e6, env: { ...env, NO_COLOR: '1', FORCE_COLOR: '0', WRANGLER_SEND_METRICS: 'false' } }, (e, out) => {
       const at = Date.now(); // nothing it printed is passed on, apart from account names and IDs
-      if (e?.code === 'ENOENT') return ok({ at, why: 'Wrangler is not installed on this computer' });
+      if (e?.code === 'ENOENT') return ok({ at, none: true, why: 'Wrangler is not installed on this computer' });
       if (e?.killed) return ok({ at, why: `Wrangler did not answer in ${limit / 1000} seconds` });
       try { return ok({ at, ...whoami(out) }); } catch { return ok({ at, why: 'The lookup did not finish' }); }
     }));
     kept.set(key, { at: Date.now(), job }); return job;
   }
   // A product's own copy could be anything that was put in that folder, so it gets no keys. When a key is how this computer signs in, only the wrangler installed on it is asked
-  async function cloudflare(p) { const own = !Object.keys(process.env).some(k => /^(CLOUDFLARE|CF)_API_/.test(k)) && ownWrangler(p); return own && !(await own.tracked) ? lookup(process.execPath, [own.file], Object.fromEntries(NEEDS.filter(k => process.env[k]).map(k => [k, process.env[k]]))) : lookup('wrangler', []); }
+  async function cloudflare(p) {
+    const own = ownWrangler(p), usable = own && !(await own.tracked), keyed = Object.keys(process.env).some(k => /^(CLOUDFLARE|CF)_API_/.test(k));
+    if (usable && !keyed) return lookup(process.execPath, [own.file], Object.fromEntries(NEEDS.filter(k => process.env[k]).map(k => [k, process.env[k]])));
+    const w = await lookup('wrangler', []);
+    return w.none && usable ? { ...w, why: 'A Cloudflare API key is set, so this product\'s own wrangler was not asked. No other wrangler is installed on this computer' } : w;
+  }
 
   return {
     /** Every outside service of one product, one row each. Runs the lookups only when asked. */

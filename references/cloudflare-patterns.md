@@ -18,7 +18,7 @@ Boris Tane ([@boristane](https://x.com/boristane/status/2137585704553353676)) pu
 - Each pattern is a diagram, a README (when to use it, how it works, production pitfalls, deploy steps), and a Worker that deploys as is.
 - The six latest on 2026-12-28: an API gateway on Workers with Service Bindings; a Code Mode MCP server on Dynamic Workers; Containers behind a Durable Object; Durable Object RPC shared across Workers; Cloudflare for SaaS custom domains with a D1 tenant map; and a three-layer Workers cache (isolate memory, the Cache API, and KV).
 - The full catalog currently lists 21 patterns, also covering Queues, Workflows, R2, Vectorize, rate limiting, WebSockets, sandboxes, and Workers AI.
-- A free remote MCP server at `https://cloudflarepatterns.com/mcp` uses Streamable HTTP and needs no account or key. `search_patterns` finds patterns by what they do or the products they use, and `get_pattern` returns one pattern in full, including its code. The server also offers `list_services` and a `build_on_cloudflare` prompt.
+- A free remote MCP server at `https://cloudflarepatterns.com/mcp` uses Streamable HTTP and needs no account or key. `search_patterns` finds patterns by what they do or the products they use, and `get_pattern` returns one pattern in full, including its code. That code may use `cloudflare.config.ts`; convert it if the project uses Wrangler. The server also offers `list_services` and a `build_on_cloudflare` prompt.
 - Claude Code setup from the site: `claude mcp add --transport http cloudflare-patterns https://cloudflarepatterns.com/mcp`.
 
 ## How we use it
