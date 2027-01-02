@@ -46,7 +46,7 @@ GitHub Actions runs those checks on push and pull request. CI passes `secrets.RR
 
 [REVIEW.md](REVIEW.md) is the rubric and the merge policy. When `scraymondjr` opens, reopens, or marks ready a pull request from a branch in this repository, or pushes to it, `.github/workflows/claude-review.yml` runs Claude Code against that rubric. `scraymondjr` can comment `@claude` in the conversation for another review. An `@claude` in an inline review comment does not start one, and neither does anyone else's comment. The review is posted as one comment that ends in a `review-verdict` block. Fork pull requests are not reviewed.
 
-`.github/workflows/merge-gate.yml` then squash-merges the pull request if it is low risk and everything passed. Low risk means Markdown docs and skill text only. Anything else stays open for the owner, and the job summary of the `merge-gate` run says why.
+`.github/workflows/merge-gate.yml` then squash-merges the pull request if it is low risk and everything passed. Low risk means Markdown docs and skill text only. Anything else stays open, and the job summary of the `merge-gate` run says why. The agent that carries it then follows the merge rule in `AGENTS.md`.
 
 One-time setup:
 

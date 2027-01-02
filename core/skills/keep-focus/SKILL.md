@@ -46,9 +46,11 @@ FOCUS
 
 `Keep going: yes` means the owner said yes once to the whole goal. Propose it with a "Done when" when they want fewer interruptions, and store it only after they confirm. The yes covers the routine steps to "Done when", inside the permissions they already gave. It never widens them and never overrides a stricter repo or owner rule.
 
-- **Decide, record, carry on.** Rate each choice with [decision-tree](../decision-tree/SKILL.md). Easily undone, small blast radius, cheap if wrong: decide, run `decide`, continue. Otherwise split the work into low-risk chunks and stop only at the step that cannot be undone.
+- **Check the destination first.** You should be able to say who it is for, what is different for them when it is done, and how anyone would know. The owner sets those; the steps are yours. If you cannot say them, or two readings lead to different places, push back before you build: what you understood, what is missing or contradictory, and the destination you propose.
+- **Decide, record, carry on.** Rate each choice with [decision-tree](../decision-tree/SKILL.md). Easily undone, small blast radius, cheap if wrong: decide, run `decide`, continue. Otherwise make it safe first (a backup, branch, preview, or dry run, or smaller chunks) and stop only at the step that still cannot be undone.
 - **Always stop for:** going live, spending past the limit, deletes that cannot be recovered, private data going somewhere new, messages or posts to other people that they did not ask for, sign-ins only the owner can do, and product choices that are hard to undo. Run `waiting`, then carry on with other work on the goal.
 - **Main agent only.** Subagents share this record. They never run `focus.py`; they report back and you record it.
+- **Say how to avoid it next time.** In each `waiting` reason, add what would have let you carry on safely without the owner: a rule, check, tool, or access.
 - **Batch questions:** one message, each question with your recommended answer.
 - **Before you say done:** a fresh reviewer that did not do the work checks the result against "Done when". Then run `done` and send one summary: the result, each decision you made alone and how to undo it, and what is unverified.
 

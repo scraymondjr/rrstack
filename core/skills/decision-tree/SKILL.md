@@ -41,9 +41,18 @@ flowchart TD
 | --- | --- | --- |
 | Reversibility: can it be undone? | Easily | Hard or not at all |
 | Blast radius: what does it touch? | Small and contained | Wide: many people or systems |
-| Cost of being wrong | Cheap | Expensive |
+| Cost of being wrong | Cheap, and a test, check, or reviewer would show it quickly | Expensive, or nobody would notice |
 
 Low means all three answers are in the Low column. Otherwise it is high.
+
+**Answer with facts, not with how the work feels:**
+
+- **Undo:** name the one step that puts everything back. If you cannot name it, the answer is not "easily".
+- **Blast radius:** count who or what is affected before that undo: other people, live users, money, private data.
+- **These do not make work high risk alone:** a large diff, unfamiliar code, or a scary word such as "auth" or "delete".
+- **Not sure is not high risk.** It is a missing fact. Look it up, test it, or ask a fresh reviewer, then answer again.
+
+**High is often a fixable state.** Before you treat a step as high risk, try to make it low: take a backup, use a branch or a preview, do a dry run, ship it switched off, or split it. Never split or reword work to hide a step that stays high risk.
 
 ## Low risk
 
