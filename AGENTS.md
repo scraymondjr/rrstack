@@ -70,11 +70,11 @@ Do not set `version` in `.claude-plugin/marketplace.json` or `core/.claude-plugi
 
 ## Pull request review
 
-`REVIEW.md` is the rubric and the merge policy. `.github/workflows/claude-review.yml` reviews each ready pull request by `scraymondjr` from a branch in this repo, and again after new commits or when `scraymondjr` comments `@claude`. Claude reviews and does not merge.
+`REVIEW.md` is the rubric and the merge policy. `.github/workflows/claude-review.yml` reviews each ready pull request by `scraymondjr` or `scjr-grok-bot[bot]` from a branch in this repo, and again after new commits or when `scraymondjr` comments `@claude`. Claude reviews and does not merge. Do not merge until the `claude-review` status is `success` on the head commit.
 
 `.github/workflows/merge-gate.yml` runs `bin/merge-gate`. It squash-merges only when the verdict is `approve` at `low` risk, `ci` passed, both on the head commit, and every changed path is Markdown docs or skill text. Everything else waits for the owner, and the job summary says why. Add the `no-automerge` label to opt out. `CONTRIBUTING.md` lists the one-time setup.
 
-Both workflows must keep running from the default branch. Do not add a `pull_request`, `pull_request_review_comment`, or `pull_request_target` trigger to them, because the gate trusts a verdict by where its run came from.
+These workflows, and `claude-review-status.yml` which posts that status, must keep running from the default branch. Do not add a `pull_request`, `pull_request_review_comment`, or `pull_request_target` trigger to them, because the gate trusts a verdict by where its run came from.
 
 Other repos call both workflows through `workflow_call`. `bin/enroll-repos` opens the pull request that adds their caller files from `templates/enrolled-repo/`. The callers follow `main`, so a merge here changes every enrolled repo at once. A job in either workflow must not ask for more permission than its caller file grants, or it stops working in every enrolled repo. `bin/enroll-repos --self-test` checks that. Never name a private repo in this one.
 
