@@ -30,7 +30,7 @@ function whose(j, text) {
   const cmd = /^<command-(?:name|message)>/.test(text) && [/<command-name>([^<]*)/, /<command-args>([^<]*)/].map(re => re.exec(text)?.[1].trim()).filter(Boolean).join(' '); if (cmd) return { owner: cmd };
   if (!text || /^(<(task-notification|local-command|bash-)|This session is being continued|\[Request interrupted)/.test(text)) return null;
   const kind = (j.origin ?? j.attachment?.origin)?.kind; text = typed(text); // a program can write as 'human', so a message that starts with a tag is never the owner's, unless it is something they pasted in
-  return kind && kind !== 'human' || /^(<pasted_content[^>]*>\s*)?<hc[\s>]/.test(text) || /^<[a-z]/i.test(text) && !/^<pasted_content/.test(text) || BRIEF.test(text) ? { other: true } : { owner: text };
+  return kind && kind !== 'human' || /^(<pasted_content[^>]*>\s*)?<hc[\s>]/.test(text) || /^<[a-z]/i.test(text) && !/^<pasted_content/.test(text) || BRIEF.test(text) ? { other: true, step: /^From the ADE: the owner finished your step "[^\n]*" \((\w+)\)\.\n/.exec(text)?.[1] } : { owner: text };
 }
 
 const T = `(?:[^\\s"';&|]|"(?:\\\\[^]|[^"\\\\])*"|'[^']*')+`, HERE = n => `<<-?\\s*\\\\?['"]?(\\w+)['"]?[^\\n]*\\n([^]*?)\\n\\s*\\${n}\\b`;
@@ -50,14 +50,15 @@ export function commitsIn(cmd, cwd) {
 /** Read a chat's file once: each exchange with its words, and what its commands and edits left behind. */
 export async function scan(file) {
   const L = [], waiting = new Map(), unsigned = []; let now = null, signs = false;
-  const begin = (j, asked) => L.push(now = { id: String(j.uuid || ''), at: Date.parse(j.timestamp) || 0, asked: hide(asked), key: flat(asked), said: [], wrote: [], commits: [], prs: [] });
+  const begin = (j, asked) => { const raw = []; L.push(now = { id: String(j.uuid || ''), at: Date.parse(j.timestamp) || 0, asked: hide(asked), key: flat(asked), get said() { return raw.map(hide); }, say: t => raw.push(t), times: [], /* hidden when read: a long chat has far more words than are ever shown */ calls: new Map(), asks: [], wrote: [], commits: [], prs: [] }); };
   for await (const l of readline.createInterface({ input: fs.createReadStream(file), crlfDelay: Infinity })) {
     let j; try { j = JSON.parse(l); } catch { continue; } if (!j || j.isSidechain || j.isMeta || j.attachment?.isMeta || j.isCompactSummary) continue;
     const c = j.message?.content, queued = j.attachment?.type === 'queued_command';
     if (j.type === 'assistant' && Array.isArray(c)) {
       for (const x of c) {
-        if (x?.type === 'text' && bare(String(x.text))) { if (!now) begin(j, ''); now.said.push(hide(bare(x.text))); }
+        if (x?.type === 'text' && bare(String(x.text))) { if (!now) begin(j, ''); now.say(bare(x.text)); now.times.push(Date.parse(j.timestamp) || now.at); }
         else if (x?.type === 'tool_use' && now) {
+          now.calls.set(x.id, { n: now.times.length, at: Date.parse(j.timestamp) || now.at }); if (x.name === 'AskUserQuestion') waiting.set(x.id, { to: now, from: Date.parse(j.timestamp) || now.at, ask: true, commit: [] });
           const i = x.input || {}, f = ['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(x.name) && (i.file_path || i.notebook_path), cmd = x.name === 'Bash' ? String(i.command || '') : '';
           const commit = commitsIn(cmd, j.cwd), pr = /\bgh\s+pr\s+create\b/.test(cmd) || /^mcp__.*create_pull_request$/.test(x.name);
           if (f || commit.length || pr) waiting.set(x.id, { to: now, from: Date.parse(j.timestamp) || now.at, f, commit, pr, amend: /--amend\b/.test(cmd), heads: x.name === 'Edit' ? heads(i.new_string) : [], text: String(i.content || '') });
@@ -66,6 +67,7 @@ export async function scan(file) {
     } else if (j.type === 'user' || queued) {
       for (const r of Array.isArray(c) ? c.filter(x => x?.type === 'tool_result') : []) {
         const w = waiting.get(r.tool_use_id); if (!w) continue; waiting.delete(r.tool_use_id); if (r.is_error && !w.commit.length) continue; const said = textOf(r.content), at = Date.parse(j.timestamp) || w.to.at, made = j.toolUseResult?.type === 'create';
+        if (w.ask) { for (const [q, a] of Object.entries(j.toolUseResult?.answers || {})) w.to.asks.push({ asked: w.from, at, q: hide(flat(q)), a: hide([a].flat().join(', ')) }); continue; }
         if (w.f) w.to.wrote.push({ file: String(w.f), at, made, heads: made ? heads(w.text) : w.heads, blob: made ? Object.fromEntries(['sha1', 'sha256'].map(h => [h, crypto.createHash(h).update(`blob ${Buffer.byteLength(w.text)}\0${w.text}`).digest('hex')])) : null });
         const told = w.commit.length ? [...said.matchAll(/^\[[^\]\n]* ([0-9a-f]{7,40})\] (.*)$/gm)] : [];
         for (const m of told) w.to.commits.push({ h: m[1], text: hide(m[2]), at, amend: w.amend, dir: (w.commit.find(k => k.text === flat(m[2])) || w.commit[0]).dir });
@@ -73,7 +75,7 @@ export async function scan(file) {
         const P = [...new Set(w.pr && !r.is_error && said.match(/https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g) || [])]; if (P.length === 1) w.to.prs.push({ url: P[0], at }); // more than one, and it is unclear which was opened
       }
       if (j.toolUseResult) continue; const w = whose(j, bare(textOf(queued ? j.attachment.prompt : c)));
-      if (w) begin(j, w.owner || ''); if (w?.other) now.other = true; // its work is not the answer to what the owner said before it
+      if (w) begin(j, w.owner || ''); if (w?.other) { now.other = true; now.step = w.step; } // its work is not the answer to what the owner said before it
       if (j.origin || j.attachment?.origin) signs = true; else if (w?.owner && !/^<command-/.test(bare(textOf(queued ? j.attachment.prompt : c)))) unsigned.push(now); // commands never say who typed them
     }
   }
@@ -95,16 +97,16 @@ export function match(L, turn) {
   return same.length === 1 ? same[0] : null;
 }
 
-export function makePast(cfg, sources) {
+export function makePast(cfg, sources, tied = () => null) { // tied: a chat that a task, goal or checklist here came from
   const kept = new Map(), found = new Map(), asked = new Map();
   /** What GitHub says, asked once: for good when it is all merged, else for five minutes. */
   const gh = a => {
     const old = asked.get(a); if (old && (old.done || Date.now() - old.at < 300_000)) return old.job; const k = { at: Date.now(), done: false }; asked.set(a, k);
     return k.job = out('gh', ['api', a], { timeout: 10_000 }).then(s => { const x = JSON.parse(s), L = [x].flat(); k.done = !!L.length && L.every(y => y?.merged_at); return x; }).catch(() => null);
   };
-  /** A chat the app already lists, by its ID. Nothing else can be read, and the page never gives a path. */
+  /** A chat the app already lists, or that something here came from, by its ID. Nothing else can be read, and the page never gives a path. */
   async function chatAt(id) {
-    const s = await sources.state(), c = s.chats.find(x => x.id === id) || [...s.topics, ...s.decisions, ...s.outcomes].find(x => x.chat === id); if (!c || !/^[\w-]+$/.test(id)) return null;
+    const s = await sources.state(), c = s.chats.find(x => x.id === id) || [...s.topics, ...s.decisions, ...s.outcomes].find(x => x.chat === id) || tied(id); if (!c || !/^[\w-]+$/.test(id)) return null;
     let dirs = []; try { dirs = fs.readdirSync(cfg.chats); } catch { /* none kept */ } const file = dirs.map(d => path.join(cfg.chats, d, id + '.jsonl')).find(f => fs.existsSync(f));
     return { name: c.name && !c.chatName ? c.name : c.chatName, p: c.p, at: c.at, file };
   }
@@ -179,7 +181,7 @@ export function makePast(cfg, sources) {
   }
 
   return {
-    exchange, about,
+    exchange, about, chatAt, read, gh,
     /** A picture a page lists, by its place in the list, as it was in the commit that holds it. */
     async picture(id, n) {
       const s = await sources.state(), t = [...s.topics, ...s.decisions].find(x => x.id === id), f = t && (await about(id))?.files?.[n], p = s.products.find(x => x.id === t?.p); if (!f?.picture) return null;

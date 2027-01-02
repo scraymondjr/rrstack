@@ -73,6 +73,7 @@ Settle each of these before merging is turned on. While the ADE only shows what 
 | Open chats, and what they ask you | `claude agents --json`, and the end of each chat's file |
 | Topics and decisions | An optional SQLite file of past chats (`topicsDb`) |
 | What came of a topic, and what was really said | The chat's own file in `~/.claude/projects`, and the commits and pull requests it made |
+| Why a task, goal or checklist exists | The chat and moment kept when it was made, or the tool call in the chat's file whose result gave its ID |
 | Name, one line, direction and written decisions | `product/product.yaml` and `product/direction.md` in each repo. See [the product-model format](../../../core/skills/product-model/reference/format.md) |
 | Milestones and use cases (features) | `product/` in each repo, as the product-model skill writes it. Every use case is read, with or without a milestone or a milestones file |
 | Knowledge subjects and map areas | Worked out by a small Claude model from the records above. A map made without a feature list says it is a draft. |
@@ -163,7 +164,16 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 - **Written decisions:** besides the product's own, a decision in any tracked Markdown file counts, such as `## D-7: ...`. It came of the topic when its entry was added or changed in one of the topic's commits. One that only names a file or commit is under **Related decisions**.
 - **Not sure:** anything known only to come from the same chat is under **Later in the same chat**.
 - **Finding the exact message:** the saved topic is matched to the chat by time and words together. When more than one message fits, or none, the page shows only the summary.
-- **Private:** a chat's file is read on the server when you open a page, and only for chats the app lists. Tool output, messages from other agents, messages a program wrote, messages with no record of who wrote them, and anything that looks like a secret are left out.
+- **Private:** a chat's file is read on the server when you open a page, and only for chats the app lists or that a task, goal or checklist came from. Tool output, messages from other agents, messages a program wrote, messages with no record of who wrote them, and anything that looks like a secret are left out.
+
+**Why this exists**, near the top of a task, project goal or checklist an agent made, says why in one sentence, then shows what you said, what the agent asked, what you answered, and what happened since (`lineage.mjs`). Press a step to read the full exchange, also after the chat is closed.
+
+- **Where it comes from:** the chat and moment kept when the work was asked for. For older items, the one tool call whose result gave this item its ID. Similar words are never used. With no record it says "Where this came from is not known".
+- **Where the trail starts:** a rule picks it: your last message before the call that did not answer a question, and at most four of your messages. The page says so and links to the whole chat.
+- **Who asked:** "The agent proposed this itself" means no message of yours led to it. If one did but no question was asked, your words are shown and the page says there was no question.
+- **What the agent concluded** is what it wrote to you. Hidden reasoning is never read.
+- **Reason and order:** agents can add `why` and `after` when they make something. `after` is shown, not enforced.
+- **Agents read the same trail:** `why_created` for the chief of staff and your other agents, `ade.mjs why <id>` for a lead, in its own session only.
 
 **Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom.
 

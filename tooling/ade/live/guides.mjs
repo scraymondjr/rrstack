@@ -100,10 +100,10 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
   return {
     tick, deliver,
     /** Steps an agent built itself. Returns the IDs it can change them by. */
-    show(from, { p, chat = '', name, dir = '' }, { title, why, steps }) {
+    show(from, { p, chat = '', name, dir = '' }, { title, why, after, steps }) {
       if (!Array.isArray(steps) || !steps.length || steps.length > 12) throw new Error('Give 1 to 12 steps.');
       if (G.list.filter(g => g.from === from && g.steps.some(s => !s.done)).length >= 5) throw new Error('Five of your lists are still open. Change one of those, or remove it.');
-      const g = { id: crypto.randomBytes(6).toString('hex'), from, chat, name, p, dir, at: Date.now(), title: need(title, 'title').slice(0, 120), why: String(why || '').slice(0, 400), tell: '', next: [], source: '', steps: tidy(() => steps.map(madeStep)) };
+      const g = { id: crypto.randomBytes(6).toString('hex'), from, chat, name, p, dir, at: Date.now(), title: need(title, 'title').slice(0, 120), why: String(why || '').slice(0, 400), after: String(after || '').slice(0, 300), tell: '', next: [], source: '', steps: tidy(() => steps.map(madeStep)) };
       if (chat) G.list = G.list.filter(x => x.chat !== chat || x.from || x.steps.some(s => s.done || s.asks.length)); // it replaces the list guessed from its message
       G.list.push(g); save(); return { list: g.id, steps: g.steps.map(s => ({ step: s.id, title: s.title })) };
     },
@@ -121,7 +121,7 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
       s.result = answers(s); s.answered = Date.now(); s.done = true; s.deliver = !!g.chat; save(); await deliver(); return s.told ? `Sent to "${g.name}".` : s.deliver ? `Saved. "${g.name}" gets it when it stops working.` : `Saved. "${nameOf(g)}" can read it here.`;
     },
     all: () => G.list, get: id => G.list.find(g => g.id === id), save,
-    view: () => G.list.map(({ dir, from, ...g }) => ({ ...g, name: nameOf({ ...g, from }), made: !!from, sent: g.sent || (from && g.steps.every(s => s.done) ? Math.max(g.at, ...g.steps.map(s => s.answered || 0)) : 0), steps: g.steps.map(({ later, ...s }) => later && (!later.until || later.until > Date.now()) ? { ...s, later } : s) })),
+    view: () => G.list.map(({ dir, from, origin, after, ...g }) => ({ ...g, name: nameOf({ ...g, from }), made: !!from, sent: g.sent || (from && g.steps.every(s => s.done) ? Math.max(g.at, ...g.steps.map(s => s.answered || 0)) : 0), steps: g.steps.map(({ later, ...s }) => later && (!later.until || later.until > Date.now()) ? { ...s, later } : s) })),
     drop(id) { G.list = G.list.filter(g => g.id !== id); save(); },
     file: as => G.list.some(g => g.steps.some(s => s.files?.some(f => f.as === as) || filesOf(s).includes(as))) ? path.join(shelf, as) : null,
     /** A picture of a step's phone link. Drawn on this Mac, and never for a link that seems to carry a secret. */
