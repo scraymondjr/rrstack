@@ -66,6 +66,7 @@ Read only the files for the work in front of you.
 | Write a spec, queue tasks, dispatch a worker, or close a milestone | [references/lead.md](references/lead.md) and [references/queue.md](references/queue.md) |
 | Build a task, attach proof, or stop early | Your brief. [references/worker.md](references/worker.md) has the same rules with the reasons |
 | Review a pull request | [references/review.md](references/review.md) |
+| Record a review round, or answer a finding before the merge | [references/review-record.md](references/review-record.md) |
 | Write one of the project files | The template, listed under [Templates](#templates) |
 
 ## Who merges
@@ -82,6 +83,7 @@ A worker leaves its own pull request unmerged. The orchestrator does too, unless
 - Keep secrets, tokens, and private data out of the queue, the proof, and the model.
 - Gaps in the spec go back to the coordinator. A worker does not invent the product behavior.
 - A check the worker wrote or changed is not independent evidence.
+- Every review finding, minor included, gets an [answer](references/review-record.md) before the merge.
 - Keep a failing test failing until the product behavior is real. Proof that depends on a weakened test does not count.
 - A task stays `doing` only while that worker's session is live.
 

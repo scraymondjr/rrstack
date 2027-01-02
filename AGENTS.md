@@ -74,6 +74,8 @@ Both workflows must keep running from the default branch. Do not add a `pull_req
 
 Other repos call both workflows through `workflow_call`. `bin/enroll-repos` opens the pull request that adds their caller files from `templates/enrolled-repo/`. The callers follow `main`, so a merge here changes every enrolled repo at once. A job in either workflow must not ask for more permission than its caller file grants, or it stops working in every enrolled repo. `bin/enroll-repos --self-test` checks that. Never name a private repo in this one.
 
+Before a merge, every review finding, minor included, gets an answer in the format of [review-record.md](core/skills/multi-agent-build/references/review-record.md). [docs/review-loop](docs/review-loop/README.md) measures it.
+
 ## Sync behavior
 
 `bin/sync` symlinks layers into `~/.claude/skills`, `~/.claude/commands`, `~/.claude/agents`, `~/.agents/skills`, and `~/.cursor/skills`. A `rules/` directory, if one exists, links to `~/.cursor/rules`. Real files are moved to `~/.rrstack-backup/<relative path>`, outside the client directories, and a warning is printed. Symlinks may be retargeted. Hooks in `core/hooks/hooks.json` reach Claude Code through the plugin only; `bin/sync` does not install them. `--dry-run` prints the plan and writes nothing. `--uninstall` removes only symlinks whose target sits inside a selected layer. `--gemini` or `RRSTACK_GEMINI=1` also links skills into `~/.gemini/skills`, `~/.gemini/config/skills`, and `~/.gemini/antigravity-cli/skills`, and `--uninstall` removes those links only when Gemini linking is on. `bin/package` zips skills into `dist/skills/<name>.zip` for upload. The repo-root `dist/` is gitignored.

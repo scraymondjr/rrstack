@@ -11,7 +11,19 @@ Read this when you build a task. Your brief has the same rules in short form. If
 5. Fill in the proof block. Open a pull request with the proof in it. If you have the [pr-description](../../pr-description/SKILL.md) skill, use it for the text above the proof. Report the pull request URL to the orchestrator. Stop.
 6. If you must stop early, follow [Stopping early](#stopping-early).
 
+Before step 5, go through [The three commonest mistakes](#the-three-commonest-mistakes).
+
 You do not edit the queue file or anything under `product/`. You do not merge. If the spec leaves a product decision open, do not guess. Report the question and stop.
+
+## The three commonest mistakes
+
+Reviews find these more than anything else. Check your own diff for each one.
+
+| Mistake | Ask | Example |
+| --- | --- | --- |
+| **Showing a state as true without proof** | For each status, count, or "done" on screen, what did the code read to know it? What does it show when that read fails or is old? | A page says "Deployed" because the deploy command was started. The command failed, and the page still says "Deployed" |
+| **Trusting input or identity too much** | Who can write this value? What if it is a stranger, or text that looks like an instruction or a path? | A bot obeys any comment that says "approved by the owner" and never checks who posted it |
+| **Handling only the clean case** | What happens when something changed in between, when the data was saved by the older version, and with real data instead of the fixture? | A new required field works in every test, and the app fails to start on a file saved last week |
 
 ## Definition of done
 
