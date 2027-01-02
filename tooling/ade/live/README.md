@@ -91,7 +91,7 @@ Not connected yet: product bets, live hosting status, and in the inventory: cost
 
 ## Conversations, steps and terminals
 
-- **Full width:** any open item can fill the page. A chat then shows its recent back and forth, and a question with numbered options becomes buttons that fill in the answer for you to send.
+- **Full width:** any open item can fill the page. A chat then shows its recent back and forth, and a question with numbered options becomes buttons that fill in the answer for you to send. The last one, **Something else**, puts you in the box to write your own.
 - **Steps for you:** when an agent asks you to do something by hand, Claude turns that message into a checklist that stays put (`guides.mjs`). Commands and links are kept only if the agent wrote them. A question asked inside a step goes to a helper that can only search the web, so the agent's chat is left alone.
 - **Terminal:** the panel at the bottom runs real terminals through Herdr (`terminals.mjs`, `term_view.py`, `terminal.js`), so they outlive the page. It can also show an agent's own terminal. It needs `python3` and Herdr Core's `hc`. The display is xterm.js, copied into `vendor/`.
 - **Safety:** a terminal can do anything you can, so opening, reading and typing all need the page's token, and the app answers only this computer.
@@ -109,6 +109,7 @@ The app is an MCP server for its own assistants (`/mcp`), with a new key for eac
 An agent that needs you to do something can build the step itself, from pieces the app draws (`blocks.mjs`): text, picture, before and after, QR code, link, command to copy, checklist, choice with a recommended option, answer box and status. Any agent can use `ask_owner`, `change_asked`, `remove_asked` and `read_answers`. A project's lead runs `ade.mjs blocks` to see the pieces, then `ade.mjs ask <file.json>`.
 
 - **Answers go back as data:** pressing **Send my answers** sends them to the chat that asked, as soon as it stops working. They never go to another chat. An agent that is not an open Claude Code chat reads the answers itself.
+- **Your own words:** every choice ends with **Something else**, which opens a box to write in. Agents do not have to ask for it. They get that answer marked `own: true`, or as "In their own words: ..." in a message, and are told to follow it, not the nearest option. An empty box is not an answer. Picking an option again keeps what you wrote, and does not send it.
 - **Pieces, not pages:** an agent never sends HTML or script. Links must be `https`, files must be pictures, and commands can only be copied.
 - **One-time codes:** a step marked private loses its pictures, links and codes when it is done. A link that seems to hold a code is refused without that mark.
 - **Limits:** an agent or lead can have five lists open. These tools reach only the lists it built.
@@ -122,6 +123,8 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 **Needs you**, on the chief of staff, holds everything that waits for you, one decision at a time, in one order (`inbox.mjs`). Claude sorts it, puts each question in words that make sense without the chat, and says what waits on it. It sorts again when something new waits, at most every 3 minutes, and only while the app is open.
 
 - **Answering:** press an answer, a number key, or Enter for the recommended one. The words on the button are the words sent to the chat, and the card shows the question in the agent's own words above them. A new sort never rewrites a card you have seen. You have 6 seconds to undo.
+- **Something else:** the last answer, one number after the others, opens a box for your own words. The chat gets them as "In my own words: ...". In the box, Enter starts a new line, and only the button sends.
+- **Cards with only buttons,** such as Start or Merge: your words go to the lead, chat or agent that asked. They never press a button for you, and a waiting task, merge or launch stays waiting. An agent that had stopped to ask goes on with its work. If whoever asked is busy, your words wait until it stops, or until the app restarts. If nobody can be reached, the card has no such box.
 - **Order:** move an item with its arrows, and say why if you want it remembered. What it learned is under Knowledge, where you can remove it.
 - **Not for you now:** items it thinks are settled, repeated, or waiting for an agent stay in sight with the reason. You can put them back. It never answers, merges or removes anything itself.
 

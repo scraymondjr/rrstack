@@ -149,6 +149,7 @@ body.big:has(#trail:not([hidden])){background:#dfe5ec;grid-template-rows:48px au
 .whole{border-top:1px solid var(--line);margin-top:16px;padding-top:16px}.one>.who+.whole{border:0;padding:0}.one>h1~.whole h1{display:none}.one>h1~.whole .guide>.m{display:none}
 #toast span{align-self:center}
 @media(max-width:760px){.queue #page{display:flex;flex-direction:column}.queue #toc{order:2;position:static;max-height:none;display:block}.one{padding:16px}.o{grid-template-columns:minmax(0,1fr) auto}.o kbd{display:none}.mv{visibility:visible}}
+.ownbox{display:block;margin:10px 0 12px;scroll-margin:20px 0 180px}.ownbox textarea{display:block;font:inherit;font-size:16px;width:100%;border:1px solid var(--acc);border-radius:10px;padding:10px 14px;resize:vertical}.ownbox small{display:block;margin-top:5px;color:var(--mut)}.ownbox textarea:not(:placeholder-shown)+small{visibility:hidden}.o[aria-expanded=true]{border-color:var(--acc);background:#e6eefc}.soon>span,#toast>span:first-child{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 /* what happened behind an answer */
 .a.small{font-size:13px}.tstep{border-top:1px solid var(--line);padding:12px 0}.tstep small{margin-left:10px}#inside .tstep pre,#inside .given{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px;line-height:1.5;background:var(--bg);border-radius:8px;padding:10px 12px;margin:6px 0;max-height:260px;overflow:auto}#inside .given{max-height:420px}.tstep .got{color:var(--mut)}
 .guide code{cursor:copy}.guide code:hover{background:#dde8fb}

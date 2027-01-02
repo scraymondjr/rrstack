@@ -115,9 +115,9 @@ export function makeGuides(cfg, sources, chief, edits, traces) {
     remove(from, id) { const g = mineOf(from, id); if (g.id === id) G.list = G.list.filter(x => x !== g); else g.steps = g.steps.filter(s => s.id !== id); if (!g.steps.length) G.list = G.list.filter(x => x !== g); save(); },
     read: (from, id) => G.list.filter(g => g.from === from && (!id || g.id === id)).map(g => ({ list: g.id, title: g.title, steps: g.steps.map(s => ({ step: s.id, title: s.title, state: s.done ? 'done' : s.later ? 'saved for later by the owner' : 'waiting for the owner', answers: s.result || [] })) })),
     /** The person's side: fill in a piece, then send it all back. */
-    value(id, sid, k, v) { const s = step(id, sid)[1]; (s.values ||= {})[k] = answer(s.blocks?.[k], v); save(); },
+    value(id, sid, k, v) { const s = step(id, sid)[1]; (s.values ||= {})[k] = answer(s.blocks?.[k], v, s.values[k]); save(); },
     async answer(id, sid, values) {
-      const [g, s] = step(id, sid); for (const [k, v] of Object.entries(values || {})) (s.values ||= {})[k] = answer(s.blocks?.[k], v);
+      const [g, s] = step(id, sid); for (const [k, v] of Object.entries(values || {})) (s.values ||= {})[k] = answer(s.blocks?.[k], v, s.values[k]);
       s.result = answers(s); s.answered = Date.now(); s.done = true; s.deliver = !!g.chat; save(); await deliver(); return s.told ? `Sent to "${g.name}".` : s.deliver ? `Saved. "${g.name}" gets it when it stops working.` : `Saved. "${nameOf(g)}" can read it here.`;
     },
     all: () => G.list, get: id => G.list.find(g => g.id === id), save,
