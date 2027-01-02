@@ -51,6 +51,88 @@ test('steps for the person are found under later chatter, and only commands the 
   const g = honest({ steps: [{ commands: ['! fly auth signup', 'rm -rf x'], links: [{ url: 'https://evil.example' }] }] }, steps);
   assert.deepEqual(g.steps[0], { commands: ['fly auth signup'], links: [], pictures: [] });
 });
+test('a command counts as the agent\'s only when it is a whole command in its message, never a piece of one', () => {
+  const source = 'Do this:\n\n1. Clear it: `rm -rf ./build && npm ci`\n2. Then:\n\n```bash\n$ fly  deploy --app demo --now\nfly secrets set \\\n  --app demo A=1\necho `date -u` done\n```\n\n! fly auth login\nIt\'s ``echo `id` now``.\r\n$ npm test\r\n', kept = (...commands) => honest({ steps: [{ commands, links: [] }] }, source).steps[0].commands;
+  const whole = ['rm -rf ./build && npm ci', 'fly deploy --app demo --now', 'fly secrets set --app demo A=1', 'echo `date -u` done', 'fly auth login', 'echo `id` now', 'npm test'];
+  assert.deepEqual(kept(...whole), whole); assert.deepEqual(kept('! npm test', '$ npm test', '  fly deploy   --app demo --now '), ['npm test', 'npm test', 'fly deploy   --app demo --now']);
+  const pieces = ['rm -rf .', 'rm -rf ./build', 'npm ci', './build && npm', 'fly deploy --app demo', 'deploy --app demo', '--app demo --now', 'fly secrets set', 'fly secrets set \\', '--app demo A=1', 'date -u', 'id', 'fly auth', 'auth login', 'Clear it', '!', '$ '];
+  assert.deepEqual(kept(...pieces), []);
+  const g = { id: 'g', title: 'G', source, steps: [{ id: 's', title: 'S', commands: ['held by the step'], asks: [] }] }, E = makeEdits({ ...cfg, data: path.join(box, 'whole') }, { guides: () => ({ all: () => [g], get: () => g, save() {} }), sources: () => ({}) }), T = E.tools({ by: 'helper', guide: 'g' }), s = () => g.steps.find(x => x.id === 's');
+  T.change_step[2]({ step: 's', commands: [...whole.slice(0, 2), 'held by the step'] }); assert.deepEqual([s().commands, s().suggested], [whole.slice(0, 2), ['held by the step']]); // being there already is no proof
+  for (const c of pieces.slice(0, -2)) { T.change_step[2]({ step: 's', commands: [c] }); assert.deepEqual([s().commands, s().suggested], [[], [c]]); }
+  T.add_step[2]({ list: 'g', title: 'New', commands: ['rm -rf .', 'npm test'] }); assert.deepEqual([g.steps[0].commands, g.steps[0].suggested], [['npm test'], ['rm -rf .']]);
+});
+const keeps = (source, ...commands) => honest({ steps: [{ commands, links: [] }] }, source).steps[0].commands, fenced = (...L) => ['```bash', ...L, '```'].join('\n');
+test('no line of a command spread over several lines counts, and an unfinished command never does', () => {
+  for (const L of [['cd build &&', 'rm -rf *'], ['cd build && # go in', 'rm -rf *'], ['test -d build ||', 'rm -rf *'], ['cat list |', 'xargs rm'], ['cat list |&', 'xargs rm'], ['cat > ~/.npmrc <<EOF', 'rm -rf *', 'EOF'], ['echo "one', 'rm -rf *', 'two"'], ["echo 'one", 'rm -rf *', "two'"], ['echo `cat', 'rm -rf *', '`'],
+    ['for f in *; do', 'rm -rf *', 'done'], ['for f in *', 'do rm -rf *', 'done'], ['if test -d build; then', 'rm -rf *', 'else', 'npm ci', 'fi'], ['clean() {', 'rm -rf *', '}'], ['(', 'rm -rf *', ')'], ['case $x in', 'a) npm ci ;;', 'esac'], ['npm ci \\ ', 'rm -rf *'], ['npm ci', '| tee log']]) assert.deepEqual(keeps(fenced(...L), ...L, L.join(' ')), [], L.join(' / '));
+  for (const c of ['cd build &&', 'cat list |', 'cat > ~/.npmrc <<EOF', 'echo "one', 'for f in *; do', 'clean() {', 'npm ci \\']) assert.deepEqual([...keeps(fenced(c), c), ...keeps('! ' + c, c), ...keeps(`Run \`\`${c} \`\`.`, c)], [], c);
+  const fine = ['npm ci', 'echo "it\'s (done) {"', 'echo $(date) ${HOME} done', "awk '{print $1}' x", '(cd build && ls)', 'do-release-upgrade', 'npm start &']; assert.deepEqual(keeps(fenced('# Don\'t stop (here', ...fine, 'npm test # it\'s quick'), ...fine, 'npm test # it\'s quick'), [...fine, 'npm test # it\'s quick']);
+});
+test('after a command that changes the shell, such as its folder, no later command in the message gets Run, and all can be copied', () => {
+  const R = 'rm -rf *', B = 'npm ci', made = (t, ...commands) => { const s = honest({ steps: [{ commands, links: [] }] }, t).steps[0]; return [s.commands, s.suggested || []]; };
+  const only = ['cd build', 'cd', 'pushd build', 'popd', 'export A=1', 'unset A', 'source .env', '. .env', 'alias rm=ls', 'set -e', 'umask 077', 'exec zsh', 'trap ls EXIT', 'A=1', 'A="x y" B=2', 'A=$(date +%s | cut -c1)', 'A=$(a $(b c))', 'A=`date +%s`', 'A=(1 2)', 'cd build && A=1'], also = ['cd build && npm test', 'mkdir -p build && cd build', 'ls; A=1'];
+  const ways = c => [fenced(B, c, R), fenced(...[B, c, R].map(x => '$ ' + x)), `! ${B}\n! ${c}\n! ${R}`, `\`${B}\`, \`\`${c} \`\`, then \`${R}\`.`, `1. \`${B}\`\n2. Go:\n${fenced(c)}\n3. Then:\n${fenced(R)}`, `${fenced(B)}\n$ ${c}\n\nAnd when that is done:\n\n> \`${R}\``, `! ${B}\n\n\`\`${c} \`\`\n\nThen:\n\n! ${R}`];
+  for (const c of only) for (const t of [...ways(c), ...[fenced(c), '! ' + c].map(x => `\`${B}\`\n\n${x}\n\n\`${R}\``)]) assert.deepEqual(made(t, B, c, R), [[B], [c, R]], t);
+  for (const c of also) for (const t of ways(c)) assert.deepEqual(made(t, B, c, R), [[B, c], [R]], t);
+  for (const c of ['(cd build && ls)', 'A=1 npm test', 'A=$(date +%s) npm test', 'echo $(cd x; pwd)', './run.sh', 'cdk deploy', 'npm run set', 'fly secrets set A=1', 'echo "; cd x"']) for (const t of ways(c)) assert.deepEqual(made(t, B, c, R), [[B, c, R], []], t);
+  for (const t of [`\`${R}\`\n\n! cd build\n\n\`${R}\``, `!cd build\n\n\`${R}\``, `    cd build\n\n\`${R}\``, `cd build\n\n\`${R}\``, `${fenced('for d in *; do cd $d; done')}\n\`${R}\``, `${fenced('cat <<EOF', 'x', 'EOF', 'cd build')}\n\`${R}\``]) assert.deepEqual(made(t, R), [[], [R]], t); // the same text again, or a change that is itself no whole command
+  assert.deepEqual(made(`# Setup\n\nSet the folder first.\n${fenced('# cd build', B)}\n\`${R}\``, B, R), [[B, R], []]); assert.deepEqual(made(`! cd build\n\n\`${R}\``, 'rm -rf .', 'made up'), [[], []]); // what the agent did not write is still left out
+});
+test('only a code block for a shell has commands, and only a line that looks like a command takes Run from later ones', () => {
+  const block = (lang, ...L) => ['```' + lang, ...L, '```'].join('\n'), after = t => keeps(`${t}\n\nThen \`npm ci\`.`, 'npm ci');
+  for (const [lang, c] of [['ts', 'export const port = 3000'], ['env', 'PORT=3000'], ['python', 'import os'], ['JSON', 'cd build'], ['{.python}', 'import os'], ['text', 'cd build'], ['diff', 'rm -rf x']]) { assert.deepEqual(keeps(block(lang, c), c), [], lang); assert.deepEqual(after(block(lang, c)), ['npm ci'], lang); }
+  for (const lang of ['', 'sh', 'bash', 'zsh', 'shell', 'console', 'terminal', 'Bash', ' bash title="x"']) { assert.deepEqual(keeps(block(lang, 'npm test'), 'npm test'), ['npm test'], lang); assert.deepEqual(after(block(lang, 'cd build')), [], lang); }
+  for (const t of ['set the DNS record in Cloudflare', 'source of truth', 'set the region first.', 'set it.', 'First pick a region, then\nset the region first.', '- source of truth', 'export it, please']) assert.deepEqual(after(t), ['npm ci'], t);
+  for (const t of ['cd build', 'cd', 'cd ..', 'cd "my folder"', '. .env', 'source .env', 'export A=1', 'A=1', 'set -o pipefail', 'export A=1 B=2']) assert.deepEqual(after(t), [], t);
+});
+test('a command with a very long gap does not hold up the app', () => {
+  const c = 'echo a' + ' '.repeat(100_000) + 'b', t = performance.now(); assert.deepEqual(keeps(fenced(c), c), [c]); for (const x of ['> x', '```bash', 'x']) keeps(' '.repeat(100_000) + x + ' '.repeat(100_000) + '`', 'x'); assert.ok(performance.now() - t < 1000);
+});
+test('a plain line of a message is not a command, unless it is in a code block or has a prompt', () => {
+  const c = 'rm -rf node_modules will wipe the deps, so do not do that yet'; assert.deepEqual(keeps(`Careful.\n${c}\n\n    ${c}`, c), []);
+  assert.deepEqual(keeps('! npm ci\n$ npm test\n1. ! fly auth login\n\n! fly secrets set \\\n  A=1', 'npm ci', 'npm test', 'fly auth login', 'fly secrets set A=1'), ['npm ci', 'npm test', 'fly auth login', 'fly secrets set A=1']);
+});
+test('backticks in code are never a command of their own, wherever the code block starts', () => {
+  for (const [a, b] of [['1. ', '   '], ['- ', '  '], ['> ', '> '], ['> 1. ', '>    ']]) { const t = `${a}\`\`\`bash\n${b}echo \`rm -rf x\` ok\n${b}npm test\n${b}\`\`\`\nThen \`npm ci\`.`; assert.deepEqual(keeps(t, 'rm -rf x', 'npm test', 'echo `rm -rf x` ok', 'npm ci'), ['npm test', 'echo `rm -rf x` ok', 'npm ci'], a); }
+  for (const t of ['Like so:\n\n    echo `rm -rf x` ok', '\techo `rm -rf x` ok', '! echo `rm -rf x` ok', '$ echo `rm -rf x` ok', '!echo `rm -rf x` ok', '- ! echo `rm -rf x` ok', 'A stray ` and `b` rm -rf x `c`']) assert.deepEqual(keeps(t, 'rm -rf x'), [], t);
+  assert.deepEqual(keeps('```bash\nnpm ci\n\nNever closed.\nrm -rf x', 'npm ci', 'rm -rf x'), []); assert.deepEqual(keeps('> ```bash\n> npm ci\nrm -rf x\n```\n', 'npm ci', 'rm -rf x'), []);
+  assert.deepEqual(keeps('- One\n    - Run `npm ci`', 'npm ci'), ['npm ci']);
+});
+test('every prompt in front of a command goes, and a command with a hidden or odd character is refused', () => {
+  assert.deepEqual(keeps('`!!npm test`', '!!npm test', '! ! npm test', '$ ! npm test', 'npm test'), Array(4).fill('npm test')); assert.deepEqual(keeps('`npm \t test`', 'npm test'), ['npm test']);
+  for (const x of ['\u00a0', '\u200b', '\u202e', '\u2028', '\u3000', '\u3164', '\ufeff', '\u0007', '\u001b', '\r', '\v', '\n']) for (const c of [`rm${x}-rf x`, `rm -rf x${x}y`]) assert.deepEqual(keeps(`\`${c}\`\n\n${fenced(c)}`, c, c.replace(x, ' '), c.replace(x, '')), [], JSON.stringify(c));
+});
+test('a saved step keeps Run only for whole commands, also after an undo, and the rest can still be copied', () => {
+  const data = path.join(box, 'saved'), source = 'Clear it: `rm -rf ./build`, then `npm test`.', old = () => ({ id: 's', title: 'S', commands: ['rm -rf .', '!npm test'], suggested: ['ls'], links: [], asks: [] }); fs.mkdirSync(data);
+  const made = { id: 'm', from: 'agent:x', title: 'M', source: '', steps: [{ id: 'b', title: 'B', commands: [], blocks: [{ type: 'command', text: 'fly auth login' }], links: [], asks: [] }] };
+  fs.writeFileSync(path.join(data, 'guides.json'), JSON.stringify({ seen: {}, list: [{ id: 'g', title: 'G', source, steps: [old()] }, made] }));
+  fs.writeFileSync(path.join(data, 'edits.json'), JSON.stringify({ log: [{ id: 'e', at: 1, text: 'x', kind: 'guide', key: 'g', before: { title: 'G', steps: [old()] } }] }));
+  const G = makeGuides({ ...cfg, data }, {}, {}, {}), s = () => { const x = G.get('g').steps[0]; return [x.commands, x.suggested]; }; assert.deepEqual(s(), [['npm test'], ['ls', 'rm -rf .']]); assert.deepEqual(G.get('m'), made);
+  makeEdits({ ...cfg, data }, { guides: () => G, sources: () => ({}) }).undo('e'); assert.deepEqual(s(), [['npm test'], ['ls', 'rm -rf .']]);
+});
+test('a finished checklist is sent back once, and a change that cannot be put back still says what went wrong', async () => {
+  const data = path.join(box, 'finish'), sent = []; fs.mkdirSync(data); const held = [], go = () => held.splice(0).forEach(f => f()); let fail = true; fs.writeFileSync(path.join(data, 'guides.json'), JSON.stringify({ seen: {}, list: [{ id: 'g', title: 'G', chat: 'c', source: '', steps: [] }] }));
+  const G = makeGuides({ ...cfg, data }, {}, { sendTo: async (c, t) => { await new Promise(r => held.push(r)); if (fail) throw new Error('That chat is working right now.'); sent.push(t); return 'Sent.'; } }, {});
+  const one = G.finish('g', 'Done'), two = G.finish('g', 'Done'); two.catch(() => {}); go(); await assert.rejects(one, /working right now/); await assert.rejects(two, /being sent/);
+  fail = false; const three = G.finish('g', 'Done'); go(); assert.equal(await three, 'Sent.'); const four = G.finish('g', 'Done'); four.catch(() => {}); go(); await assert.rejects(four, /already sent/); assert.deepEqual(sent, ['Done']);
+  let g = { id: 'g', title: 'G', source: '', steps: [{ id: 's', title: 'S', commands: [], asks: [] }] }; const E = makeEdits({ ...cfg, data }, { guides: () => ({ all: () => [g], get: () => g, save() { g = null; throw new Error('The disk is full.'); } }), sources: () => ({}) });
+  await assert.rejects(E.call('change_step', { step: 's', title: 'New' }), /disk is full/);
+});
+test('a change that fails part way leaves everything as it was', async () => {
+  const q = { q: 'Why?', busy: true }, g = { id: 'g', title: 'G', source: '', steps: [{ id: 's', title: 'Old', actions: ['a'], commands: [], works: '', done: false, private: true, blocks: [{ type: 'text', text: 'x' }], values: { 0: 'v' }, asks: [q] }] }, was = JSON.stringify(g);
+  const E = makeEdits({ ...cfg, data: path.join(box, 'half') }, { guides: () => ({ all: () => [g], get: () => g, save() {} }), sources: () => ({}) });
+  await assert.rejects(E.call('change_step', { step: 's', title: 'New', actions: 'not a list' }), /list of texts/); assert.equal(JSON.stringify(g), was); assert.equal(g.steps[0].asks[0], q); assert.deepEqual(E.view().log, []);
+  const { id } = await E.call('change_step', { step: 's', title: 'New' }); E.undo(id); assert.equal(g.steps[0].title, 'Old');
+});
+test('a helper\'s message is sent once, also on a double click, and can be sent again only if it failed', async () => {
+  const data = path.join(box, 'once'), sent = []; fs.mkdirSync(data); let go, fail = true;
+  fs.writeFileSync(path.join(data, 'guides.json'), JSON.stringify({ seen: {}, list: [{ id: 'g', title: 'G', chat: 'c', source: '', steps: [{ id: 's', title: 'S', commands: [], links: [], asks: [{ q: 'Tell it', a: '', message: 'Hi' }] }] }] }));
+  const G = makeGuides({ ...cfg, data }, {}, { sendTo: async (c, t) => { await new Promise(r => { go = r; }); if (fail) throw new Error('That chat is working right now.'); sent.push(t); return 'Sent.'; } }, {});
+  const one = G.send('g', 's', 0, 'Hi'); await assert.rejects(G.send('g', 's', 0, 'Hi'), /being sent/); go(); await assert.rejects(one, /working right now/);
+  fail = false; const two = G.send('g', 's', 0, 'Hi'); await assert.rejects(G.send('g', 's', 0, 'Hi'), /being sent/); go(); assert.equal(await two, 'Sent.');
+  await assert.rejects(G.send('g', 's', 0, 'Hi'), /already sent/); assert.deepEqual(sent, ['Hi']);
+});
 test('a question the person already answered is not shown again', () => {
   const asked = [line('user', 'fix it'), line('assistant', [{ type: 'text', text: 'Merge?' }])];
   assert.equal(lastWords(asked.join('\n')).question, 'Merge?');
@@ -246,8 +328,15 @@ test('a terminal needs this page\'s token, shows what a program prints, and take
   T.type(id, Buffer.from('hello there\n').toString('base64')); while (!seen.includes('hello there')) seen += new TextDecoder().decode((await from.read()).value);
   assert.throws(() => T.type(id, '"}\n{"x')); assert.throws(() => T.type('nope', 'aa')); await assert.rejects(T.close('t1')); await from.cancel();
 });
+test('what an agent\'s screen shows needs this page\'s token too, and the page sends it', async t => {
+  const s = makeServer(cfg); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close()); const port = s.address().port, { token } = JSON.parse((await get(port, '/api/state')).body);
+  for (const h of [{}, { 'x-ade-token': 'x'.repeat(token.length) }]) assert.equal((await get(port, '/screen?id=t1', h)).status, 403); assert.equal((await get(port, '/screen?id=t1', { 'x-ade-token': token })).status, 200);
+  const src = fs.readFileSync(path.join(import.meta.dirname, 'app.js'), 'utf8').match(/^async function screens\(\) .*$/m)[0], e = { dataset: { screen: 't1' }, isConnected: true }; let asked;
+  await new Function('document', 'fetch', 'getSelection', 'D', 'seen', `${src}; return screens();`)({ querySelectorAll: () => [e] }, async (...x) => { asked = x; return { text: async () => 'On it' }; }, () => null, { token }, {});
+  assert.deepEqual(asked, ['/screen?id=t1', { headers: { 'x-ade-token': token } }]); assert.equal(e.textContent, 'On it');
+});
 test('a step or decision can be changed, saved for later and undone, and a helper reaches only its own checklist', async () => {
-  const step = (id, title) => ({ id, title, actions: [], commands: ['fly auth login'], links: [], works: '', done: false, asks: [] }), L = [{ id: 'g1', title: 'One', source: 'run fly auth login', steps: [step('s1', 'Sign up'), step('s2', 'Buy')] }, { id: 'g2', title: 'Two', source: '', steps: [step('s3', 'Other')] }];
+  const step = (id, title) => ({ id, title, actions: [], commands: ['fly auth login'], links: [], works: '', done: false, asks: [] }), L = [{ id: 'g1', title: 'One', source: '! fly auth login', steps: [step('s1', 'Sign up'), step('s2', 'Buy')] }, { id: 'g2', title: 'Two', source: '', steps: [step('s3', 'Other')] }];
   const past = [{ id: 'd1', text: 'Use Fly', by: 'You', at: 1, p: 'demo' }], box2 = { ...cfg, data: path.join(box, 'edits') };
   const E = makeEdits(box2, { guides: () => ({ all: () => L, get: id => L.find(g => g.id === id), save() {} }), sources: () => ({ state: async () => ({ chats: [], products: [{ id: 'demo' }], decisions: E.decisions(past) }) }) });
   const made = [], T = E.tools({ by: 'helper', guide: 'g1', note: x => made.push(x) });
