@@ -1,6 +1,7 @@
 id: UC-03
 title: Routine emails get a draft reply
 statement: As a busy professional, I get a draft reply waiting on routine mail so that I can approve or edit instead of starting from a blank message.
+delights: Routine replies are already written when the user opens the thread.
 status: planned
 milestone: M2
 roles:

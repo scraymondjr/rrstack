@@ -1,6 +1,7 @@
 id: UC-06
 title: Preview and download a PDF
 statement: As a freelancer, I can preview an invoice and download a PDF so that I can confirm what the client will see and keep a copy.
+delights: The freelancer sees exactly what the client will see, so sending feels safe.
 status: planned
 milestone: M2
 roles:

@@ -1,6 +1,7 @@
 id: UC-02
 title: Urgent emails are flagged and I am notified
 statement: As a busy professional, I am notified when urgent mail arrives so that I can respond quickly without watching my inbox.
+solves: Urgent mail is missed unless someone watches the inbox.
 status: done
 milestone: M1
 roles:

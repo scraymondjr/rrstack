@@ -41,6 +41,7 @@ One file per use case. The filename must start with the stable ID. Files startin
 id: UC-01
 title: Short name
 statement: As a [role], I can [do X] so that [Y].
+solves: The problem the role has without this.   # or delights
 status: planned          # planned | building | done | verified
 milestone: M1            # omit, or use backlog, if unassigned
 roles:
@@ -62,7 +63,25 @@ verified_by:             # optional; used when verifying by human sign-off
 notes: Optional. Keep short.
 ```
 
-For agentic use cases, prefer an outcome statement: "As a [role], I get [outcome X] so that [Y]," and add an `outcome:` line if it helps. Status values:
+For agentic use cases, prefer an outcome statement: "As a [role], I get [outcome X] so that [Y]," and add an `outcome:` line if it helps.
+
+Every use case says why it is worth having, in one line, with at least one of these:
+
+- `solves`: the problem the role has without it.
+- `delights`: what is better than the role expects. Name what they notice, not "a nice experience".
+
+The role can be a person, an agent, or a program. Hold all three to the same standard:
+
+| Role | Example |
+| --- | --- |
+| Person | `solves: Late invoices go unnoticed until money is short.` |
+| Agent using a tool | `solves: It cannot tell a bad input from an outage, so it retries calls that can never work.` |
+| Agent using a tool | `delights: One call returns everything the next step needs.` |
+| Developer using an API | `delights: Every error code says what went wrong and how to fix it, so the first call works without asking anyone.` |
+
+If you cannot fill in either line, the use case is not ready to build. Ask, or leave it on the backlog.
+
+Status values:
 
 | Status     | Meaning                                              |
 | ---------- | ---------------------------------------------------- |
@@ -77,7 +96,7 @@ Default verification rule (tunable; record changes in `AGENTS.md`): tests or eva
 
 ## Specs — `product/functional/specs/UC-n.md`
 
-One Markdown file per use case, same ID. Given / When / Then, written so they can be turned into tests. For agentic products, treat scenarios as evals and include at least one **never do Z** case when the use case has side effects.
+One Markdown file per use case, same ID. Each criterion is one requirement of that use case. Given / When / Then, written so they can be turned into tests. For agentic products, treat scenarios as evals and include at least one **never do Z** case when the use case has side effects.
 
 ```markdown
 # UC-01: Short name
@@ -105,6 +124,18 @@ A suggested test mapping: `tests/UC-01-ac-01.test.ts` (or your repo's test layou
 
 Numbered end-to-end journeys. Cite use case IDs and screen, tool, or channel names. For agents, write handoffs: where the agent acts alone, where it must stop, and how a person takes it from there.
 
+```markdown
+## F-01: Send the first invoice
+
+Covers: UC-08, UC-01, UC-02, UC-03
+Milestone: M1
+Demo: yes
+
+1. Sign up and land on the empty dashboard (UC-08, screen: dashboard).
+```
+
+`Demo: yes` marks a demo flow: the happy path through what the milestone adds. Every milestone needs at least one. Leave the line out for other flows, such as fixing a mistake.
+
 ## Technical files — `product/technical/`
 
 Markdown, with a stable `**Id:**` slug on each screen, tool, channel, and workflow so traceability can point at them. Entities are named by their heading (`### Client`).
@@ -118,7 +149,7 @@ If you add something a use case needs, add it here first, then reference it from
 
 ## Milestones — `product/milestones.md`
 
-YAML frontmatter the status script parses, plus short prose notes underneath.
+YAML frontmatter the status script parses, plus short prose notes underneath. Each milestone lists at least one use case and has at least one demo flow in `flows.md`.
 
 ```yaml
 ---
@@ -135,6 +166,12 @@ milestones:
       architecture: no change
       infrastructure: add hosted database, remove local file store
       product_map: UC-01 and UC-02 move to now
+projects:                # optional, after milestones; leave out when no larger effort needs tracking
+  - id: P1
+    name: What the larger effort achieves
+    milestones:          # usually at least two
+      - M1
+      - M2
 backlog:
   use_cases: []
   ideas:
@@ -155,4 +192,4 @@ python scripts/status.py --check          # CI; exit 1 on warnings
 python scripts/status.py path/to/product
 ```
 
-`--check` fails on a `product.yaml` that lacks a name or one-line summary or points at a missing file, missing IDs or specs, invalid statuses, empty traceability, broken technical references, milestone or backlog entries with no use-case file, and milestone-field mismatches. When `product/diagrams/` exists, it also fails on a milestone whose `diagram_updates` does not cover all three core diagrams. No third-party packages. Python 3.10+.
+`--check` fails on a `product.yaml` that lacks a name or one-line summary or points at a missing file, missing IDs or specs, invalid statuses, empty traceability, broken technical references, milestone or backlog entries with no use-case file, and milestone-field mismatches. When `product/diagrams/` exists, it also fails on a milestone whose `diagram_updates` does not cover all three core diagrams. It does not yet check `solves`, `delights`, demo flows or projects. No third-party packages. Python 3.10+.

@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { herdr } from './harness.mjs';
+import { inWords, outdated } from './pins.mjs';
 import { watch } from './trace.mjs';
 
 const KEEP_ENV = ['HOME', 'PATH', 'USER', 'LOGNAME', 'LANG', 'TMPDIR', 'CLAUDE_CONFIG_DIR', 'CLAUDE_CODE_OAUTH_TOKEN']; // no API key, so it uses the person's plan
@@ -56,7 +57,7 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces, li
   if (S.session !== undefined && S.messages.length && !fs.existsSync(file + '.before-threads')) fs.copyFileSync(file, file + '.before-threads'); // so the change below can be undone
   for (const f of fs.readdirSync(dir)) if (/^tools(-[0-9a-f]{8})?\.json$/.test(f)) fs.rmSync(path.join(dir, f)); // left by a crash, and their keys are dead
   for (const m of S.messages) { m.item ||= ''; m.t ||= m.item && m.item !== 'chief:' ? 'i:' + m.item : m.id.slice(0, 8); } // there was one main conversation once; each question in it is now a thread
-  delete S.session; S.threads ||= {}; S.closed ||= {};
+  delete S.session; S.threads ||= {}; S.closed ||= {}; S.pins ||= {};
   for (const a of S.actions) if (a.state === 'sending') { a.state = 'failed'; a.result = 'The app stopped while sending. Check that chat before trying again.'; }
   const save = () => { fs.writeFileSync(file + '.new', JSON.stringify(S), { mode: 0o600 }); fs.renameSync(file + '.new', file); };
   const key = crypto.randomBytes(24).toString('hex'); // lets only our own Claude reach the tools
@@ -135,20 +136,24 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces, li
 
   // ---------- talking
   const STEP = { briefing: 'Looking across every product', read_product: 'Reading a product', read_chat: 'Reading a chat', find: 'Searching past chats', change_step: 'Changing a step', add_step: 'Adding a step', remove_step: 'Removing a step', save_for_later: 'Saving it for later', bring_back: 'Bringing it back', change_decision: 'Changing a decision', add_decision: 'Recording a decision', record_service: 'Writing down a service', remove_service: 'Removing a service', propose_reply: 'Writing a reply for you to check', propose_work: 'Writing a task for you to check', propose_goal: 'Writing a goal for you to check', propose_launch: 'Preparing a launch for you to check' };
-  /** Every message is in a thread, and each thread has its own memory. One without a thread starts a new one. */
-  function ask(text, about, port, item = '', t = '') {
+  const shot = (pin, which) => path.join(dir, 'pins', `${pin.id}-${which}.jpg`);
+  /** Every message is in a thread, and each thread has its own memory. One without a thread starts a new one, and only that one can carry a marked place. */
+  function ask(text, about, port, item = '', t = '', marked = null) {
     const mid = crypto.randomUUID(); t ||= mid.slice(0, 8);
     if (kids.has(t)) throw new Error('I am still answering your last message in this thread.');
     if (kids.size >= 3) throw new Error('I am answering three threads already. Try again when one is done.');
+    if (marked && S.messages.some(m => m.t === t)) throw new Error('A place can only be marked when a thread starts.');
+    if (marked) { const p = { id: mid, ...marked.place }; fs.mkdirSync(path.join(dir, 'pins'), { recursive: true, mode: 0o700 }); for (const k of ['whole', 'near']) fs.writeFileSync(shot(p, k), marked[k], { mode: 0o600 }); S.pins[t] = p; }
     const before = S.messages.filter(m => m.t === t && !m.failed).slice(-6), of = S.threads[t]; delete S.closed[t];
+    const images = !of && S.pins[t] ? ['whole', 'near'].map(k => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: fs.readFileSync(shot(S.pins[t], k)).toString('base64') } })) : [];
     const m = { id: mid, at: Date.now(), ask: cut(text, 8000), about: cut(about || '', 300), item: cut(item, 300), t, text: '', step: 'Thinking', busy: true, actions: [] };
     S.messages.push(m); save();
     const conf = path.join(dir, `tools-${m.id.slice(0, 8)}.json`);
     fs.writeFileSync(conf, JSON.stringify({ mcpServers: { ade: { type: 'http', url: `http://127.0.0.1:${port}/mcp`, headers: { Authorization: `Bearer ${key}.${m.id}` } } } }), { mode: 0o600 });
-    const fresh = !of, id = of || crypto.randomUUID(), remember = x => { S.threads[t] = x; };
-    const me = spawn(cfg.claude, ['-p', fresh ? '--session-id' : '--resume', id, '--model', cfg.chiefModel, '--tools', '', '--strict-mcp-config', '--mcp-config', conf, '--allowedTools', 'mcp__ade', '--permission-mode', 'dontAsk', '--setting-sources', '', '--disable-slash-commands', '--output-format', 'stream-json', '--verbose', '--system-prompt', SYSTEM],
+    const fresh = !of, pin = fresh && S.pins[t], id = of || crypto.randomUUID(), remember = x => { S.threads[t] = x; };
+    const me = spawn(cfg.claude, ['-p', fresh ? '--session-id' : '--resume', id, '--model', cfg.chiefModel, '--tools', '', '--strict-mcp-config', '--mcp-config', conf, '--allowedTools', 'mcp__ade', '--permission-mode', 'dontAsk', '--setting-sources', '', '--disable-slash-commands', '--output-format', 'stream-json', '--verbose', ...(pin ? ['--input-format', 'stream-json'] : []), '--system-prompt', SYSTEM],
       { cwd: dir, env: claudeEnv(), stdio: ['pipe', 'pipe', 'pipe'] });
-    let buf = '', err = '', result = null; const said = `${about || item ? `[The person is looking at: ${about || 'something without a name'}${item ? `. Its ID: ${item.slice(item.indexOf(':') + 1)}` : ''}. Today is ${new Date().toDateString()}]\n\n` : ''}${fresh && before.length ? `[Earlier in this thread]\n${before.map(x => `Person: ${x.ask}\nYou: ${x.text}`).join('\n\n')}\n\n[Now]\n` : ''}${text}`, seen = watch({ who: 'Chief of staff', rules: SYSTEM, given: said });
+    let buf = '', err = '', result = null; const said = `${about || item ? `[The person is looking at: ${about || 'something without a name'}${item ? `. Its ID: ${item.slice(item.indexOf(':') + 1)}` : ''}. Today is ${new Date().toDateString()}]\n\n` : ''}${pin ? inWords(pin) + '\n\n' : ''}${fresh && before.length ? `[Earlier in this thread]\n${before.map(x => `Person: ${x.ask}\nYou: ${x.text}`).join('\n\n')}\n\n[Now]\n` : ''}${text}`, seen = watch({ who: 'Chief of staff', rules: SYSTEM, given: said });
     kids.set(t, me); const timer = setTimeout(() => me.kill(), 300_000);
     const line = l => { let e; try { e = JSON.parse(l); } catch { return; } seen.event(e); if (e.type === 'result') result = e; else if (e.type === 'assistant') for (const b of e.message?.content || []) if (b.type === 'tool_use') m.step = STEP[b.name.replace('mcp__ade__', '')] || m.step; };
     me.stdout.setEncoding('utf8').on('data', d => { buf += d; const L = buf.split('\n'); buf = L.pop(); L.forEach(line); });
@@ -161,7 +166,8 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces, li
       save();
     };
     me.on('error', e => { err = e.message; end(); }); me.on('close', end);
-    me.stdin.end(said);
+    // A conversation that starts, or starts again, is given the images. One that goes on already has them.
+    me.stdin.end(pin ? JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: said }, ...images] } }) + '\n' : said);
     return m.id;
   }
   const product = async id => { const p = (await sources.state()).products.find(x => x.id === id); if (!p) throw new Error('No such product.'); return p; };
@@ -182,6 +188,8 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces, li
     close(t, done) { if (!S.messages.some(m => m.t === t)) throw new Error('That thread is gone.'); if (done) S.closed[t] = Date.now(); else delete S.closed[t]; save(); },
     /** Every thread with what it did, and the session that holds its memory. */
     threads: () => { const by = new Map(); for (const m of S.messages) by.set(m.t, [...(by.get(m.t) || []), m]); return [...by].map(([t, L]) => ({ t, item: L[0].item || '', about: L[0].about, title: L[0].ask, memory: S.threads[t] || '', turns: L.map(m => ({ at: m.at, ask: m.ask, busy: m.busy, trace: m.trace, changes: m.changes, actions: (m.actions || []).map(id => S.actions.find(a => a.id === id)).filter(Boolean) })) })); },
-    view: () => { const left = {}, messages = S.messages.toReversed().filter(m => (left[m.t] = (left[m.t] || 0) + 1) <= 40 || (m.actions || []).some(id => S.actions.find(a => a.id === id)?.state === 'waiting')).reverse(), used = new Set(messages.flatMap(m => m.actions || [])); return { messages, closed: S.closed, actions: S.actions.filter(a => used.has(a.id)) }; },
+    /** The close-up kept with a thread about a marked place. */
+    closeup: t => Object.hasOwn(S.pins, t) ? shot(S.pins[t], 'near') : null,
+    view: (products = []) => { const left = {}, messages = S.messages.toReversed().filter(m => (left[m.t] = (left[m.t] || 0) + 1) <= 40 || (m.actions || []).some(id => S.actions.find(a => a.id === id)?.state === 'waiting')).reverse(), used = new Set(messages.flatMap(m => m.actions || [])); return { messages, closed: S.closed, pins: Object.fromEntries(Object.entries(S.pins).map(([t, { id, sha, ...p }]) => [t, { ...p, old: outdated({ ...p, sha }, products) }])), actions: S.actions.filter(a => used.has(a.id)) }; },
   };
 }
