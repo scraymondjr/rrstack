@@ -1,0 +1,46 @@
+name: claude-review-status
+# bin/merge-gate reads the review run's id from this title.
+run-name: claude-review-status ${{ github.event.workflow_run.id }}
+
+# Posts the commit status `claude-review`, which a ruleset can require, so nobody can
+# merge a commit before its review has finished.
+#
+# rrstack only. It is not part of claude-review.yml or merge-gate.yml because other repos
+# call those, and GitHub refuses to start a called workflow that asks for a permission
+# (here `statuses: write`) that its caller does not grant.
+#
+# workflow_run always uses the default branch's copy of this file and of bin/merge-gate.
+# Pull request code is never checked out or run here.
+on:
+  workflow_run:
+    workflows: [claude-review]
+    types: [requested, completed]
+
+permissions: {}
+
+jobs:
+  status:
+    if: |
+      github.repository == 'scraymondjr/rrstack' &&
+      github.event.workflow_run.display_title != 'claude-review not asked' &&
+      github.event.workflow_run.conclusion != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read # the review run and its verdict artifact
+      statuses: write
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Post the status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+        run: python3 bin/merge-gate review-status

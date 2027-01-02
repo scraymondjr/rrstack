@@ -202,8 +202,9 @@ def hook() -> None:
             if record and event.get("hook_event_name") == "UserPromptSubmit" and not woken:
                 if record["state"] == "waiting" or record["pushed_back"]:  # The owner has spoken.
                     record["state"] = "" if record["state"] == "waiting" else record["state"]
-                    save(path, {**record, "waiting": "", "pushed_back": False})
-                    record = load(path)
+                    record.update(waiting="", pushed_back=False)
+                    with contextlib.suppress(OSError):  # The reminder matters more. The next prompt saves again.
+                        save(path, record)
         if record:
             print(reminder(record, brief=woken))
     except UnreadableRecord as exc:

@@ -316,7 +316,7 @@ const lives = {};
 async function readLive(id) { const x = lives[id] ||= {}; if (x.busy || x.at > Date.now() - 60_000) return; x.busy = true; try { const r = await fetch('/api/live?p=' + encodeURIComponent(id)); x.now = r.ok ? await r.json() : null; x.lost = !r.ok; } catch { x.lost = true; } x.busy = false; x.at = Date.now(); if (V.sec === 'system' && getSelection().isCollapsed && !document.activeElement?.dataset.draft) { const now = $('.panel.now'), p = scope()[0]; if (now && one() && p.id === id) now.outerHTML = running(p); } } // only this panel, so the diagram stays as it was
 function running(p) {
   const L = p.live, go = launchBox(p.id, 'page'); if (!L.on.length && !L.off.length && !L.builds) return plans[p.id].x ? panel('Running now', go, { cls: 'now' }) : go; readLive(p.id); const x = lives[p.id], n = x.now, site = u => u.replace(/^https:\/\/|\/$/g, '');
-  if (!n) return panel('Running now', go + `<p class="m">${x.lost ? 'Unknown. The check did not finish.' : 'Checking...'}</p>`, { cls: 'now' });
+  if (!n) return panel('Running now', go + `<p class="m">${x.lost ? 'Unknown. The check did not finish.' : x.at ? 'Unknown. This product lists builds, but it is not on GitHub.' : 'Checking...'}</p>`, { cls: 'now' });
   const row = (name, sub, state, tone) => `<div class="row"><span><b>${name}</b><p>${sub}</p></span><i><em class="pill ${tone}">${state}</em></i></div>`, tone = s => ({ Passed: 'ok', Failed: 'w', 'Needs you': 'w', Building: 'on' })[s] || '', b = n.build;
   return panel('Running now', go + (b ? row(`Latest build of ${esc(b.branch || 'the main version')}`, b.commit ? `${esc(b.text)}<br>${b.url ? `<a href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">${esc(b.commit)}</a>` : esc(b.commit)}${b.at ? ', ' + low(when(b.at)) : ''}${b.after ? `. ${many(b.after, 'newer change')} did not start a build` : ''}` : esc(b.why), b.state, tone(b.state)) : '')
     + n.sites.map(s => row(esc(site(s.url)), `${s.off ? 'Should stay off. ' : ''}${esc(s.why)}${s.commit ? `, running ${esc(s.commit)}` : ''}`, s.state, s.state === 'Unknown' ? '' : s.bad ? 'w' : s.good ? 'ok' : '')).join('')
@@ -998,10 +998,12 @@ addEventListener('popstate', move);
 const term = makePanel({ post, token: () => D.token, nonce: () => D.styleKey, onChange: () => { $('#terms').setAttribute('aria-pressed', term.open); } });
 function toast(text) { const e = D.edits.log.at(-1); $('#toast')?.remove(); if (!text && !e) return; const box = document.createElement('div'); box.id = 'toast'; box.setAttribute('role', 'status'); box.innerHTML = text ? esc(text) : changeRow(e); document.body.append(box); setTimeout(() => box.remove(), 8000); }
 function ring(html, ms) { $('#toast')?.remove(); const box = document.createElement('div'); box.id = 'toast'; box.setAttribute('role', 'status'); box.innerHTML = html; document.body.append(box); setTimeout(() => box.remove(), ms); }
+/** Copy a text, or say that the browser refused. */
+const copy = async (text, w = window, tell = toast) => { try { await w.navigator.clipboard.writeText(text); return true; } catch { tell('The browser could not copy that. Select it and copy it yourself.'); return false; } };
 /** Send the chosen answer to the chat that asked. It can be taken back for a few seconds. */
 async function reply(n) {
   const x = nowCard(); if (!x?.c || !x.item.startsWith('chat:') || Date.now() - inView.at < 700) return; /* a second press must not answer the card that came up after the first */ const text = n >= 0 ? x.c.asks[0]?.options[n]?.label : words(x); if (!text) return; inView.at = Date.now();
-  try { await post('/api/inbox/answer', { id: x.item, text, seenAt: x.at }); ring(`<span>Sending to ${esc(x.sub)}: ${esc(text.replace(/\n/g, ', '))}</span><button class="btn" data-unsend="${esc(x.item)}">Undo</button>`, 5500); go({ f: '' }, null, true); } catch (e) { toast(e.message); }
+  try { await post('/api/inbox/answer', { id: x.item, text, seenAt: x.at }); ring(`<span>Sending to ${esc(x.sub)}: ${esc(text.replace(/\n/g, ', '))}</span><button class="btn" data-unsend="${esc(x.item)}">Undo</button>`, 6000); go({ f: '' }, null, true); } catch (e) { toast(e.message); }
   version = ''; await refresh();
 }
 /** After a move, ask what to learn from it. Saying nothing is fine. */
@@ -1024,7 +1026,7 @@ async function floatStep(id, n) {
   css.replaceSync([...document.styleSheets].filter(s => s.href?.endsWith('/style.css')).flatMap(s => [...s.cssRules].map(r => r.cssText)).join('\n')); doc.adoptedStyleSheets = [css]; doc.title = 'Step'; doc.documentElement.lang = 'en'; doc.body.className = 'float'; floating = { win, id, n }; win.addEventListener('pagehide', () => { floating = null; });
   doc.addEventListener('click', async e => {
     const c = e.target.closest('code'), b = e.target.closest('button');
-    if (b?.dataset.copy || c && !c.closest('a')) { const at = b || c, old = at.textContent; await win.navigator.clipboard.writeText(b ? b.dataset.copy : old); if (!b) { c.classList.add('got'); setTimeout(() => c.classList.remove('got'), 1200); } else { b.textContent = 'Copied'; setTimeout(() => { b.textContent = old; }, 1200); } }
+    if (b?.dataset.copy || c && !c.closest('a')) { const at = b || c, old = at.textContent; if (!await copy(b ? b.dataset.copy : old, win, drawFloat)) return; if (!b) { c.classList.add('got'); setTimeout(() => c.classList.remove('got'), 1200); } else { b.textContent = 'Copied'; setTimeout(() => { b.textContent = old; }, 1200); } }
     else if (b && 'fback' in b.dataset) { window.focus(); win.close(); }
     else if (b && 'fdone' in b.dataset) { const F = floating; b.disabled = true; try { await post('/api/edit', { tool: 'change_step', args: { step: F.n, done: true } }); version = ''; getSelection().removeAllRanges(); document.activeElement?.blur(); /* either would hold back the redraw */ await refresh(); const L = D.guides.find(x => x.id === F.id)?.steps || [], i = L.findIndex(s => s.id === F.n), open = s => !s.done && !s.later; F.n = (L.slice(i + 1).find(open) || L.find(open))?.id || F.n; drawFloat(); } catch (x) { F.html = ''; drawFloat(x.message); } }
   });
@@ -1034,7 +1036,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('.guide .gs a[href^="https://"]'), sec = a?.closest('.gs'), g = sec && V.item?.startsWith('guide:') && D.guides.find(x => 'guide:' + x.id === V.item), s = g?.steps[[...document.querySelectorAll('.guide .gs')].indexOf(sec)];
   if (s && !s.done && !s.later && 'documentPictureInPicture' in window) floatStep(g.id, s.id); // the link itself still opens as usual
   const c = e.target.closest('.guide code');
-  if (c && !c.closest('a') && getSelection().isCollapsed) navigator.clipboard.writeText(c.textContent).then(() => ring('<span>Copied</span>', 1500));
+  if (c && !c.closest('a') && getSelection().isCollapsed) copy(c.textContent).then(ok => ok && ring('<span>Copied</span>', 1500));
 });
 document.addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
@@ -1117,7 +1119,7 @@ document.addEventListener('click', async e => {
   else if ('big' in d) { landed = ''; back = 4; go({ big: !!d.big }); }
   else if ('back' in d) { const s = $('#side'), h = s.scrollHeight; back += 8; draw(); s.scrollTop += s.scrollHeight - h; }
   else if ('answer' in d) toAsk(d.answer, 'Press Send to answer.');
-  else if ('copy' in d) { await navigator.clipboard.writeText(d.copy); b.textContent = 'Copied'; }
+  else if ('copy' in d) { if (await copy(d.copy)) b.textContent = 'Copied'; }
 });
 
 // ---------- find anything

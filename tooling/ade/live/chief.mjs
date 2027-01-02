@@ -157,7 +157,7 @@ export function makeChief(cfg, sources, drive, digest, edits, guides, traces, li
   const lost = {}, isLost = (t, again) => again || !(t in lost) ? lost[t] = ['whole', 'near'].some(k => !fs.existsSync(shot(S.pins[t], k))) : lost[t]; // looked at once, and again when the images are used, not on every poll
   /** Every message is in a thread, and each thread has its own memory. One without a thread starts a new one, and only that one can carry a marked place. */
   function ask(text, about, port, item = '', t = '', marked = null) {
-    const mid = crypto.randomUUID(); t ||= mid.slice(0, 8); if (t in {}) throw new Error('A thread cannot have that name.'); // such as __proto__
+    const mid = crypto.randomUUID(); t ||= mid.slice(0, 8); if (t in {}) throw new Error('That is not a thread. A thread cannot have that name.'); // such as __proto__, since threads are kept by name
     if (kids.has(t)) throw new Error('I am still answering your last message in this thread.');
     if (kids.size >= 3) throw new Error('I am answering three threads already. Try again when one is done.');
     if (marked && S.messages.some(m => m.t === t)) throw new Error('A place can only be marked when a thread starts.');

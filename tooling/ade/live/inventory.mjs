@@ -9,6 +9,7 @@ import { plainLink } from './blocks.mjs';
 import { madeBy } from './outside.mjs';
 
 const FRESH = 120_000, SLOW = 10_000;
+const NEEDS = ['HOME', 'PATH', 'USER', 'LANG', 'TMPDIR', 'XDG_CONFIG_HOME', 'HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'NO_PROXY', 'no_proxy', 'NODE_EXTRA_CA_CERTS']; // to find who is signed in, and to reach Cloudflare
 
 // The token patterns of bin/check-privacy, plus any long word that mixes capitals, small letters and digits as keys do
 const KEY = [/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/, /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/, /\b(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{36}\b/, /\bgithub_pat_[A-Za-z0-9_]{22,}\b/, /\bsk-(?:proj-|ant-)?[A-Za-z0-9\-_]{20,}\b/, /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/, /\b(?:sk|rk)_live_[0-9a-zA-Z]{16,}\b/, /\bAIza[0-9A-Za-z\-_]{35}\b/, /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/, // privacy-allow: this line is the secret check itself
@@ -51,18 +52,24 @@ function accountIn(dir, f) { const real = inside(dir, f); if (!real) return ''; 
 export function makeInventory(cfg, { edits, limit = SLOW }) {
   const kept = new Map(), quiet = path.join(cfg.data, 'empty'); // a folder with nothing in it, so wrangler reads no repo's files
   /** Ask one wrangler who is signed in. One answer is kept for a short while. */
-  function lookup(cmd, args) {
+  function lookup(cmd, args, env = process.env) {
     const key = JSON.stringify([cmd, args]), k = kept.get(key); if (k && Date.now() - k.at < FRESH) return k.job;
     fs.mkdirSync(quiet, { recursive: true, mode: 0o700 });
-    const job = new Promise(ok => execFile(cmd, [...args, 'whoami'], { cwd: quiet, timeout: limit, killSignal: 'SIGKILL', maxBuffer: 1e6, env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0', WRANGLER_SEND_METRICS: 'false' } }, (e, out) => {
+    const job = new Promise(ok => execFile(cmd, [...args, 'whoami'], { cwd: quiet, timeout: limit, killSignal: 'SIGKILL', maxBuffer: 1e6, env: { ...env, NO_COLOR: '1', FORCE_COLOR: '0', WRANGLER_SEND_METRICS: 'false' } }, (e, out) => {
       const at = Date.now(); // nothing it printed is passed on, apart from account names and IDs
-      if (e?.code === 'ENOENT') return ok({ at, why: 'Wrangler is not installed on this computer' });
+      if (e?.code === 'ENOENT') return ok({ at, none: true, why: 'Wrangler is not installed on this computer' });
       if (e?.killed) return ok({ at, why: `Wrangler did not answer in ${limit / 1000} seconds` });
       try { return ok({ at, ...whoami(out) }); } catch { return ok({ at, why: 'The lookup did not finish' }); }
     }));
     kept.set(key, { at: Date.now(), job }); return job;
   }
-  async function cloudflare(p) { const own = ownWrangler(p); return own && !(await own.tracked) ? lookup(process.execPath, [own.file]) : lookup('wrangler', []); }
+  // A product's own copy could be anything that was put in that folder, so it gets no keys. When a key is how this computer signs in, only the wrangler installed on it is asked
+  async function cloudflare(p) {
+    const own = ownWrangler(p), usable = own && !(await own.tracked), keyed = Object.keys(process.env).some(k => /^(CLOUDFLARE|CF)_API_/.test(k));
+    if (usable && !keyed) return lookup(process.execPath, [own.file], Object.fromEntries(NEEDS.filter(k => process.env[k]).map(k => [k, process.env[k]])));
+    const w = await lookup('wrangler', []);
+    return w.none && usable ? { ...w, why: 'A Cloudflare API key is set, so this product\'s own wrangler was not asked. No other wrangler is installed on this computer' } : w;
+  }
 
   return {
     /** Every outside service of one product, one row each. Runs the lookups only when asked. */
@@ -80,7 +87,7 @@ export function makeInventory(cfg, { edits, limit = SLOW }) {
       }));
       for (const x of typed) { // written down by the person or an agent
         const fact = text => text ? { text, from: x.by === 'You' ? 'You wrote it down' : `${madeBy(x.by)} wrote it down`, at: x.at } : null, n = x.service.toLowerCase();
-        let r = rows.find(y => y.service.toLowerCase().startsWith(n) || n.startsWith(y.service.toLowerCase()));
+        const is = y => y.service.toLowerCase(); let r = rows.find(y => is(y) === n) || rows.find(y => y.found.length && is(y).startsWith(n) && /^\W/.test(is(y).slice(n.length))); // "Fly" is Fly.io, but "Vercel Postgres" is not Vercel
         if (!r) rows.push(r = { service: x.service, found: [], purpose: null, account: null, accounts: [], plan: null, url: '' });
         r.typed = x.id; r.purpose = fact(x.purpose) || r.purpose; r.plan = fact(x.plan) || r.plan; r.url = x.url || r.url;
         if (x.account && !r.account?.from.startsWith('account_id')) { r.account = fact(x.account); r.accounts = []; } // the repo's own config is stronger evidence
