@@ -1,6 +1,6 @@
 // The door for all of the person's agents: any Claude Code chat, Codex or other agent on this computer. No key.
 // The app works out which chat is calling, so its changes carry its name and answers go back to it.
-// Agents can look, plan and start work here. Merging, approving, Keep going and terminals stay buttons in the app.
+// Agents can look, plan and start work here. Merging, approving, launching, Keep going and terminals stay buttons in the app.
 import { STEP } from './blocks.mjs';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -25,7 +25,7 @@ const startedBy = pid => new Promise(ok => execFile('/bin/ps', ['-A', '-o', 'pid
   if (e) return ok(null); const up = new Map(String(out || '').trim().split('\n').map(l => l.trim().split(/\s+/).map(Number))), L = []; while (L.length < 12 && up.get(pid) > 1) L.push(pid = up.get(pid)); ok(L);
 }));
 
-export function makeOutside(cfg, { sources, drive, guides = null, edits = null, reads = {} }) {
+export function makeOutside(cfg, { sources, drive, guides = null, edits = null, launch = null, reads = {} }) {
   const file = path.join(cfg.data, 'access.json'); fs.mkdirSync(cfg.data, { recursive: true, mode: 0o700 });
   const A = { log: fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).log || [] : [] };
   const notChat = new Map(); // programs looked up in the last minute that are not open chats
@@ -36,7 +36,7 @@ export function makeOutside(cfg, { sources, drive, guides = null, edits = null, 
     const by = who.name === NOT_KNOWN ? NOT_KNOWN : `The session "${who.name}"`;
     const product = async id => { const s = await sources.state(), p = s.products.find(x => x.id === id); if (!p) throw new Error('No such product. Use an ID from briefing.'); return [p, drive.view(s.products)]; };
     const project = (p, v, id) => { const L = v.sessions.filter(x => x.p === p.id && !x.strategy), d = id ? L.find(x => x.id === id) : L[0]; if (!d) throw new Error('No such project. Use an ID from status.'); return d; };
-    const feature = (p, id) => { const c = p.milestones.flatMap(m => m.cases).find(x => x.id === id); if (!c) throw new Error('No such feature. Use its ID, such as UC-01.'); return c; };
+    const feature = (p, id) => { const c = p.useCases.find(x => x.id === id); if (!c) throw new Error('No such feature. Use its ID, such as UC-01.'); return c; };
     const T = {
       ...reads,
       status: ['One product\'s projects, goals, next steps, work, waiting points and open pull requests, with their IDs.', obj({ product: PRODUCT }, ['product']), async a => {
@@ -55,8 +55,9 @@ export function makeOutside(cfg, { sources, drive, guides = null, edits = null, 
       link_pull_request: ['Say which pull request belongs to work listed with add_run.', obj({ product: PRODUCT, run: S('ID from status'), pull_request: S('Its number') }, ['product', 'run', 'pull_request']), async a => { const [p] = await product(a.product); drive.link(p, a.run, +a.pull_request); return `Linked pull request ${+a.pull_request} in ${p.name}.`; }],
       wait_for_owner: ['Stop a feature from being started until the owner has checked something. Only the owner can lift it.', obj({ product: PRODUCT, feature: S('Feature ID that must wait, such as UC-02'), why: S('What the owner has to check first, in one sentence') }, ['product', 'feature', 'why']), async a => { const [p] = await product(a.product), c = feature(p, a.feature); await drive.hold(p.id, c.id, a.why, by); return `"${c.title}" in ${p.name} now waits for the owner.`; }],
     };
+    if (launch) T.propose_launch = ['Ask the owner to put a product\'s newest version online. It prepares a card with the exact commit and command, and nothing starts until the owner presses it. Use this instead of a step that says to run a command.', obj({ product: PRODUCT }, ['product']), async a => launch.ask((await product(a.product))[0], by)];
     if (guides) Object.assign(T, {
-      ask_owner: ['Build steps the owner must do by hand, out of ready pieces: pictures, QR codes, checklists, choices, answer boxes and more. Use this instead of listing steps in chat. Their answers come back as data.', { type: 'object', additionalProperties: false, required: ['product', 'title', 'steps'], properties: { product: PRODUCT, title: S('What the whole list achieves, under 9 words'), why: S('One sentence on what it unlocks'), steps: { type: 'array', items: STEP, description: '1 to 12 steps' } } }, async a => {
+      ask_owner: ['Build steps the owner must do by hand, out of ready pieces: pictures, QR codes, checklists, choices, answer boxes and more. Use this instead of listing steps in chat. To put a product online, use propose_launch, not a step with a command to run. Their answers come back as data.', { type: 'object', additionalProperties: false, required: ['product', 'title', 'steps'], properties: { product: PRODUCT, title: S('What the whole list achieves, under 9 words'), why: S('One sentence on what it unlocks'), steps: { type: 'array', items: STEP, description: '1 to 12 steps' } } }, async a => {
         const [p] = await product(a.product), c = who.chat; if (!who.id) throw new Error('The app could not tell which agent is asking, so answers could not come back. Try again.'); // only ever the chat that is calling
         return JSON.stringify(guides().show(who.id, { p: p.id, chat: c?.id || '', name: who.name, dir: p.dir }, a)) + (c ? ' Answers will be sent to your chat.' : ' Read the answers with read_answers.');
       }],

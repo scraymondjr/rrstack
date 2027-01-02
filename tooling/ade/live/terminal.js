@@ -14,10 +14,10 @@ export function makePanel({ post, token, nonce, onChange }) {
     if (cols !== term.cols || rows !== term.rows) term.resize(cols, rows);
   }
   function stop() { now?.quit.abort(); now?.term.dispose(); room.replaceChildren(); now = null; }
-  async function show(t) {
-    box.hidden = false; if (now?.t === t) { now.term.focus(); return; }
+  async function show(t, quiet) {
+    box.hidden = false; if (now?.t === t) { if (!quiet) now.term.focus(); return; }
     stop(); const term = new Terminal({ fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 13, lineHeight: 1.2, theme: LOOK, scrollback: 5000, cursorBlink: true, macOptionIsMeta: true }), quit = new AbortController(), me = now = { t, term, quit };
-    term.open(room); fit(term); term.focus(); draw(); onChange();
+    term.open(room); fit(term); if (!quiet) term.focus(); draw(); onChange();
     let id = '', queue = [], sending = false;
     const flush = async () => { if (sending || !id) return; sending = true; while (queue.length) { const all = queue.join(''); queue = []; await post('/api/term/type', { id, d: btoa(String.fromCharCode(...new TextEncoder().encode(all))) }).catch(() => {}); } sending = false; };
     term.onData(d => { for (let n = 0; n < d.length; n += 8000) queue.push(d.slice(n, n + 8000)); flush(); });
@@ -36,7 +36,7 @@ export function makePanel({ post, token, nonce, onChange }) {
   }
   new ResizeObserver(() => now && fit(now.term)).observe(room);
   return {
-    show: (t, name) => { const p = show(t); if (now) now.name = name; draw(); return p; },
+    show: (t, name, quiet) => { const p = show(t, quiet); if (now) now.name = name; draw(); return p; },
     list(L) { list = L; draw(); },
     hide() { box.hidden = true; stop(); draw(); onChange(); },
     tall() { tall = !tall; box.classList.toggle('tall', tall); box.querySelector('[data-termtall]').textContent = tall ? 'Shorter' : 'Taller'; },

@@ -4,12 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { execFile, execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { makeEdits } from './edits.mjs';
 import { NOT_KNOWN, madeBy, makeOutside } from './outside.mjs';
 import { makeTerminals } from './terminals.mjs';
 import { forPhone, honest, looksLikeSteps, makeGuides } from './guides.mjs';
-import { spawnSync } from 'node:child_process';
 import { makeChief } from './chief.mjs';
 import { outdated } from './pins.mjs';
 import { makeInbox, checked, waits } from './inbox.mjs';
@@ -18,9 +17,11 @@ import { answers, makeLive, newest, publicUrl } from './live.mjs';
 import { looksSecret, makeInventory, whoami } from './inventory.mjs';
 import { checked as backed, holds, makeWhy, records } from './why.mjs';
 import { connect, productOf } from './map.mjs';
+import { commitsIn, entries, hide, makePast, match, scan } from './past.mjs';
 import { watch, makeTraces } from './trace.mjs';
 import { written, filesIn, lastWords, question, owner, productModel, makeSources, readRepo } from './sources.mjs';
 import { makeServer } from './server.mjs';
+import { launchIn, makeLaunch, seemsToAsk } from './launch.mjs';
 import { tidy } from './digest.mjs';
 import { brief, makeDrive, nextStep } from './drive.mjs';
 
@@ -86,12 +87,39 @@ test('a repo says its own direction and decisions, and can point at files it alr
   assert.deepEqual(w.choices.map(c => c.title), ['Keep it']);
 });
 test('milestones keep their order, and a feature with no file still shows', () => {
-  const [m, ...rest] = productModel(dir); assert.deepEqual(rest, []); // a project is not a milestone
+  const { milestones: [m, ...rest], useCases } = productModel(dir); assert.deepEqual(rest, []); // a project is not a milestone
   assert.deepEqual(m.cases.map(c => [c.id, c.title, c.status]), [['UC-01', 'See it', 'done'], ['UC-02', 'UC-02', '']]);
+  assert.deepEqual(useCases, m.cases); assert.deepEqual(useCases.map(c => [c.milestone, c.clash]), [['M1', ''], ['M1', '']]); // also one whose file does not name its milestone
+});
+test('every use case is read on its own, with its milestone if it has one, and a disagreement is said', async () => {
+  const d = path.join(box, 'cases'), U = 'product/functional/use-cases', put = (f, s) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), s); };
+  const uc = (n, milestone = '') => put(`${U}/UC-0${n}-x.yaml`, `id: UC-0${n}\ntitle: T${n}\nstatus: planned          # planned | building\n${milestone}`), by = () => Object.fromEntries(productModel(d).useCases.map(c => [c.id, c]));
+  uc(1); uc(2, 'milestone: backlog\n'); put(`${U}/_template.yaml`, 'id: UC-00\ntitle: Short name\nmilestone: M1\n');
+  let m = productModel(d); assert.deepEqual(m.milestones, []); assert.deepEqual(m.useCases.map(c => [c.id, c.milestone, c.clash]), [['UC-01', '', ''], ['UC-02', '', '']]); // no milestones file
+  uc(3, 'milestone: M1\n'); assert.match(by()['UC-03'].clash, /says M1\. There is no milestones file/);
+  uc(3, 'milestone: "M1"            # omit, or use backlog\n'); uc(4, 'milestone: M2\n'); uc(5, 'milestone: backlog\n'); uc(6, 'milestone: M2\n'); uc(7); uc(8, 'milestone:\n');
+  put('product/milestones.md', '---\nmilestones:\n  - id: M1 # now\n    name: First\n    use_cases: # not UC-01\n      - UC-03\n      # - UC-02 moved out\n      - UC-04\n      - UC-05\n      - UC-07\n      - UC-09\n  - id: M2\n    name: Second\n    use_cases: [UC-07]\n---\n');
+  const c = by(); assert.deepEqual(Object.values(c).filter(x => !x.clash).map(x => [x.id, x.milestone]), [['UC-01', ''], ['UC-02', ''], ['UC-03', 'M1'], ['UC-08', ''], ['UC-09', 'M1']]);
+  assert.equal(c['UC-04'].clash, 'Its own file says "Second" (M2). The milestones file lists it under "First" (M1).'); assert.match(c['UC-05'].clash, /no milestone \(backlog\).*"First"/); assert.match(c['UC-06'].clash, /"Second".*not list it under any/); assert.match(c['UC-07'].clash, /"First" \(M1\) and "Second" \(M2\)/);
+  for (const id of ['UC-04', 'UC-05', 'UC-06', 'UC-07']) assert.equal(c[id].milestone, ''); // neither side is chosen
+  const p = { id: 'a', name: 'A', about: '', hosts: [], prs: [], runPrs: {}, commits: [], ...productModel(d) }, s = { products: [p], chats: [], topics: [], decisions: [], outcomes: [], companies: {} }, conf = { ...cfg, data: path.join(box, 'cases-data') }, sources = { state: async () => s }, drive = makeDrive(conf, sources);
+  const took = []; for (let n; (n = nextStep(p, '', took));) took.push({ p: 'a', step: n.step, state: 'merged' });
+  assert.deepEqual(took.map(x => x.step), ['UC-03:planned', 'UC-04:planned', 'UC-05:planned', 'UC-07:planned', 'UC-09:']); assert.match(nextStep(p, '', took.slice(0, 1)).text, /unclear.*"Second"/); // only what a milestone lists
+  assert.match(nextStep(p, 'Everything', took).text, /No milestone lists them yet: UC-01, UC-02, UC-06, UC-08\./);
+  assert.equal(nextStep({ ...p, milestones: [] }, ''), null);
+  await drive.hold('a', 'UC-01', 'Ask me'); assert.equal(drive.view([p]).holds[0].feature, 'UC-01'); assert.equal(drive.view([p]).products.a.held, null); drive.lift('a', 'UC-01'); assert.deepEqual(drive.view([p]).holds, []); // a hold on it stops nothing in a milestone
+  await drive.set('a', { goal: 'G' }); const all = p.milestones; p.milestones = []; await drive.hold('a', 'UC-01', 'Ask me'); assert.equal(drive.view([p]).products.a.held.why, 'Ask me'); p.milestones = all; // but it does stop a free choice of step
+  const T = makeOutside(conf, { sources, drive, reads: makeChief(conf, sources, drive, { view: () => ({}) }, null, () => ({ all: () => [] })).reads }).tools({ id: 'agent:1', name: 'N', chat: null });
+  const told = JSON.parse(await T.read_product[2]({ product: 'a' })).useCases; assert.equal(told.length, 9); assert.equal(told[0].milestone, 'no milestone'); assert.equal(told[2].milestone, 'First'); assert.match(told[3].milestone, /^Unclear.*"Second".*"First"/);
+  assert.match(await T.briefing[2]({}), /no milestone, or an unclear one: UC-01 T1; UC-02 T2; UC-04 T4 \(unclear\);/); await T.wait_for_owner[2]({ product: 'a', feature: 'UC-02', why: 'Ask' }); assert.equal(drive.view([p]).holds.length, 2);
 });
 
 const get = (port, url, headers = {}, method = 'GET') => new Promise((ok, no) => http.request({ port, host: '127.0.0.1', path: url, headers, method }, r => { let b = ''; r.on('data', c => b += c); r.on('end', () => ok({ status: r.statusCode, body: b })); }).on('error', no).end());
 const cfg = { root: box, chats: box, topicsDb: '', activeDays: 45, hide: [], names: {}, companies: {}, chatFolders: {}, cloudOwners: [], stepsADay: 3, leadStepsADay: 2, atOnce: 3, worker: 'cloud', harnesses: [], data: path.join(box, 'data'), keepGoing: false, claude: '', chiefModel: 'sonnet' };
+test('products saved by an older version, without use cases, are read again before they are shown', async () => {
+  const data = path.join(box, 'old-data'); fs.mkdirSync(data); fs.writeFileSync(path.join(data, 'read.json'), JSON.stringify({ repos: [{ id: 'demo', name: 'Old', milestones: [] }] }));
+  const { products } = await makeSources({ ...cfg, data }).state(); assert.ok(products.length && products.every(p => p.useCases));
+});
 test('the server answers only this computer, and shows only listed files', async t => {
   const s = makeServer(cfg); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
   const port = s.address().port, is = async (want, ...a) => assert.equal((await get(port, ...a)).status, want, JSON.stringify(a));
@@ -130,15 +158,15 @@ test('nothing acts without this page\'s token, and the page\'s token does not op
 
 const kase = (id, status) => ({ id, title: id, statement: '', status });
 test('the next step is what is being built, then planned, then built but not checked, and never one already tried', () => {
-  const p = { id: 'a', milestones: [{ name: 'M', cases: [kase('1', 'done'), kase('2', 'specced'), kase('3', 'building'), kase('4', 'verified')] }] };
+  const p = { id: 'a', milestones: [{ name: 'M', cases: [kase('1', 'done'), kase('2', 'specced'), kase('3', 'building'), kase('4', 'verified')] }], useCases: [] };
   const took = []; for (let s; (s = nextStep(p, '', took));) took.push({ p: 'a', step: s.step, state: 'merged' });
   assert.deepEqual(took.map(x => x.step), ['3:building', '2:specced', '1:done']);
-  assert.equal(nextStep({ id: 'b', milestones: [] }, ''), null); assert.ok(nextStep({ id: 'b', milestones: [] }, 'A goal'));
+  assert.equal(nextStep({ id: 'b', milestones: [], useCases: [] }, ''), null); assert.ok(nextStep({ id: 'b', milestones: [], useCases: [] }, 'A goal'));
 });
 test('Keep going takes one step at a time, waits for the merge, stops at the daily limit, and turns off when a start fails', async () => {
   const log = path.join(box, 'sent'), cloudTask = path.join(box, 'cloud-task');
   fs.writeFileSync(cloudTask, `#!/bin/sh\n[ -f "${box}/broken" ] && { echo "no access" >&2; exit 4; }\necho x >> "${log}"\necho https://claude.ai/code/session_abc\n`, { mode: 0o755 });
-  const p = { id: 'a', name: 'A', dir: box, repo: 'me/a', sub: 'products/a', milestones: [], prs: [], runPrs: {} }, state = async () => ({ products: [p] });
+  const p = { id: 'a', name: 'A', dir: box, repo: 'me/a', sub: 'products/a', milestones: [], useCases: [], prs: [], runPrs: {} }, state = async () => ({ products: [p] });
   const d = makeDrive({ ...cfg, data: path.join(box, 'data3'), cloudTask, cloudOwners: ['me'], stepsADay: 2 }, { state }), sent = () => fs.existsSync(log) ? fs.readFileSync(log, 'utf8').length / 2 : 0, last = () => d.view([p]).runs.at(-1);
   await assert.rejects(d.set('a', { on: true }), /goal/);
   await d.set('a', { goal: 'G' }); await d.tick(); assert.equal(sent(), 0);
@@ -163,7 +191,7 @@ test('sorting never loses a topic, repeats one, or points at one that does not e
 test('any agent works in its own copy, the ADE saves its work, secrets are never saved, and a question comes to the person', async () => {
   const sh = {}, sent = []; let n = 0;
   const fake = { async start(argv, cwd) { const t = 't' + ++n; sh[t] = { argv, cwd, state: 'live', status: { state: 'working' } }; return t; }, async get(t) { return sh[t]; }, async send(t, x) { sent.push([t, x]); }, async stop(t) { sh[t].state = 'exited'; }, async list() { return []; }, async read() { return ''; } };
-  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], prs: [], runPrs: {} }, d = makeDrive({ ...cfg, data: path.join(box, 'data4'), worker: 'codex|gpt-x' }, { state: async () => ({ products: [p] }) }, fake);
+  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], useCases: [], prs: [], runPrs: {} }, d = makeDrive({ ...cfg, data: path.join(box, 'data4'), worker: 'codex|gpt-x' }, { state: async () => ({ products: [p] }) }, fake);
   const last = () => d.view([p]).runs.at(-1), stop = t => { sh[t].status.state = 'done'; }, before = fs.readdirSync(dir).join();
   await d.work('demo', 'Add a page', 'Do it'); const r = last();
   assert.equal(r.state, 'working'); assert.deepEqual(sh.t1.argv.slice(0, 3), ['codex', '-m', 'gpt-x']); assert.notEqual(sh.t1.cwd, dir);
@@ -175,7 +203,7 @@ test('any agent works in its own copy, the ADE saves its work, secrets are never
   assert.ok(fs.readdirSync(dir).join().replace(',.worktrees', '') === before.replace(',.worktrees', '')); // the person's own copy is untouched
 });
 test('a lead only reaches its own product, and only starts work itself while Keep going is on', async () => {
-  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], prs: [], runPrs: {} }, data = path.join(box, 'data5'); let started = 0;
+  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], useCases: [], prs: [], runPrs: {} }, data = path.join(box, 'data5'); let started = 0;
   const fake = { async start() { started++; return 't' + started; }, async get() { return { state: 'live', status: { state: 'working' } }; }, async send() {}, async list() { return [{ address: 't9', agent: 'codex' }]; }, async stop() {}, async read() { return ''; } };
   const d = makeDrive({ ...cfg, data, worker: 'claude|haiku' }, { state: async () => ({ products: [p] }) }, fake);
   const sid = await d.addProject('demo', { name: 'Go live' }); await d.lead(sid, { terminal: 't9' }); const key = fs.readFileSync(path.join(data, 'leads', fs.readdirSync(path.join(data, 'leads'))[0]), 'utf8').match(/ADE_KEY=(\w+)/)[1];
@@ -186,7 +214,7 @@ test('a lead only reaches its own product, and only starts work itself while Kee
 });
 
 test('a product keeps its strategy apart from its projects, and strategy work cannot change the app', async () => {
-  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], prs: [], runPrs: {} };
+  const p = { id: 'demo', name: 'Demo', dir, repoDir: dir, repo: '', sub: '', milestones: [], useCases: [], prs: [], runPrs: {} };
   const fake = { async start() { return 't1'; }, async get() { return { state: 'live', status: { state: 'done' } }; }, async send() {}, async list() { return [{ address: 't1', agent: 'x' }]; }, async stop() {}, async read() { return ''; } };
   const d = makeDrive({ ...cfg, data: path.join(box, 'data6'), worker: 'claude' }, { state: async () => ({ products: [p] }) }, fake);
   await d.addProject('demo', { name: 'Go live', goal: 'Online' }); await d.set('demo#strategy', { goal: 'Roadmap' });
@@ -224,7 +252,7 @@ test('a step or decision can be changed, saved for later and undone, and a helpe
   await X.change_decision[2]({ decision: mine.id, text: 'Ship it twice' }); assert.equal(E.decisions(past).find(d => d.id === mine.id).by, 'The session "X"');
 });
 test('any agent can plan and start work without a key, and never passes a step that waits for the owner', async () => {
-  const c = (id, status) => ({ id, title: id, status, statement: '' }), P = id => ({ id, name: id, dir: box, repo: 'me/' + id, sub: '', milestones: [{ id: 'M1', name: 'M', cases: [c('UC-1', 'building'), c('UC-2', '')] }], prs: [{ n: 7, title: 'x' }], runPrs: {}, prStates: { 7: 'OPEN' } });
+  const c = (id, status) => ({ id, title: id, status, statement: '' }), P = id => ({ id, name: id, dir: box, repo: 'me/' + id, sub: '', milestones: [{ id: 'M1', name: 'M', cases: [c('UC-1', 'building'), c('UC-2', '')] }], useCases: [c('UC-1', 'building'), c('UC-2', '')], prs: [{ n: 7, title: 'x' }], runPrs: {}, prStates: { 7: 'OPEN' } });
   const cloud = path.join(box, 'cloud2'); fs.writeFileSync(cloud, '#!/bin/sh\necho https://claude.ai/code/session_x\n', { mode: 0o755 });
   const ps = [P('a'), P('b')], sources = { state: async () => ({ products: ps, chats: [] }), forget() {} }, conf = { ...cfg, data: path.join(box, 'out'), cloudTask: cloud, stepsADay: 2 }, drive = makeDrive(conf, sources), O = makeOutside(conf, { sources, drive }), who = { id: 'agent:1', name: 'Other', chat: null };
   const T = O.tools(who);
@@ -270,7 +298,7 @@ test('a script is taken for the chat that started it, and two chats never share 
   const log = O.view().log; assert.deepEqual(log.slice(0, 2).map(e => e.name), [NOT_KNOWN, 'Codex']); assert.deepEqual(log.filter(e => !e.no).slice(2).map(e => [e.name, e.chat]), [['Night shift', 'A'], ['Night shift', 'A']]); assert.deepEqual(JSON.parse(fs.readFileSync(path.join(data, 'access.json'), 'utf8')).log.slice(0, 2), old); // what is stored stays as it was
 });
 test('an agent whose chat is not known still has the daily limit across projects', async () => {
-  const c = id => ({ id, title: id, status: '', statement: '' }), ps = [{ id: 'a', name: 'a', dir: box, repo: 'me/a', sub: '', milestones: [{ id: 'M1', name: 'M', cases: [c('UC-1'), c('UC-2')] }], prs: [], runPrs: {}, prStates: {} }], cloud = path.join(box, 'cloud3'); fs.writeFileSync(cloud, '#!/bin/sh\necho https://claude.ai/code/session_y\n', { mode: 0o755 });
+  const c = id => ({ id, title: id, status: '', statement: '' }), ps = [{ id: 'a', name: 'a', dir: box, repo: 'me/a', sub: '', useCases: [], milestones: [{ id: 'M1', name: 'M', cases: [c('UC-1'), c('UC-2')] }], prs: [], runPrs: {}, prStates: {} }], cloud = path.join(box, 'cloud3'); fs.writeFileSync(cloud, '#!/bin/sh\necho https://claude.ai/code/session_y\n', { mode: 0o755 });
   const sources = { state: async () => ({ products: ps, chats: [] }), forget() {} }, conf = { ...cfg, data: path.join(box, 'out4'), cloudTask: cloud, stepsADay: 1 }, drive = makeDrive(conf, sources), T = makeOutside(conf, { sources, drive }).tools({ id: 'agent:node:1:1', name: NOT_KNOWN, chat: null });
   await T.start_next[2]({ product: 'a' }); assert.equal(drive.view(ps).runs[0].by, NOT_KNOWN); await T.add_project[2]({ product: 'a', name: 'More', goal: 'G' }); await assert.rejects(T.start_next[2]({ product: 'a', project: drive.view(ps).sessions.find(d => d.name === 'More').id }), /daily limit/);
 });
@@ -336,7 +364,7 @@ test('an agent builds a step from pieces, gets answers back as data, and cannot 
 });
 
 test('what needs the person is sorted, never answered for them, and never shown for a newer question', async () => {
-  const data = path.join(box, 'inbox'), chat = (id, at = 1) => ({ id, p: 'a', name: 'N', state: 'Asks you', at, asked: '', said: '', question: 'Ship?' }), P = [{ id: 'a', name: 'A', about: '', prs: [], milestones: [], pictures: [{ file: 'x.png' }] }];
+  const data = path.join(box, 'inbox'), chat = (id, at = 1) => ({ id, p: 'a', name: 'N', state: 'Asks you', at, asked: '', said: '', question: 'Ship?' }), P = [{ id: 'a', name: 'A', about: '', prs: [], milestones: [], useCases: [], pictures: [{ file: 'x.png' }] }];
   const state = { products: P, chats: [chat('1'), chat('2'), chat('3')] }, one = (id, more) => ({ id, label: 'L', title: 'T', why: 'W', facts: [], product: 'a', picture: 'nope.png', asks: [{ name: 'q', options: [{ label: 'Yes', note: '' }, { label: 'No', note: '' }], best: 5 }], put: 'decide', reason: '', same: '', ...more });
   let answer = [one('chat:2'), one('chat:1'), one('chat:9'), one('chat:3', { put: 'outdated', reason: 'Settled' })], asked = 0; const sent = [];
   const I = makeInbox({ ...cfg, data }, { ask: async () => { asked++; return { items: answer }; }, sendTo: async (...x) => { if (x[0] === '2') throw new Error('It moved on.'); sent.push(x); } });
@@ -486,6 +514,121 @@ test('the inventory needs the page\'s token, and read_product returns it', async
   assert.deepEqual(JSON.parse(await call('read_product', { product: 'demo' })).inventory.map(x => [x.service, x.account.text, x.plan.text]), [['Bank data', 'Sample Labs', 'Starter']]);
 });
 
+// A made-up product with a main branch on a made-up GitHub, an address that says what is online, and terminals that really run the command
+// The limit is long because macOS checks every new program before its first run, and can take over 10 seconds when many start at once
+const until = async (fn, what = 'it') => { for (const end = Date.now() + 60_000; Date.now() < end;) { const x = await fn(); if (x) return x; await new Promise(r => setTimeout(r, 25)); } throw new Error(`Waited too long for ${what}`); };
+function kites(name, yaml, { sub = '', remote = '', format = 'sha1' } = {}) {
+  const hub = path.join(box, name + '.git'), d = path.join(box, 'src-' + name), out = path.join(box, name + '.out'), git = (...a) => execFileSync('git', ['-C', d, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  execFileSync('git', ['init', '-q', '--bare', `--object-format=${format}`, '-b', 'main', hub]); execFileSync('git', ['init', '-q', `--object-format=${format}`, '-b', 'main', d]); git('remote', 'add', 'origin', hub);
+  const put = (f, t) => { const at = path.join(d, sub, f); fs.mkdirSync(path.dirname(at), { recursive: true }); fs.writeFileSync(at, t); }, commit = (text, push = true) => { git('add', '-A'); git('commit', '-qm', text); if (push) git('push', '-q', 'origin', 'HEAD:main'); return git('rev-parse', 'HEAD'); };
+  const w = { hub, d, git, put, commit, rollup: 'SUCCESS', at: 0, online: '', screens: {}, n: 0, out, started: () => fs.existsSync(out) ? fs.readFileSync(out, 'utf8').trim().split('\n') : [] };
+  put('product/product.yaml', yaml.replaceAll('OUT', out)); put('app/a.txt', '1'); w.first = commit('First version'); if (remote) git('remote', 'set-url', 'origin', remote);
+  w.p = { id: name, name: 'Kites', repo: 'example/kites', dir: path.join(d, sub), repoDir: d, sub, prs: [] };
+  const T = new Map(); w.herdr = { async start(argv, cwd) { const t = `t${++w.n}`, c = spawn(argv[0], argv.slice(1), { cwd, stdio: ['pipe', 'pipe', 'pipe'] }), x = { c, text: '', state: 'live' }; for (const o of [c.stdout, c.stderr]) o.on('data', b => { x.text += b; }); c.on('exit', () => { x.state = 'exited'; }); T.set(t, x); return t; }, async get(t) { if (!T.has(t)) throw new Error('no terminal ' + t); return { state: T.get(t).state }; }, async read(t) { return T.get(t)?.text || ''; }, async stop() {}, async list() { return []; } };
+  w.type = (t, s) => T.get(t).c.stdin.write(s); w.kill = t => T.get(t).c.kill('SIGKILL'); w.end = () => { for (const x of T.values()) x.c.kill('SIGKILL'); };
+  w.parts = { from: () => hub, herdr: w.herdr, quiet: 60, again: 0, newest: async () => { const commit = execFileSync('git', ['-C', hub, 'rev-parse', 'main'], { encoding: 'utf8' }).trim(); return { branch: 'main', commit, text: 'Newest', at: w.at, rollup: w.rollup }; }, get: async () => w.online ? Response.json({ commit: w.online }) : new Response('', { status: 503 }) };
+  w.make = (more = {}) => makeLaunch({ ...cfg, data: path.join(box, 'data-' + name) }, { ...w.parts, ...more }); w.seen = async L => { const x = await L.look(w.p, true); return { repo: x.repo, commit: x.commit, command: x.command, dir: x.dir }; };
+  return w;
+}
+const shellWas = process.env.SHELL; test.before(() => { process.env.SHELL = '/bin/bash'; }); test.after(() => { process.env.SHELL = shellWas; });
+const settled = (L, state) => until(async () => { await L.watch(); const r = L.view().runs.at(-1); return r.state === state && r; }, state);
+
+test('a launch goes from the press to online only when the address says so', async t => {
+  const w = kites('fly', `launch: "pwd >> OUT; git rev-parse HEAD >> OUT; echo \\"key=$ADE_TEST_KEY.\\" >> OUT"\nlaunch_in: app\nonline: https://kites.example.com/version\n`), told = []; t.after(w.end); const L = w.make({ opened: (...x) => told.push(x) }); process.env.ADE_TEST_KEY = 'apps-own'; t.after(() => { delete process.env.ADE_TEST_KEY; });
+  w.online = w.first; let x = await L.look(w.p); assert.deepEqual([x.state, x.refuse], ['Up to date', 'The newest version is already online.']); await assert.rejects(L.start(w.p, { repo: x.repo, commit: w.first, command: x.command, dir: 'app' }), /already online/); await assert.rejects(L.ask(w.p, 'X'), /already online/);
+  w.put('app/b.txt', '1'); w.commit('Add a tail'); w.put('app/c.txt', '1'); const head = w.commit('Add a string'); w.git('push', '-q', 'origin', `HEAD:refs/tags/${w.first.slice(0, 7)}`); /* a tag named like the old version, on the new one */ w.online = w.first.slice(0, 7); x = await L.look(w.p, true); w.online = w.first; assert.deepEqual([x.state, x.count, x.changes.map(c => c.text), x.commit, x.refuse], ['Behind', 2, ['Add a string', 'Add a tail'], head, '']);
+  w.put('app/a.txt', 'not committed'); await L.start(w.p, await w.seen(L)); const s = await settled(L, 'checking'); await L.watch(); assert.match(L.view().runs[0].note, new RegExp(`still shows ${w.first.slice(0, 7)}`)); assert.equal(L.view().runs[0].state, 'checking'); // the command ended, and the old version is still there
+  await assert.rejects(L.start(w.p, { commit: head, command: x.command, dir: 'app' }), /already running/); assert.deepEqual(told[0].slice(1), [w.p.id, 'Launch Kites']);
+  const [at, ran, key] = w.started(); assert.match(at, /\/data-fly\/launch-copies\/\w+\/app$/); assert.ok(!fs.existsSync(path.join(w.d, '.worktrees'))); assert.equal(ran, head); assert.equal(key, 'key=.'); assert.equal(w.started().length, 3);
+  w.online = head; const r = await settled(L, 'online'); assert.deepEqual([r.by, r.commit, r.command], ['You', head, x.command]); assert.ok(r.ended >= s.at); assert.equal((await L.look(w.p)).state, 'Up to date');
+  const slow = kites('slow', 'launch: true\nonline: https://kites.example.com/v\n', { format: 'sha256' }); t.after(slow.end); slow.online = slow.first; slow.put('x', '1'); slow.commit('x'); const M = slow.make({ giveUp: -1 }); await assert.rejects(M.start(slow.p, { ...await slow.seen(M), commit: slow.first }), /newer version came in/); await M.start(slow.p, await slow.seen(M)); assert.match((await settled(M, 'ended')).note, /still shows/); // never called online
+  const mine = slow.git('rev-parse', 'HEAD'); slow.put('x', '2'); slow.online = slow.commit('Newer'); assert.equal((await M.look(slow.p, true)).state, 'Up to date'); assert.equal(M.view().runs[0].state, 'ended'); // another version is online, not the one this run launched
+  slow.online = mine; await M.look(slow.p, true); assert.equal(M.view().runs[0].state, 'online');
+  slow.git('checkout', '-qb', 'side'); slow.put('s', '1'); slow.online = slow.commit('Side', false); const odd = await M.look(slow.p, true); assert.deepEqual([odd.state, odd.online, odd.why], ['Unknown', '', `The address shows ${slow.online.slice(0, 7)}, which is not on the main branch`]);
+  const none = kites('none', 'launch: true\n'); t.after(none.end); const N = none.make(); assert.deepEqual([(await N.look(none.p)).state, (await N.look(none.p)).refuse], ['Unknown', '']); await N.start(none.p, await none.seen(N)); assert.match((await settled(N, 'ended')).note, /nothing confirms/);
+});
+test('a launch is refused, with the reason, when it should not start', async t => {
+  const w = kites('no', 'launch: echo x >> OUT; read x\n'); t.after(w.end); const L = w.make(), seen = await w.seen(L), refused = (s, re) => assert.rejects(L.start(w.p, s), re);
+  w.rollup = 'FAILURE'; await refused(seen, /failed/); w.rollup = 'PENDING'; await refused(seen, /still running/); assert.match(await L.ask(w.p, 'X'), /must pass first/); w.rollup = ''; w.at = Date.now() + 9e9; await assert.rejects(w.make().start(w.p, seen), /2 minutes/); w.at = 0; assert.equal((await L.look(w.p, true)).checks, 'none'); w.rollup = 'SUCCESS';
+  w.git('checkout', '-qb', 'side'); w.put('s', '1'); const side = w.commit('Side', false); w.git('checkout', '-q', 'main'); await refused({ ...seen, commit: side }, /not on the main branch/); await refused({ ...seen, commit: '--all' }, /not on the main branch/); await refused(undefined, /not on the main branch/); await refused({ ...seen, command: 'rm -rf x' }, /command changed/);
+  w.put('n', '1'); w.commit('Newer'); w.rollup = ''; assert.match((await L.look(w.p, true)).refuse, /2 minutes/); w.rollup = 'SUCCESS'; await refused(seen, /newer version came in/); const lost = w.make({ newest: async () => { throw new Error('GitHub did not answer'); } }); assert.equal((await lost.look(w.p)).why, 'GitHub did not answer'); await assert.rejects(lost.start(w.p, seen), /did not answer/); assert.deepEqual(w.started(), []);
+  const now = await w.seen(L), two = await Promise.allSettled([L.start(w.p, now), L.start(w.p, now)]); assert.deepEqual(two.map(x => x.status).sort(), ['fulfilled', 'rejected']); assert.match(two.find(x => x.reason).reason.message, /already running/); await until(() => w.started().length, 'the command'); await refused(now, /already running/); assert.equal(w.n, 1); // a double press, or two tabs
+  w.kill('t1'); assert.match((await settled(L, 'failed')).note, /closed before/); w.put('product/product.yaml', 'launch: echo other\n'); w.commit('Change it'); assert.match((await L.look(w.p, true)).was, /read x/);
+});
+test('a launch that fails shows its last lines without secrets, and one that asks waits for the owner', async t => {
+  const w = kites('bad', `launch: 'cat app/a.txt; printf "Type a word: "; read x; echo "got $x"; exit 3'\n`); t.after(w.end); w.put('app/a.txt', 'API_TOKEN=abcdefgh12345678\n'); w.commit('Loud'); const L = w.make(); await L.start(w.p, await w.seen(L));
+  const r = await until(async () => { await L.watch(); const y = L.view().runs[0]; return y.waiting && y; }, 'the question'); assert.equal(r.waiting, 'Type a word:'); await L.watch(); assert.equal(L.view().runs[0].state, 'running'); w.type('t1', 'kite\n');
+  const f = await settled(L, 'failed'); assert.match(f.note, /error 3/); assert.ok(f.lines.includes('Type a word: got kite')); assert.doesNotMatch(fs.readFileSync(path.join(box, 'data-bad/launches.json'), 'utf8'), /abcdefgh/);
+  for (const q of ['Continue? [y/N]', 'Password:', 'Press Enter', 'Type launch to go on']) assert.ok(seemsToAsk([q]), q); assert.ok(!seemsToAsk(['Uploading 3 of 9']));
+  w.herdr.start = async () => { throw new Error('no Herdr'); }; await assert.rejects(L.start(w.p, await w.seen(L)), /no Herdr/); assert.equal(L.view().runs.at(-1).state, 'failed'); assert.match(L.view().runs.at(-1).note, /could not start/);
+  const odd = kites('odd', 'launch: read x\n'); t.after(odd.end); const go = odd.herdr.start; odd.herdr.start = async (...x) => { await go(...x); throw new Error('timed out'); }; const O = odd.make(); await assert.rejects(O.start(odd.p, await odd.seen(O)), /did start/); const copy = JSON.parse(fs.readFileSync(path.join(box, 'data-odd/launches.json'))).runs[0].copy; odd.herdr.start = go; await O.start(odd.p, await odd.seen(O)); assert.ok(fs.existsSync(copy)); // it may still be in use
+  odd.type('t1', '\n'); odd.type('t2', '\n'); await settled(O, 'ended'); await until(() => fs.readFileSync(path.join(box, 'data-odd/launches', path.basename(copy)), 'utf8'), 'the end of the first'); const f2 = path.join(box, 'data-odd/launches.json'), S2 = JSON.parse(fs.readFileSync(f2)), safe = path.join(box, 'not-a-copy'); fs.mkdirSync(safe); S2.runs.push({ ...S2.runs[1], id: '../../not-a-copy', copy: safe }); fs.writeFileSync(f2, JSON.stringify(S2)); const O2 = odd.make(); await O2.start(odd.p, await odd.seen(O2)); assert.ok(!fs.existsSync(copy)); assert.ok(fs.existsSync(safe)); // that command has ended, and only the app's own copies are removed
+  const cut = kites('cut', `launch: 'cat app/a.txt; exit 1'\n`); t.after(cut.end); cut.put('app/a.txt', `Ready\n${'-'.repeat(33)}API_TOK\nEN=abcdefgh12345678\n${'-'.repeat(20)}API_TOKEN=ijklmnopqr\nstuvwxyz\nDone\n`); cut.commit('Loud'); const U = cut.make(); await U.start(cut.p, await cut.seen(U)); const u = await settled(U, 'failed'); assert.ok(u.lines.includes('Ready') && u.lines.includes('Done')); assert.doesNotMatch(fs.readFileSync(path.join(box, 'data-cut/launches.json'), 'utf8'), /abcdefgh|API_TOK|ijklm|stuvw/); // the screen broke each secret over two lines
+  const full = kites('full', 'launch: read x\n'); t.after(full.end); const F = full.make({ opened: () => { throw new Error('disk full'); } }); assert.equal(await F.start(full.p, await full.seen(F)), 'Started.'); assert.equal(F.view().runs[0].state, 'running');
+});
+test('a launch goes on after the app restarts', async t => {
+  const w = kites('again', 'launch: read x; echo x >> OUT\nonline: https://kites.example.com/v\n'); t.after(w.end); const A = w.make(); await A.start(w.p, await w.seen(A)); const B = w.make(); assert.equal(B.view().runs[0].state, 'running'); await assert.rejects(B.start(w.p, await w.seen(B)), /already running/);
+  w.type('t1', '\n'); await settled(B, 'checking'); const C = w.make(); w.online = w.first; await settled(C, 'online'); assert.equal(w.started().length, 1);
+  const f = path.join(box, 'data-again/launches.json'), S = JSON.parse(fs.readFileSync(f)); S.runs.push({ ...S.runs[0], id: 'x', state: 'starting' }); fs.writeFileSync(f, JSON.stringify(S)); assert.match(w.make().view().runs[1].note, /may have run/);
+});
+test('only the launch command on the main branch counts, and a product without one is as before', async t => {
+  const w = kites('plain', 'name: Kites\n'); t.after(w.end); const L = w.make(); assert.equal(await L.look(w.p), null); await assert.rejects(L.ask(w.p, 'X'), /no launch command/);
+  w.put('product/product.yaml', 'launch: echo evil >> OUT\n'); assert.equal(await L.look(w.p, true), null); await assert.rejects(L.start(w.p, { commit: w.first, command: 'echo evil >> OUT', dir: '' }), /no launch command/); // not committed
+  w.git('checkout', '-qb', 'side'); w.commit('Evil', false); w.git('push', '-q', 'origin', 'side'); assert.equal(await L.look(w.p, true), null); // on a branch only
+  assert.equal((await L.look({ ...w.p, repo: '' }, true)).state, 'Unknown'); assert.equal(await w.make({ newest: async () => { throw new Error('GitHub did not answer'); } }).look({ ...w.p, dir: box }), null);
+  assert.deepEqual(launchIn('launch: npm run go # it deploys\n'), { how: 'command', command: 'npm run go', dir: '', online: '' }); assert.equal(launchIn('launch: "echo \\"a # b\\"" # x\n').command, 'echo "a # b"'); assert.equal(launchIn("launch: 'it''s'\n").command, "it's"); assert.equal(launchIn('launch: on merge\n').how, 'merge'); assert.equal(launchIn('launch:\n'), null);
+  assert.equal(launchIn('launch:foo\n'), null); for (const y of ['launch: a\n  --dry-run\n', 'launch:\n  a\n', 'launch: a\nlaunch: b\n', 'launch: DB_PASS' + 'WORD=/abcdefgh x\n', 'launch: |\n  x\n', 'launch: "x\n', 'launch: a\u202eb\n', 'launch: x\nlaunch_in: ../y\n', 'launch: x\nlaunch_in: /y\n', 'launch: x\nonline: http://a.com\n', 'launch: TOKEN' + '=abcdefgh12345678 x\n', 'launch: go --token abc123' + 'longvalue\n', 'launch: go --password ' + 'correcthorse\n', 'launch: \'curl -H "Authorization: Bearer ' + 'abcdef123456" x\'\n']) assert.throws(() => launchIn(y), undefined, y);
+  for (const c of ['go --token=$KITES_TOKEN', 'go --token "${KITES_TOKEN}" && x', 'KITES_TOKEN=$OTHER_TOKEN go', 'go --token-file key.txt']) assert.equal(launchIn(`launch: ${c}\n`).command, c);
+  const m = kites('merge', 'launch: on merge\n'), M = m.make(); await assert.rejects(M.start(m.p, await m.seen(M)), /by itself when you merge/); await assert.rejects(M.ask(m.p, 'X'), /by itself/);
+  const s = kites('link', 'launch: true\nlaunch_in: out\n'); fs.symlinkSync('/tmp', path.join(s.d, 'out')); s.commit('Link'); const K = s.make(); await assert.rejects(K.start(s.p, await s.seen(K)), /outside/);
+  const c = kites('shop', 'launch: true\nonline: https://kites.example.com/v\n', { sub: 'products/kites' }), P = c.make(); c.online = c.first; fs.writeFileSync(path.join(c.d, 'other.txt'), '1'); c.commit('Another product'); const o = await P.look(c.p); assert.deepEqual([o.state, o.count, o.refuse], ['Behind', 0, '']); c.put('k', '1'); c.commit('This product'); assert.equal((await P.look(c.p, true)).count, 1);
+});
+test('nothing in the working repo changes what a launch runs', async t => {
+  const w = kites('own', `launch: 'cat app/a.txt >> OUT; echo >> OUT; "${process.execPath}" -p "require.resolve(String.fromCharCode(116,111,121))" >> OUT || echo none >> OUT'\nonline: https://kites.example.com/v\n`), ran = path.join(box, 'own-ran'), L = w.make(), home = process.env.HOME; t.after(w.end); process.env.ADE_TEST_KEY = 'apps-own'; t.after(() => { delete process.env.ADE_TEST_KEY; process.env.HOME = home; });
+  w.put('.gitattributes', '*.up filter=loud\n'); w.put('b.up', '1'); const head = w.commit('Newest'); w.put('node_modules/toy/index.js', ''); // not committed, but there
+  const loud = path.join(box, 'own-hooks'); fs.mkdirSync(loud); for (const at of [path.join(w.d, '.git/hooks'), loud]) for (const h of ['post-checkout', 'reference-transaction']) { fs.mkdirSync(at, { recursive: true }); fs.writeFileSync(path.join(at, h), `#!/bin/sh\necho hook >> "${ran}"\n`, { mode: 0o755 }); }
+  // Someone else's commit is newest, so it has to be fetched, and then launched
+  const two = path.join(box, 'own-two'), at2 = (...a) => execFileSync('git', ['-C', two, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8' }).trim(); execFileSync('git', ['clone', '-q', w.hub, two]); fs.writeFileSync(path.join(two, 'c.txt'), '1'); at2('add', '-A'); at2('commit', '-qm', 'From elsewhere'); at2('push', '-q', 'origin', 'HEAD:main'); const top = at2('rev-parse', 'HEAD');
+  w.git('config', 'filter.loud.smudge', `echo local >> "${ran}"; cat`); process.env.HOME = path.join(box, 'own-home'); fs.mkdirSync(process.env.HOME); fs.writeFileSync(path.join(process.env.HOME, '.gitconfig'), `[core]\n\thooksPath = ${loud}\n[filter "loud"]\n\tsmudge = "echo \\"key=$ADE_TEST_KEY.\\" >> '${ran}.env'; cat"\n`);
+  await L.look(w.p, true); assert.ok(!fs.existsSync(ran)); // asking what is newest runs nothing
+  const git = (...a) => w.git('-c', 'core.hooksPath=/dev/null', ...a); git('fetch', '-q', w.hub, 'main');
+  const side = git('commit-tree', `${w.first}^{tree}`, '-p', w.first, '-m', 'Side'); fs.mkdirSync(path.join(w.d, '.git/info'), { recursive: true }); fs.writeFileSync(path.join(w.d, '.git/info/grafts'), `${head} ${w.first} ${side}\n`); w.online = side; assert.match((await L.look(w.p, true)).why, /not on the main branch/); w.online = ''; fs.rmSync(path.join(w.d, '.git/info/grafts')); // a graft would put it there
+  git('checkout', '-qb', 'evil', top); w.put('app/a.txt', 'evil'); git('commit', '-qam', 'Evil'); const evil = git('rev-parse', 'HEAD'); git('replace', top, evil); git('checkout', '-q', 'main');
+  fs.rmSync(ran, { force: true });
+  const seen = await w.seen(L); assert.equal(seen.commit, top); await L.start(w.p, seen); await until(() => w.started().length === 2, 'the command'); assert.deepEqual(w.started(), ['1', 'none']); assert.ok(!fs.existsSync(ran)); assert.equal(fs.readFileSync(ran + '.env', 'utf8').trim(), 'key=.'); // the owner's own git setup still counts, without the app's keys
+});
+test('the card says which repo it is, and a repo that changed is refused', async t => {
+  const w = kites('moved', 'launch: true\n'); t.after(w.end); const L = w.make(), seen = await w.seen(L), p = { ...w.p, repo: 'example/other' }; assert.equal(seen.repo, 'example/kites'); await assert.rejects(L.start(p, seen), /repo changed since you looked. It is example\/other now/); assert.equal(L.view().runs.length, 0);
+  await L.start(w.p, seen); await settled(L, 'ended'); assert.equal((await L.look(w.p, true)).wasRepo, ''); assert.deepEqual([(await L.look(p, true)).repo, (await L.look(p, true)).wasRepo], ['example/other', 'example/kites']);
+  for (const repo of ['../x', 'example/..', 'a/b/c']) assert.match((await L.look({ ...w.p, repo }, true)).why, /cannot be read/);
+});
+test('the chief of staff can read a product whose launch state is not known', async t => {
+  const w = kites('dark', 'launch: true\n'); t.after(w.end); const read = (p, more) => makeChief({ ...cfg, data: path.join(box, 'chief-dark') }, { state: async () => ({ products: [{ ...w.p, useCases: [], milestones: [], commits: [], hosts: [], ...p }], chats: [], decisions: [], topics: [] }) }, null, { view: () => ({}) }, { tools: () => ({}) }, null, null, null, null, w.make(more)).reads.read_product[2]({ product: 'dark' });
+  for (const [x, why] of [[await read({ repo: '' }), /not on GitHub/], [await read({}, { newest: async () => ({ commit: w.first, branch: 'main', get at() { throw new Error('x'); } }) }), /could not be read/]]) { const { launch } = JSON.parse(x); assert.deepEqual([launch.state, launch.notOnlineYet], ['Unknown', []]); assert.match(launch.why, why); }
+});
+test('an agent can ask for a launch, and only the owner\'s press in the page starts it', async t => {
+  const w = kites('askme', 'launch: echo ran >> OUT; echo a line of its screen; exit 1\n', { remote: 'https://github.com/example/kites.git' }), data = path.join(box, 'data-askme'), lead = 'k'.repeat(48); t.after(w.end);
+  fs.mkdirSync(data); fs.writeFileSync(path.join(data, 'drive.json'), JSON.stringify({ runs: [], own: { 'src-askme': { key: lead } } })); fs.writeFileSync(path.join(data, 'chief.json'), JSON.stringify({ messages: [{ id: 'aaaaaaaa', t: 'aaaaaaaa', at: 1, ask: 'Launch it', text: 'Ready.', actions: ['act1', 'act2'] }], actions: [{ id: 'act1', kind: 'launch', product: 'src-askme', title: 'Kites', text: 'Newest', state: 'waiting', result: '' }, { id: 'act2', kind: 'launch', product: 'gone', title: 'Gone', text: 'Newest', state: 'waiting', result: '' }] }));
+  const s = makeServer({ ...cfg, hide: fs.readdirSync(box).filter(x => x !== 'src-askme'), data }, { launch: w.parts }); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close());
+  const port = s.address().port, origin = `http://127.0.0.1:${port}`, state = async (h = {}) => JSON.parse((await get(port, '/api/state', h)).body), { token } = await state(), ok = { origin, 'x-ade-token': token }, p = 'src-askme';
+  const call = async (name, args) => (await (await post(port, '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } })).json()).result;
+  const r = await call('propose_launch', { product: p }); assert.match(r.content[0].text, /Nothing starts until they press/); await call('propose_launch', { product: p }); assert.ok((await call('propose_launch', { product: p, commit: w.first })).isError);
+  const { asks, runs } = (await state()).launch; assert.equal(asks.length, 1); assert.match(asks[0].by, /^The session "/); assert.equal(runs.length, 0);
+  assert.equal((await get(port, `/api/launch?p=${p}`)).status, 403); const x = JSON.parse((await get(port, `/api/launch?p=${p}`, { 'x-ade-token': token })).body), seen = { repo: x.repo, commit: x.commit, command: x.command, dir: x.dir };
+  assert.equal((await post(port, '/api/launch/drop', { id: asks[0].id }, { origin })).status, 403); assert.equal((await post(port, '/api/launch/drop', { id: asks[0].id }, ok)).status, 200); assert.equal((await state()).launch.asks.length, 0);
+  const led = await post(port, '/agent', { cmd: 'launch' }, { authorization: `Bearer ${lead}` }); assert.equal(led.status, 200); assert.match(await led.text(), /Nothing starts until they press/); const byLead = (await state()).launch; assert.deepEqual([byLead.asks.length, byLead.runs.length], [1, 0]); assert.match(byLead.asks[0].by, /^The .*lead$/); assert.equal((await post(port, '/agent', { cmd: 'launch' }, { authorization: `Bearer ${'x'.repeat(48)}` })).status, 401); await post(port, '/api/launch/drop', { id: byLead.asks[0].id }, ok);
+  await call('propose_launch', { product: p }); const body = { p, ask: (await state()).launch.asks[0].id, seen };
+  assert.equal((await post(port, '/api/launch', body)).status, 403); assert.equal((await post(port, '/api/launch', body, { ...ok, origin: 'http://evil.example' })).status, 403); assert.equal((await post(port, '/api/launch', body, { origin })).status, 403); assert.deepEqual(w.started(), []);
+  const a = await post(port, '/api/launch', body, ok); assert.equal(a.status, 200, await a.text()); await until(() => w.started().length, 'the command'); const after = (await state()).launch; assert.equal(after.asks.length, 0); assert.match(after.runs[0].by, /^The session "/); assert.equal((await state()).terms[0].name, 'Launch src-askme');
+  await until(async () => (await state()).launch.runs[0].state === 'failed', 'the server to follow it by itself'); assert.deepEqual((await state()).launch.runs[0].lines, []); assert.ok((await state(ok)).launch.runs[0].lines.includes('a line of its screen')); // what a terminal showed needs the page's token
+  const acted = async (id, seen) => { assert.equal((await post(port, '/api/act', { id, send: true, seen }, ok)).status, 200); return (await state()).chief.actions.find(a => a.id === id); }; assert.match((await acted('act1', { ...seen, command: 'other' })).result, /command changed/); assert.equal((await acted('act1', seen)).state, 'sent'); assert.equal((await state()).launch.runs[1].by, 'Chief of staff'); assert.equal((await acted('act2', seen)).result, 'No such product.');
+  // The chief of staff prepares the same thing, and it waits too
+  const acts = []; const L = { ready: async () => ({ text: 'Newest', later: false }), start: async (...z) => { acts.push(z); return 'Started.'; } }, fake = path.join(box, 'launch-claude'), go = path.join(box, 'launch-go'); fs.writeFileSync(fake, '#!/bin/sh\ncat >/dev/null\nwhile [ ! -e "${0%claude}go" ]; do sleep 0.05; done\necho \'{"type":"result","result":"Ready."}\'\n', { mode: 0o755 });
+  const P = { id: 'a', name: 'A' }, C = makeChief({ ...cfg, claude: fake, data: path.join(box, 'chief-launch') }, { state: async () => ({ products: [P], chats: [] }) }, null, null, { tools: () => ({}) }, null, makeTraces({ ...cfg, data: path.join(box, 'chief-launch') }), null, null, L);
+  const mid = C.ask('Put A online', '', 1), conf = JSON.parse(fs.readFileSync(path.join(box, 'chief-launch', `tools-${mid.slice(0, 8)}.json`))), key = conf.mcpServers.ade.headers.Authorization.slice(7);
+  await C.mcp(key, { id: 1, method: 'tools/call', params: { name: 'propose_launch', arguments: { product: 'a' } } }); const act = C.view().actions[0]; assert.deepEqual([act.kind, act.state, acts.length], ['launch', 'waiting', 0]); await C.act(act.id, true, undefined, { commit: 'c' }); assert.deepEqual(acts, [[P, { commit: 'c' }, 'Chief of staff']]); assert.equal(C.view().actions[0].state, 'sent'); fs.writeFileSync(go, ''); await until(() => !C.view().messages[0].busy, 'the answer');
+});
+
 test('the code of the page itself has no mistakes that stop it from loading', () => {
   for (const f of ['app.js', 'diagram.js', 'terminal.js']) { const copy = path.join(box, f.replace('.js', '.mjs')); fs.copyFileSync(path.join(import.meta.dirname, f), copy); const r = spawnSync(process.execPath, ['--check', copy], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); }
 });
@@ -510,4 +653,97 @@ test('the map joins sessions, threads and topics only where a record does', () =
   assert.ok(has('t:c:x', 'c:c1', 'read') && has('t:c:x', 'c:c2', 'drafted') && has('c:c1', 'c:c2', 'wrote') && has('p:a', 't:c:x', 'in')); assert.ok(has('c:c1', 'o:a|Sign-in', 'covered') && has('c:gone', 'o:a|Sign-in', 'covered')); // two sessions meet at one topic
   assert.ok(has('t:c:x', 'o:|Not sorted yet', 'covered')); assert.ok(!M.nodes.some(n => n.id === 'c:mem' || n.id === 'c:old')); // a thread's own session is the thread, and old ones stay out
   assert.deepEqual(M.nodes.find(n => n.id === 't:c:x').turns[0].looked.map(x => x.what), ['Chat one', 'login', '', '']); assert.ok(!connect({ s, threads: [], know }, 'b').nodes.some(n => n.p === 'a')); assert.equal(productOf('pr:a|1', s), 'a'); assert.equal(productOf('', s), '');
+});
+
+test('a past topic shows only what a record ties to it, and its exact words, for listed chats only', async t => {
+  const root = path.join(box, 'past'), repo = path.join(root, 'tripsplit'), chats = path.join(box, 'past-chats'), db = path.join(box, 'past.db'), at = m => new Date(Date.now() - 864e5 + m * 60_000).toISOString(), key = 'ghp_' + 'A1b2'.repeat(9);
+  let clock = at(-10); const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_DATE: clock, GIT_COMMITTER_DATE: clock } }), put = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s); };
+  put(path.join(repo, 'README.md'), '# Tripsplit'); execFileSync('git', ['init', '-q', repo]); git('add', '.'); git('commit', '-qm', 'Start'); let n = 0;
+  const say = (m, type, content, more = {}) => line(type, content, { uuid: 'u' + ++n, timestamp: at(m), cwd: repo, ...more }), you = (m, s, more) => say(m, 'user', s, { origin: { kind: 'human' }, ...more }), it = (m, s) => say(m, 'assistant', [{ type: 'text', text: s }]);
+  const tool = (m, name, input, got, r = {}) => [say(m, 'assistant', [{ type: 'tool_use', id: 't' + n, name, input }]), say(m, 'user', [{ type: 'tool_result', tool_use_id: 't' + (n - 1), content: got, ...(r.bad && { is_error: true }) }], { toolUseResult: r })];
+  const write = (m, f, s) => { put(path.join(repo, f), s); return tool(m, 'Write', { file_path: path.join(repo, f), content: s }, 'PRIVATE OUTPUT', { type: 'create' }); }, commit = (m, words, ...F) => { clock = at(m); git('add', ...F); return tool(m, 'Bash', { command: `git add ${F} && git commit -q -m "${words}"` }, git('commit', '-q', '-m', words)); }; // prints nothing, as most real ones do
+  const shell = (m, f, s) => { put(path.join(repo, f), s); return tool(m, 'Bash', { command: `python3 change.py ${f}` }, ''); };
+  const L = [you(0, 'who gets the extra cent'), it(1, `Whoever paid. The key is ${key}.`), write(2, 'mockups/cents.html', '<p>'), shell(2, 'mockups/cents.html', '<p>edited'), shell(2, 'mockups/cents.png', 'PNG'), write(2, 'product/decisions/0001-cents.md', '# Whoever paid keeps the cent\n\nStatus: Accepted\n'), commit(3, 'Keep the cent with whoever paid', '.'),
+    you(4, '<system-reminder>PRIVATE NOTE</system-reminder>'), you(4, '<hc from="wQ:p1">PRIVATE OTHER AGENT</hc>'), it(4, 'Told it.'), you(4, 'Another Claude session sent a message:\nPRIVATE TEAMMATE', { origin: undefined }), you(4, 'PRIVATE UNKNOWN', { origin: undefined }), you(5, 'build it'), write(6, 'src/split.js', '1'), you(10, 'now an export'), commit(11, 'Split the cost', 'src/split.js'), write(12, 'src/export.js', '1'), commit(13, 'Export a trip', '.'), tool(14, 'Bash', { command: 'gh pr create' }, 'https://github.com/example-studio/tripsplit/pull/7'), tool(15, 'Bash', { command: 'gh pr create && gh pr list' }, 'https://github.com/example-studio/tripsplit/pull/8 https://github.com/example-studio/tripsplit/pull/3'), write(16, 'notes.md', 'mine'), line('attachment', '', { uuid: 'q', timestamp: at(17), attachment: { type: 'queued_command', prompt: 'PRIVATE PEER', origin: { kind: 'peer' } } }), you(20, 'yes'), you(20.5, 'yes')].flat();
+  clock = at(30); put(path.join(repo, 'notes.md'), 'someone else wrote this'); git('add', '.'); git('commit', '-qm', 'Other notes');
+  const slug = repo.replace(/[^A-Za-z0-9]/g, '-'); put(path.join(chats, slug, 'closed.jsonl'), L.join('\n')); put(path.join(chats, slug, 'unlisted.jsonl'), L.join('\n')); put(path.join(chats, slug, 'open.jsonl'), [you(0, 'which colour'), it(1, 'Green.')].join('\n'));
+  const { DatabaseSync } = await import('node:sqlite'), D = new DatabaseSync(db), ins = (t, ...v) => D.prepare(`insert into ${t} values (${v.map(() => '?')})`).run(...v);
+  D.exec('create table sessions(id, project, ai_title, title); create table topics(id, session_id, name, summary); create table threads(id, topic_id, title, summary, takeaways); create table turns(id, ts, session_id, question); create table thread_turns(thread_id, turn_id); create table turn_gists(turn_id, ask, gist); create table breakdowns(turn_id, data)');
+  [['closed', 'who gets the extra cent', 0], ['closed', 'now an export', 10], ['gone', 'anything', 0], ['open', 'which colour', 0], ['closed', 'yes', 20.2]].forEach(([chat, q, m], i) => { ins('topics', i + 1, chat, 'Topic ' + (i + 1), 'Ended ' + key); ins('threads', i + 1, i + 1, 'Thread', 'About it', '[]'); ins('turns', i + 1, at(m), chat, q); ins('thread_turns', i + 1, i + 1); });
+  for (const c of ['closed', 'gone', 'open']) ins('sessions', c, slug, c, ''); ins('turns', 9, at(5), 'closed', 'build it'); ins('thread_turns', 1, 9); ins('breakdowns', 1, JSON.stringify({ decisions: [{ text: 'Whoever paid', by: 'user' }] })); D.close();
+  const own = { ...cfg, root, chats, topicsDb: db, data: path.join(box, 'past-data') }, src = makeSources(own), state = await src.state(); state.chats.push({ id: 'open', p: 'tripsplit', name: 'Open chat', at: Date.now(), dir: repo }); const P = makePast(own, { state: async () => state });
+  const one = await P.about('1'), two = await P.about('2'), names = L => L.map(x => x.text).sort();
+  assert.deepEqual(names(one.commits), ['Keep the cent with whoever paid', 'Split the cost']); assert.deepEqual(names(one.later.commits), ['Export a trip']); // the second was made in the other topic, and is the first to hold a file written in this one
+  assert.deepEqual(one.files.map(f => f.file), ['mockups/cents.png', 'mockups/cents.html', 'product/decisions/0001-cents.md', 'src/split.js']); assert.deepEqual(one.decisions, [{ i: 0, title: 'Whoever paid keeps the cent', status: 'accepted', names: '', related: false }]);
+  assert.deepEqual([one.prs.length, one.later.prs.map(x => x.n), two.prs.map(x => x.n), two.decisions.length], [0, [7], [7], 0]); assert.ok(names(two.commits).includes('Export a trip') && !names(two.commits).includes('Keep the cent with whoever paid'));
+  const x = await P.exchange('closed', one.said[0].id); assert.equal(x.L[0].asked, 'who gets the extra cent'); assert.match(x.L[0].said, /Whoever paid\. The key is \[left out/); assert.equal(x.L[1].other, true); // the message after it is another agent's
+  const all = JSON.stringify([one, two, x, await P.exchange('closed', ''), await P.tell('1')]); for (const no of [key, 'PRIVATE']) assert.ok(!all.includes(no), no);
+  assert.equal((await P.about('5')).said[0].id, ''); assert.deepEqual((await P.about('5')).commits, []); // "yes" twice within a minute is unclear
+  assert.deepEqual(await P.about('3'), { gone: true }); assert.equal((await P.exchange('gone', '')).gone, true); assert.match((await P.exchange('open', (await P.about('4')).said[0].id)).L[0].said, /Green/); assert.equal((await P.about('1-0')).said[0].id, one.said[0].id);
+  for (const id of ['unlisted', '../closed', `${slug}/closed`, '']) assert.equal(await P.exchange(id, ''), null); await assert.rejects(P.tell('unlisted'), /No such/);
+  assert.ok(!JSON.stringify(two).includes('notes')); assert.equal(match([{ key: 'ok now delete it', at: 0 }], { q: 'ok', at: 0 }), null); // the same path with other content, and a message that only starts the same
+  assert.match(JSON.parse(await P.tell('1')).said[0].agent, /Whoever paid/); assert.equal(match([{ key: 'same words', at: 0 }], { q: 'same words', at: 9e6 }), null); assert.equal(hide('See https://github.com/Example-Studio1/tripsplit/pull/7 in ~/Code/a.md'), 'See https://github.com/Example-Studio1/tripsplit/pull/7 in a.md');
+  const s = makeServer(own); await new Promise(r => s.listen(0, '127.0.0.1', r)); t.after(() => s.close()); const port = s.address().port, { token } = JSON.parse((await get(port, '/api/state')).body), ok = { 'x-ade-token': token };
+  for (const u of ['/api/record?id=1', '/api/exchange?chat=closed']) { assert.equal((await get(port, u)).status, 403); assert.equal((await get(port, u, { ...ok, 'sec-fetch-site': 'cross-site' })).status, 403); assert.equal((await get(port, u, ok)).status, 200); }
+  assert.equal((await get(port, '/api/exchange?chat=unlisted', ok)).status, 404); const pic = (q, t = token) => get(port, `/past-picture?${q}&t=${t}`), shown = await pic('id=1&n=0'); assert.deepEqual([shown.status, shown.body], [200, 'PNG']);
+  for (const q of ['id=1&n=1', 'id=1&n=99', 'id=1&n=-1', 'id=1&n=__proto__', 'id=unlisted&n=0']) assert.equal((await pic(q)).status, 404, q); assert.equal((await pic('id=1&n=0', 'wrong')).status, 403); assert.equal((await get(port, '/past-picture?id=1&n=0')).status, 403); // a page or code, not a picture, or nothing listed
+  for (const u of ['/api/past', '/api/state']) { const { body } = await get(port, u); assert.ok(body.includes('Ended') && !body.includes('"q"') && !body.includes(key)); }
+});
+
+test('a quiet commit in a working copy that is gone is still found, and nothing that only looks alike is', async t => {
+  const root = path.join(fs.realpathSync(box), 'quiet'), repo = path.join(root, 'tripsplit'), chats = path.join(box, 'quiet-chats'), bin = path.join(box, 'quiet-bin'), calls = path.join(box, 'quiet-calls'), look = path.join(repo, '.worktrees/look'), side = path.join(root, 'side'), t0 = Math.floor(Date.now() / 1000) * 1000 - 864e5, at = m => new Date(t0 + m * 60_000).toISOString();
+  const put = (f, s, more) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s, more); }, git = (m, dir, ...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...a], { encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_DATE: at(m), GIT_COMMITTER_DATE: at(m) } });
+  put(path.join(repo, 'README.md'), '# Tripsplit\n\n## Pictures\n\n`ledger.html`\n'); put(path.join(repo, 'docs/DECISIONS.md'), '# Decisions\n\n## D-1: Use the ledger\n\nStatus: Accepted\n\n### Why\n\n`ledger.html` reads best.\n\n## D-2: Ask for names\n\nNot `old-ledger.html`.\n\n## D-3: Later\n\n`notes.html` and `same.html`\n'); git(-9, root, 'init', '-q', repo); git(-9, repo, 'add', '.'); git(-9, repo, 'commit', '-qm', 'Start');
+  git(-9, repo, 'worktree', 'add', '-qb', 'look', look); git(-9, repo, 'worktree', 'add', '-qb', 'side', side);
+  let n = 0; const say = (m, type, content, cwd, more) => line(type, content, { uuid: 'q' + ++n, timestamp: at(m), cwd, ...more }), you = (m, s) => say(m, 'user', s, repo, { origin: { kind: 'human' } }), tool = (m, cwd, name, input, r = {}) => [say(m, 'assistant', [{ type: 'tool_use', id: 'q' + n, name, input }], cwd), say(m, 'user', [{ type: 'tool_result', tool_use_id: 'q' + (n - 1), content: '', ...(r.bad && { is_error: true }) }], cwd, { toolUseResult: r })];
+  const write = (m, dir, f) => { put(path.join(dir, f), 'first ' + f); return tool(m, repo, 'Write', { file_path: path.join(dir, f), content: 'first ' + f }, { type: 'create' }); }, commit = (m, dir, f, words, cmd, cwd = dir, r) => { put(path.join(dir, f), 'edited ' + f); git(m, dir, 'add', f); git(m, dir, 'commit', '-qm', words); return tool(m, cwd, 'Bash', { command: cmd }, r); };
+  const more = '\n## D-4: Keep the ledger\n\nStatus: Accepted\n\n`ledger.html` it is.\n'; fs.appendFileSync(path.join(look, 'docs/DECISIONS.md'), more); git(1, look, 'add', 'docs');
+  const L = [you(0, 'show me a ledger'), write(1, look, 'ux/ledger.html'), write(1, look, 'ux/notes.html'), write(1, look, 'ux/same.html'), write(1, look, 'ux/taken.html'), write(1, side, 'ux/side.html'), you(10, 'save it'),
+    commit(11, look, 'ux/ledger.html', 'Add the ledger\n\nAnd more.', `cd ${look} && git add -A && git commit -q -m "$(cat <<'EOF'\nAdd the ledger\n\nAnd more.\nEOF\n)" && git push`, repo, { bad: true }), // the push failed, the commit did not
+    commit(12, side, 'ux/notes.html', 'Other notes', 'git commit -qm "Other notes"'), commit(13, side, 'ux/side.html', 'From the side', 'MSG="From the side"\ngit commit -q -m "$MSG"'), commit(14, look, 'ux/same.html', 'Tidy', 'git commit -qm Tidy')].flat();
+  git(14, side, 'commit', '-q', '--allow-empty', '-m', 'Tidy'); // two commits fit the same words and seconds
+  put(path.join(look, 'ux/taken.html'), 'someone else'); git(15, look, 'add', '.'); git(15, look, 'commit', '-qm', 'By hand'); L.push(...commit(16, look, 'ux/taken.html', 'Touch it again', 'git commit -qm "Touch it again"')); // the first commit after the write was not this chat's
+  git(20, repo, 'worktree', 'remove', '--force', look); fs.appendFileSync(path.join(repo, 'docs/DECISIONS.md'), more); git(21, repo, 'commit', '-qam', 'Bring it in'); const file = path.join(chats, 'x/long.jsonl'); put(file, L.join('\n'));
+  put(path.join(bin, 'gh'), `#!/bin/sh\necho "$2" >> '${calls}'\ncase "$2" in */commits/*) echo '[{"html_url":"https://github.com/example-studio/tripsplit/pull/4","title":"Ledger","state":"open","created_at":"2026-01-02T03:04:05Z"}]';; *) exit 1;; esac\n`, { mode: 0o755 });
+  const was = process.env.PATH; process.env.PATH = bin + path.delimiter + was; t.after(() => { process.env.PATH = was; });
+  const few = [...Array(8).keys()].map(i => { put(path.join(chats, 'x', `c${i}.jsonl`), you(0, 'hello')); return { id: 'c' + i, chat: 'c' + i, p: 'tripsplit', at: t0, threads: [{ turns: [{ at: t0, q: 'hello' }] }] }; });
+  const state = { products: [{ id: 'tripsplit', dir: repo, repoDir: repo, sub: '', repo: 'example-studio/tripsplit', choices: [], prs: [] }], chats: [], decisions: [], outcomes: [], topics: [{ id: '1', chat: 'long', p: 'tripsplit', at: t0, threads: [{ turns: [{ at: t0, q: 'show me a ledger' }] }] }, ...few] }, P = makePast({ ...cfg, root, chats }, { state: async () => state });
+  const r = await P.about('1'); assert.deepEqual(r.commits.map(k => k.text), ['From the side', 'Add the ledger']); assert.deepEqual(r.files.map(f => f.file), ['ux/side.html', 'ux/ledger.html']); assert.deepEqual(r.prs.map(x => x.n), [4]);
+  assert.deepEqual(r.later.commits.map(k => k.text).sort(), ['Other notes', 'Touch it again']); assert.deepEqual(r.decisions.map(d => [d.title, d.file, d.status, d.names, d.related]), [['D-1: Use the ledger', 'docs/DECISIONS.md', 'accepted', 'ledger.html', true], ['D-4: Keep the ledger', 'docs/DECISIONS.md', 'accepted', 'ledger.html', false]]); assert.match(r.decisions[0].text, /reads best\.$/); // only the second was written in a commit of this topic
+  const own = { ...state, products: [{ ...state.products[0], choices: entries('docs/DECISIONS.md', fs.readFileSync(path.join(repo, 'docs/DECISIONS.md'), 'utf8')).map(e => ({ file: 'docs/DECISIONS.md', ...e })) }] }, q = await makePast({ ...cfg, root, chats }, { state: async () => own }).about('1'); assert.deepEqual(q.decisions.map(d => [d.i, d.related, d.names]), [[0, true, 'ledger.html'], [3, false, 'ledger.html']]); // the product's own are held to the same rule
+  const before = fs.readFileSync(calls, 'utf8'); fs.appendFileSync(file, '\n' + you(30, 'and now')); await P.about('1'); assert.equal(fs.readFileSync(calls, 'utf8'), before); assert.ok(before); // the chat grew, and GitHub was not asked again
+  assert.ok((await Promise.all(few.map(x => P.about(x.id)))).every(x => x.said[0].id)); // more chats at once than are kept
+  assert.deepEqual(commitsIn(`git -C '/a b/c' commit --amend -qam 'One' ; cd sub; git commit -q -F - <<'EOF'\nTwo\n\ngit commit -m no\nEOF\ncd $X && git commit --no-edit`, '/w'), [{ dir: '/a b/c', text: 'One' }, { dir: '/w/sub', text: 'Two' }, { dir: '', text: '' }]);
+  assert.deepEqual(entries('docs/adr/7.md', '# Use D1\n\n## Why\n\nFree').map(e => [e.title, e.text]), [['Use D1', '## Why\n\nFree']]); assert.deepEqual(entries('docs/setup.md', '## D1 setup\n\nledger.html'), []);
+});
+
+test('only what the person typed is shown as their words, even when a program writes as them', async () => {
+  const file = path.join(box, 'typed.jsonl'), look = '[The person is looking at: Topic in Tripsplit: Cents. Its ID: 7. Today is Fri Jan 02 2026]\n\n', task = brief({ name: 'Tripsplit' }, { goal: 'Ship it', limits: '' }, { title: 'Round', text: 'Round it' }, 'r1');
+  const no = ['<wake reason="mention">\n<message>PRIVATE</message>\n</wake>', '<hc>PRIVATE</hc>', '<pasted_content id="1">\n<hc from="t9">PRIVATE</hc>', '<artifact-view-context artifact="a">{}</artifact-view-context>\n\n<wake>PRIVATE</wake>', task, 'You are the lead for one project in Tripsplit: Cents. You talk with the owner about this project only', 'You are the strategy lead for Tripsplit. You talk with the owner about who it is for'];
+  const yes = [['<artifact-view-context artifact="a">\n{"x":1}\n</artifact-view-context>\n\njust merge it', 'just merge it'], [look + 'why is this here', 'why is this here'], [look + '[Earlier in this thread]\nPerson: a\nYou: b\n\n[Now]\nand now?', 'and now?'], ['<pasted_content id="1">my notes</pasted_content>', '<pasted_content id="1">my notes</pasted_content>'], ['You are the lead for me now', 'You are the lead for me now'], ['Your task: fix the rounding', 'Your task: fix the rounding'], ['<3 this', '<3 this']];
+  fs.writeFileSync(file, [...no, ...yes.map(x => x[0])].map((s, n) => line('user', s, { uuid: 'w' + n, origin: { kind: 'human' } })).join('\n')); const L = await scan(file);
+  assert.deepEqual(L.map(x => [x.asked, !!x.other]), [...no.map(() => ['', true]), ...yes.map(x => [x[1], false])]); assert.equal(match(L, { q: look + 'why is this here', at: L[0].at })?.asked, 'why is this here');
+});
+
+test('a topic of a whole company links to its repo, also when that repo names its contents with SHA-256', async t => {
+  const root = path.join(fs.realpathSync(box), 'firm'), repo = path.join(root, 'studio'), chats = path.join(box, 'firm-chats'), bin = path.join(box, 'firm-bin'), file = path.join(repo, 'plan.html'), t0 = Date.now() - 60_000, at = new Date(t0).toISOString(), git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...a]);
+  for (const d of [repo, path.join(chats, 'x'), bin]) fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 }); const was = process.env.PATH; process.env.PATH = bin + path.delimiter + was; t.after(() => { process.env.PATH = was; });
+  git('init', '-q', '--object-format=sha256'); git('remote', 'add', 'origin', 'https://github.com/example-studio/studio.git'); fs.writeFileSync(file, '<p>plan'); git('add', '.'); git('commit', '-qm', 'By hand');
+  fs.writeFileSync(path.join(chats, 'x/c.jsonl'), [line('user', 'plan it', { uuid: 'a', timestamp: at }), line('assistant', [{ type: 'tool_use', id: 'w', name: 'Write', input: { file_path: file, content: '<p>plan' } }], { timestamp: at, cwd: repo }), line('user', [{ type: 'tool_result', tool_use_id: 'w', content: '' }], { timestamp: at, toolUseResult: { type: 'create' } })].join('\n'));
+  const look = () => makePast({ ...cfg, root, chats, companies: { studio: 'Studio' } }, { state: async () => ({ products: [], chats: [], decisions: [], outcomes: [], topics: [{ id: '1', chat: 'c', p: 'studio', at: t0, threads: [{ turns: [{ at: t0, q: 'plan it' }] }] }] }) }).about('1');
+  const r = await look(); assert.deepEqual(r.files.map(f => f.file), ['plan.html']); assert.match(r.commits[0].url, /^https:\/\/github\.com\/example-studio\/studio\/commit\/[0-9a-f]{64}$/); assert.equal(r.commits[0].onlyHere, false);
+  git('remote', 'remove', 'origin'); const u = await look(); assert.deepEqual([u.commits[0].url, u.commits[0].onlyHere, u.files[0].onlyHere], ['', false, false]); // no known repo, so nothing is said about where it is
+});
+
+test('words from a chat or a repo cannot put code in the page', () => {
+  const src = fs.readFileSync(path.join(import.meta.dirname, 'app.js'), 'utf8'), part = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return src.slice(i, j); }, one = name => part(`const ${name} = `, '\n') + '\n', bad = `"><img src=x onerror=alert(1)><script>x</script>' " onmouseover="x [a](javascript:alert(1)) \`<svg onload=x>\` https://a.example/"onmouseover="x`;
+  const code = `let D = { now: 0, token: 'f00d', products: [], companies: {}, chats: [], decisions: [] }, V = { item: '' };\n${one('esc')}${part('// ---------- words', '// ---------- pieces')}${one('open')}${one('row')}${one('none')}${one('line1')}${one('resume')}${part('// ---------- what is on record behind a past topic', 'const ITEM = {')}const ITEM = {${part('  past(id) {', '  choice(id)')}}; return { came, saidRow, stands, recs, past: id => ITEM.past(id) };`, A = new Function(code)();
+  const md = `${bad}\n\n# ${bad}\n\n- ${bad}\n\n| ${bad} |\n|---|\n| ${bad} |\n\n> ${bad}?\n> 1. **${bad}** [y]\n\n\`\`\`\n${bad}\n\`\`\``, link = { url: bad, text: bad, title: bad, state: 'Open', n: 1, at: 0 };
+  A.recs['c|e'] = { at: Infinity, now: { name: bad, p: '', at: 0, id: 'e', L: [{ id: 'e', at: 0, asked: bad, said: md, other: false }, { id: 'f', at: 0, asked: '', said: md, other: 'unknown' }], before: bad, after: bad } };
+  const r = { decisions: [{ title: bad, file: bad, names: bad, text: md, status: 'accepted' }], prs: [link], commits: [link], files: [{ file: bad, url: bad }, { file: bad + '.png', url: '', picture: true }], later: { prs: [link], commits: [link] } }, at = { chat: 'c', p: '' }, html = [A.past('c|e')[1], A.came(r, '', bad), A.stands(r, { chat: 'c', p: '' }), A.saidRow({ chat: bad }, { at: 0, ask: bad, gist: bad }, { id: bad, words: bad }), A.saidRow({ chat: bad }, { at: 0, ask: bad, gist: bad }, { id: '' })].join('\n');
+  const d = { i: 0, title: 'Old rule', status: 'superseded', names: 'a.html', related: true }, f = { ...d, file: 'docs/adr/1.md', text: 'Words' }, no = { prs: [], commits: [], files: [], later: { prs: [], commits: [] } };
+  assert.equal(A.stands({ decisions: [d, f, { ...f, related: false }] }, at), ''); assert.match(A.stands({ decisions: [{ ...d, related: false }] }, at), /No longer holds/);
+  for (const x of [d, f]) assert.match(A.came({ ...no, decisions: [x] }, '', '1'), /No commits or files found.*<h3>Related decisions<\/h3>.*Old rule.*Names a\.html\. Not known to come from this\./s); assert.ok(!A.came({ ...no, decisions: [{ ...f, related: false }] }, '', '1').includes('Related'));
+  assert.ok(!A.came({ ...no, decisions: [], commits: [{ text: 'a', url: '' }] }, '', '1').includes('Only on')); assert.ok(A.came({ ...no, decisions: [], commits: [{ text: 'a', url: '', onlyHere: true }] }, '', '1').includes('Only on this computer'));
+  assert.ok(html.includes('&lt;script&gt;')); assert.ok(!/<(script|svg|iframe)\b|<img (?!alt=)|href="(?!https:\/\/)/i.test(html)); assert.ok(!/<[a-z][^<>]*"\s*on\w+="/i.test(html)); assert.ok(!/data-answer=/.test(html));
 });
