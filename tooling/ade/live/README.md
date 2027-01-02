@@ -93,6 +93,8 @@ Not connected yet: product bets, live hosting status, and in the inventory: cost
 
 - **Full width:** any open item can fill the page. A chat then shows its recent back and forth, and a question with numbered options becomes buttons that fill in the answer for you to send.
 - **Steps for you:** when an agent asks you to do something by hand, Claude turns that message into a checklist that stays put (`guides.mjs`). Commands and links are kept only if the agent wrote them. A question asked inside a step goes to a helper that can only search the web, so the agent's chat is left alone.
+- **Telling the agent:** when the steps are done, one button sends the message shown under it. A box to fill in appears only for something the agent asked you to send back. ___ in an older checklist becomes a named box if a step or the agent's message asks for it, and is dropped if not. If the chat is working, your message goes when it stops. If it has closed, the page says how to open it again.
+- **Steps the ADE can see:** a step that only asks for Keep going, a goal or a guardrail, and names one session, is marked done when that setting is on record, and says so. One that asks for anything else too, or is unclear, waits for your tick. Untick it and it stays unticked.
 - **Terminal:** the panel at the bottom runs real terminals through Herdr (`terminals.mjs`, `term_view.py`, `terminal.js`), so they outlive the page. It can also show an agent's own terminal. It needs `python3` and Herdr Core's `hc`. The display is xterm.js, copied into `vendor/`.
 - **Safety:** a terminal can do anything you can, so opening, reading and typing all need the page's token, and the app answers only this computer.
 

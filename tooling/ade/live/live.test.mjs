@@ -8,7 +8,7 @@ import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { makeEdits } from './edits.mjs';
 import { NOT_KNOWN, madeBy, makeOutside } from './outside.mjs';
 import { makeTerminals } from './terminals.mjs';
-import { forPhone, honest, looksLikeSteps, makeGuides } from './guides.mjs';
+import { forPhone, honest, looksLikeSteps, makeGuides, settingOf, told } from './guides.mjs';
 import { makeChief } from './chief.mjs';
 import { makeInbox, checked, waits } from './inbox.mjs';
 import { bars, doing, makeAgents } from './agents.mjs';
@@ -339,6 +339,48 @@ test('each copy of a repo says what state its work is in, and never calls it saf
   git(app, 'update-ref', 'refs/remotes/backup/stale', kept); const [away] = (await look()).lines; assert.deepEqual([away.state, away.absent], ['saved', true]);
   // Nothing is online at all
   const alone = path.join(root, 'alone'); execFileSync('git', ['init', '-q', '-b', 'main', alone]); commit(alone, 'One'); commit(alone, 'Two'); assert.deepEqual(brief((await readRepo({ ...P, dir: alone, repoDir: alone })).work), [['local', 'Two', 'main', 0, 2, 0, false]]);
+});
+const todo = (title, actions = [], more = {}) => ({ id: title, title, actions, commands: [], links: [], works: '', done: false, asks: [], ...more });
+test('a message to the agent asks only for what the agent really needs, in saved checklists too', () => {
+  const of = (tell, steps, source = '') => told({ title: 'Put it online', tell, steps, source }), site = [todo('Put the site online', ['Press Publish', 'Copy the address of the new site'])], on = [todo('Turn on Keep going', ['Open the Strategy session'])];
+  assert.deepEqual(of('Done, Keep going is on.', on), { tell: 'Done, Keep going is on.', facts: [] });
+  assert.deepEqual(of('Done, Keep going is on for the Strategy session. ___', on), { tell: 'Done, Keep going is on for the Strategy session.', facts: [] }); // stands alone
+  assert.deepEqual(of('Done. It took ___ minutes.', on), { tell: 'Done.', facts: [] }); // nothing asks for it
+  assert.deepEqual(of('Done, Keep going is on for ___', on, 'Please turn on Keep going.'), { tell: 'Done.', facts: [] }); // named in a step, but not asked for
+  assert.deepEqual(of('The site is online. The new address is ___.', site), { tell: 'The site is online.', facts: ['The new address'] });
+  assert.deepEqual(of('___ is the **address**, and the plan is ___', site, 'Tell me which plan you chose.'), { tell: 'Done: Put it online', facts: ['The address', 'The plan'] });
+  const make = facts => honest({ tell: 'Done.', facts, steps: [] }, 'Put it online, then send me\nthe address.').facts;
+  assert.deepEqual(make([{ name: 'The address of the new site', asked: 'send me the address' }, { name: 'How long it took', asked: 'tell me how long' }, { name: ' ', asked: 'send me' }]), ['The address of the new site']);
+  assert.deepEqual(told({ tell: 'Done.', facts: ['The address'], steps: [] }), { tell: 'Done.', facts: ['The address'] });
+});
+test('the last message goes only on the press: now, when a working chat stops, or not at all when the chat has closed', async () => {
+  const data = path.join(box, 'tell'), sent = [], list = id => ({ id, chat: id, name: 'Night shift', p: 'demo', at: 1, title: 'T', why: '', tell: 'Done. ___', next: [], source: '', steps: [todo('Turn it on', [], { done: true })] }); let says = '';
+  fs.mkdirSync(data); fs.writeFileSync(path.join(data, 'guides.json'), JSON.stringify({ list: ['a', 'b', 'c', 'd'].map(list), seen: {} }));
+  const open = () => makeGuides({ ...cfg, data }, {}, { sendTo: async (c, t) => { if (says) throw new Error(says); sent.push([c, t]); return 'Sent.'; } }, {}), G = open(), at = (id, g = G) => g.view().find(x => x.id === id);
+  await G.deliver(); assert.deepEqual(sent, []); assert.deepEqual([at('a').tell, at('a').facts], ['Done.', []]);
+  await G.finish('a', 'Done.'); assert.deepEqual(sent, [['a', 'Done.']]); assert.ok(at('a').sent); await assert.rejects(G.finish('a', 'Done.'), /already/);
+  says = 'That chat has closed.'; await assert.rejects(G.finish('b', 'Done.'), /closed/); assert.ok(!at('b').sent);
+  says = 'That chat is working right now.'; assert.match(await G.finish('c', 'Done, twice.'), /when it stops/); await G.finish('d', 'My own words'); await G.deliver(); assert.equal(at('c').waiting, 'Done, twice.'); assert.equal(sent.length, 1);
+  const H = open(); says = ''; await H.deliver(); await H.deliver(); assert.deepEqual(sent.slice(1), [['c', 'Done, twice.'], ['d', 'My own words']]); assert.equal(at('c', H).waiting, undefined); // kept over a restart, and sent once
+  says = 'That chat is working right now.'; await H.finish('b', 'My own words'); says = 'That chat has closed.'; await H.deliver(); assert.deepEqual([at('b', H).sent, at('b', H).tell, at('b', H).note], [0, 'My own words', says]); // closed while it waited: the words are kept
+});
+test('a step that only asks for a setting in the ADE is marked done when the setting is that way, once', () => {
+  const P = [{ id: 'demo', name: 'Demo' }, { id: 'kites', name: 'Kites' }], S = [{ p: 'demo', name: 'Strategy', on: true, goal: 'Ship it in May', limits: '' }, { p: 'demo', name: 'Main work', on: false, goal: '', limits: '' }, { p: 'kites', name: 'Strategy', on: false, goal: '', limits: '' }];
+  const ok = (title, actions, more) => settingOf({ p: 'demo' }, todo(title, actions, more), S, P)?.ok ?? null, nav = ['Open the Strategy session', 'Press the switch next to "Keep going"'];
+  assert.equal(ok('Turn on "Keep going" for the Strategy session', nav), true); assert.equal(ok('Turn Keep going on', nav), true); assert.equal(ok('Turn on Keep going for Main work'), false); assert.equal(ok('Turn off Keep going for Main work'), true); assert.equal(ok('Turn on Keep going for Strategy in Kites'), false);
+  for (const x of [['Turn on Keep going'], ['Turn on Keep going for Strategy and Main work'], ['Do not turn on Keep going for Strategy'], ['Turn on Keep going for Strategy and email Sam'], ['Turn on Keep going for Strategy', ['Pay for the plan']], ['Turn on Keep going for Strategy', [], { commands: ['ls'] }], ['Turn on Keep going for Strategy', [], { blocks: [{ type: 'answer', question: 'Q' }] }], ['Check Keep going for Strategy'], ['Set the goal of Strategy to Sell more']]) assert.equal(ok(...x), null, x[0]);
+  assert.equal(ok('Set the goal of Strategy to "Ship it in May"'), true); assert.equal(ok('Set the goal of Strategy to "Sell more"'), false); assert.equal(ok('Set a goal for Strategy'), false); // it had one before, so this one may be old
+  const data = path.join(box, 'sees'); fs.mkdirSync(data); fs.writeFileSync(path.join(data, 'guides.json'), JSON.stringify({ seen: {}, list: [{ id: 'g', chat: 'c', p: 'demo', name: 'N', at: 1, title: 'T', tell: 'Done.', next: [], source: '', steps: [todo('Turn on Keep going for Strategy'), todo('Set a goal for Main work'), todo('Add a guardrail for Main work'), todo('Buy a name')] }] }));
+  const G = makeGuides({ ...cfg, data }, {}, {}, {}), done = () => G.view()[0].steps.map(s => s.done); G.look(S, P); assert.deepEqual(done(), [true, false, false, false]); assert.equal(G.view()[0].steps[0].seen, 'Keep going is on for Demo: Strategy.');
+  S[1].goal = 'Sell kites'; S[1].limits = 'Spend nothing'; G.get('g').steps[0].done = false; G.look(S, P); assert.deepEqual(done(), [false, true, true, false]); // unticked by hand stays so
+});
+test('the last box of a checklist says what to press, and what happens when the chat works or has closed', () => {
+  const src = fs.readFileSync(path.join(import.meta.dirname, 'app.js'), 'utf8'), i = src.indexOf('const tellText = '), j = src.indexOf('const sayStep = ', i); assert.ok(i > 0 && j > i);
+  const draw = new Function('g', 'D', 'drafts', `const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';'), many = (n, w) => n + ' ' + w, when = () => 'just now';\n${src.slice(i, j)}\nreturn tellBox(g);`), g = { id: 'g', chat: 'c', name: 'Night <b>', tell: 'Done.', facts: [], steps: [{ done: true }] }, see = (more, state = 'Idle', drafts = {}, problems = []) => draw({ ...g, ...more }, { chats: state ? [{ id: 'c', state }] : [], problems }, drafts);
+  let h = see(); assert.match(h, /All steps done\. Let <b>Night &#60;b&#62;<\/b> know so it can carry on\./); assert.match(h, /Tell it I'm done/); assert.match(h, /class="said">Done\.</); assert.ok(!/<label|working right now/.test(h));
+  h = see({ facts: ['The address'] }, 'Idle', { 'g:The address': 'https://a.example', 'g:+': 'Thanks' }); assert.match(h, /<label>The address<textarea/); assert.match(h, /class="said">Done\.\nThe address: https:\/\/a\.example\nThanks</);
+  assert.match(see({}, 'Working'), /gets your message when it stops/); assert.match(see({ waiting: 'Done.', sent: 1 }, 'Working'), /Nothing more to do here.*by itself when it stops/s);
+  h = see({}, ''); assert.match(h, /This chat has closed.*claude --resume c/s); assert.ok(!/data-tellagent/.test(h)); assert.match(see({}, '', {}, [{ source: 'Open chats' }]), /data-tellagent/); // not read is not closed
 });
 test('a step keeps the picture it needs, and a phone link becomes a QR code unless it carries a secret', () => {
   const s = pictures => ({ steps: [{ commands: [], pictures, links: [{ url: 'https://a.example/t', label: 'T', phone: true }] }] }), files = [{ file: '/x/new.png', text: 'Open https://a.example/t' }, { file: '/x/old.png', text: '' }];
