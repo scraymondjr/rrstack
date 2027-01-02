@@ -107,7 +107,7 @@ findings:
 - no newer Claude review of it is waiting, running, or failed
 - every changed path passes the low-risk path check, counting both sides of a rename
 
-Anything else, `medium` included, stays open for the owner. The job summary of the `merge-gate` run says why. A skipped review, such as when the secret is missing, is not an approval.
+The gate leaves anything else open, `medium` included. The agent that carries it may then merge a `medium` one by the rule in `AGENTS.md`. A `high` one waits for the owner. The job summary of the `merge-gate` run says why. A skipped review, such as when the secret is missing, is not an approval.
 
 The gate reads the verdict from the artifact of a `claude-review` run, never from a comment. It accepts only runs that used the workflow file on `main`, so a pull request cannot approve itself by editing a workflow. The merge names the reviewed commit, so a later push makes it fail.
 
