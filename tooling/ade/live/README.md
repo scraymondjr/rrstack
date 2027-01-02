@@ -109,10 +109,10 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 **A past topic or decision** says what it was and how it ended, what came of it, and what was said (`past.mjs`). Press an exchange to read it in full, with the messages around it. This works for closed chats too.
 
 - **Links come from records:** a commit or pull request command the chat ran, a file it wrote that is in a commit, or a written decision that names one of these. A commit that printed nothing is found by its first line, its repo and the seconds it ran in. If two fit, neither is shown.
-- **Written decisions:** besides the product's own, a decision in any tracked Markdown file counts, such as `## D-7: ...`. The page says which file or commit it names. A later decision can name an older file, so read it as related, not always as a result.
+- **Written decisions:** besides the product's own, a decision in any tracked Markdown file counts, such as `## D-7: ...`. It came of the topic when its entry was added or changed in one of the topic's commits. One that only names a file or commit is under **Related decisions**.
 - **Not sure:** anything known only to come from the same chat is under **Later in the same chat**.
 - **Finding the exact message:** the saved topic is matched to the chat by time and words together. When more than one message fits, or none, the page shows only the summary.
-- **Private:** a chat's file is read on the server when you open a page, and only for chats the app lists. Tool output, messages from other agents, messages with no record of who wrote them, and anything that looks like a secret are left out.
+- **Private:** a chat's file is read on the server when you open a page, and only for chats the app lists. Tool output, messages from other agents, messages a program wrote, messages with no record of who wrote them, and anything that looks like a secret are left out.
 
 **Ask about this**, at the top of every page and opened item, starts a thread about what you are looking at. So does typing in the box at the bottom.
 
