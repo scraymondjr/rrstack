@@ -43,13 +43,27 @@ When an agent's pull request has passed every check, a Claude that did not write
   - workflows, every file they run, install hooks, and test and lint setup
   - sign-in, permission, encryption and secret modules, and security rules
   - rules for agents, and the ADE's own code that decides, merges, launches or removes
-  - links to other files or repos, hidden characters, keys, and anything that cannot be read in full
+  - links to other files or repos, hidden characters, keys, and anything that cannot be read in full or is longer than the reviewer can take
 - **Signs are questions.** Words such as "token", "delete" or "payment", a role check, saving a file, or text aimed at a reviewer do not decide alone. The reviewer says for each file and line whether the danger is real, and why. One it finds real, is not sure of, or leaves out makes the change high.
 - **The page shows both:** the facts, and each sign with its answer. When a fact decides, the reviewer is not asked, so there are no answers.
 - **The reviewer can raise a risk** without any sign. Unsure counts as high, and so does a review that fails.
 - **The repo's own rules win.** They are read from the main branch, never from the pull request. If `AGENTS.md`, `CLAUDE.md`, `REVIEW.md`, `CONTRIBUTING.md` or `GOVERNANCE.md` leaves merging to a person, or GitHub wants an approval, it would ask you.
 - **Going online on merge is high too:** `launch: on merge`, or an `online` address or `builds` without a launch command, in `product/product.yaml`; a workflow that deploys after a merge, itself or through a script; a workflow that calls one in another repo, which is not read; or hosting that nothing explains, found by its file or by the name of a check such as Vercel.
-- **What it can miss:** a danger with no fact and no sign is left to the reviewer, which reads the whole change but cannot run it.
+- **Not known** is shown instead of a risk while the repo's rules cannot be read.
+
+### Not covered yet
+
+Settle each of these before merging is turned on. While the ADE only shows what it would do, they can make a risk wrong, and nothing more.
+
+- **Files the rules lean on are not facts themselves:** the key patterns in `inventory.mjs`, the settings passed to Claude (`KEEP_ENV`) in `chief.mjs`, the check results in `sources.mjs`, a new route or tool that calls `drive.reviewed`, and the tests of these rules.
+- **Facts can be hidden** by comment tricks, or by putting live code under `tests/` or `examples/`. Words in it still raise signs.
+- **Other languages:** the code patterns are mostly for JavaScript, SQL and shell commands. Other languages are covered thinly.
+- **Text aimed at the reviewer** is a sign, so it is cleared by the same model it tries to steer.
+- **The moment of merging:** the commit, checks, approval and rules are not read again right then.
+- **Skipped checks** count as passed.
+- **Pictures** are never looked at.
+- **Repeated feedback:** an agent that gets its problems back again and again can learn what gets past the reviewer.
+- **Anything else** with no fact and no sign is left to the reviewer, which reads the whole change but cannot run it.
 
 ## Where things come from
 

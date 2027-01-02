@@ -39,7 +39,7 @@ Also checked, because they were rated by hand or were on the earlier list:
 | [ADE: open a step's link in a normal tab, so the page keeps its layout](https://github.com/scraymondjr/rrstack/pull/97) | 0 | 3 | Asks you | Low, would merge | Low |
 | [ADE: show what is really running on a product's System page](https://github.com/scraymondjr/rrstack/pull/96) | 0 | 2 | Asks you | High, would go back to the agent first |  |
 | [ADE: threads, so questions about a thing stay off its page](https://github.com/scraymondjr/rrstack/pull/95) | 0 | 2 | Asks you | High, would go back to the agent first |  |
-| [Separate logical architecture from deployment diagrams](https://github.com/scraymondjr/rrstack/pull/83) | 1 | 21 | Asks you | High, would ask you | High |
+| [Separate logical architecture from deployment diagrams](https://github.com/scraymondjr/rrstack/pull/83) | 2 | 21 | Asks you | High, would ask you | High |
 | [Use the automatic review and merge in your other repos](https://github.com/scraymondjr/rrstack/pull/72) | 1 | 16 | Asks you | High, would ask you | High |
 | [Log the first automatic merge test](https://github.com/scraymondjr/rrstack/pull/70) | 0 | 0 | Asks you | Low, would merge | Low |
 | [Review pull requests automatically and merge the low-risk ones](https://github.com/scraymondjr/rrstack/pull/57) | 1 | 7 | Asks you | High, would ask you | High |
@@ -299,7 +299,7 @@ Also checked, because they were rated by hand or were on the earlier list:
 
 [Pull request](https://github.com/scraymondjr/rrstack/pull/83). **High**, would ask you. Rated by hand: high.
 
-- **Facts:** It changes the repo's own rules or automatic checks (tooling/app-factory/AGENTS.md)
+- **Facts:** It changes the repo's own rules or automatic checks (tooling/app-factory/AGENTS.md); Part of it could not be read (tooling/app-factory/docs/deployments.html)
 - **Signs:** 21, not asked about because a fact decides
 
 ### Use the automatic review and merge in your other repos
