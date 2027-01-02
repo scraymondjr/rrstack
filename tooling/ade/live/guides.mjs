@@ -39,15 +39,21 @@ export const drawQr = (url, once = false) => { if (!drawn.has(url)) drawn.set(ur
 export const bare = c => c.replace(/^(?:[ \t\r\n]|!|\$(?=[ \t]))+|[ \t\r\n]+$/g, '');
 const ODD = /(?![ \t])[\p{C}\p{Z}\p{DI}\u2800]/u; // control, hidden, and spaces that only look like one
 const BLOCK = /(?:^|[;&|({])\s*(?:if|then|elif|else|fi|for|while|until|do|done|case|esac)(?![^\s;&|()])/;
+const SHIFTS = /^(?:(?:cd|pushd|popd|export|unset|source|\.|alias|set|umask|exec|trap)(?!\S)|\w+\+?=(?:\(|.*(?:\$\(|`)|\S*(?:\s+\w+\+?=\S*)*$))/;
+/** A line without its comment, and with _ for each quoted part. */
+const plain = line => line.replace(/\\.|'[^']*'|"(?:\\.|[^"\\])*"|(?<=^|\s)#.*/g, x => x[0] === '#' ? '' : '_').trim();
+/** Whether a line changes the shell for the lines after it, such as its folder. Those lines then mean something else alone. */
+const shifts = line => plain(line).split(/[;&|{]+/).some(c => SHIFTS.test(c.trim()));
 /** Whether a line can be a command by itself. Not a shell parser: when unsure, it says no. */
 function complete(line) {
-  const c = line.replace(/\\.|'[^']*'|"(?:\\.|[^"\\])*"|(?<=^|\s)#.*/g, x => x[0] === '#' ? '' : '_').trim(), n = x => c.split(x).length - 1;
+  const c = plain(line), n = x => c.split(x).length - 1;
   return !/['"]|^[|&]|(?:&&|\|&?|\\)$/.test(c) && !line.includes('<<') && n('`') % 2 === 0 && n('(') === n(')') && n('{') === n('}') && !BLOCK.test(c);
 }
 /** Tells whether a command stands whole in a text: a line in a code block, a line after a prompt, or a full piece of inline code. A part of one can do something else entirely. */
 export function wrote(source) {
-  const all = new Set(), L = source.split(/\r?\n/), flat = c => bare(c).replace(/[ \t]+/g, ' '), wide = s => s.replace(/\t/g, '    ').length; let prose = '';
-  const add = lines => { const C = lines.map(bare).filter(c => c && c[0] !== '#'); if (C.every(complete)) for (const c of C) all.add(flat(c)); }; // one unfinished line, and none of them counts
+  const all = new Set(), L = source.split(/\r?\n/), flat = c => bare(c).replace(/[ \t]+/g, ' '), wide = s => s.replace(/\t/g, '    ').length; let prose = '', typed = [];
+  const add = lines => { const C = lines.map(bare).filter(c => c && c[0] !== '#'); if (C.every(complete) && !(C.length > 1 && C.some(shifts))) for (const c of C) all.add(flat(c)); }; // one line that is unfinished or changes the shell, and none of them counts
+  const prompted = () => { add(typed); typed = []; }; // lines with a prompt that follow one another belong together
   const spans = () => { const found = [], rest = prose.replace(/(?<!`)(`+)(?!`)([^]*?[^`])\1(?!`)/g, (m, t, c) => { found.push(c); return ''; }); if (!rest.includes('`')) for (const c of found) add([c]); prose = ''; };
   for (let i = 0; i < L.length; i++) {
     const at = L[i].match(/^(?:[ \t]*(?:>|(?:[-*+]|\d+[.)])[ \t]))*[ \t]*/)[0], text = L[i].slice(at.length), fence = text.match(/^(`{3,}|~{3,})[^`]*$/)?.[1]; // what a quote or a list puts in front
@@ -55,14 +61,14 @@ export function wrote(source) {
     if (fence) {
       const ends = l => { const t = l.trim(); return t.length >= fence.length && t === fence[0].repeat(t.length) && wide(l.match(/^\s*/)[0]) <= wide(at) + 3; }, end = L.findIndex((l, k) => k > i && (!quote.test(l) || ends(inner(l))));
       if (end < 0 || !quote.test(L[end])) break; // never closed, so what is code is a guess
-      spans(); add(L.slice(i + 1, end).map(inner).join('\n').replace(/\\\n/g, '').split('\n')); i = end; // a command carried on over lines is one command
+      spans(); prompted(); add(L.slice(i + 1, end).map(inner).join('\n').replace(/\\\n/g, '').split('\n')); i = end; // a command carried on over lines is one command
     } else if (/^(?:!(?!\[)|\$[ \t])/.test(text)) {
       let c = text; while (c.endsWith('\\') && i + 1 < L.length) c = c.slice(0, -1) + inner(L[++i]);
-      spans(); if (/^(?:!+|\$)[ \t]/.test(c)) add([c]);
+      spans(); typed.push(/^(?:!+|\$)[ \t]/.test(c) ? c : '|'); // without a space it may be a command or not, so the lines around it do not count
     } else if (!text || wide(at.match(/[ \t]*$/)[0]) > 3) spans(); // indented this far, it is code
-    else { if (/[^\s>]/.test(at)) spans(); prose += text + '\n'; }
+    else { if (/[^\s>]/.test(at)) spans(); prompted(); prose += text + '\n'; }
   }
-  spans(); return c => !ODD.test(c) && all.has(flat(c));
+  spans(); prompted(); return c => !ODD.test(c) && all.has(flat(c));
 }
 /** Saved steps too: what is not a whole command in the agent's message can be copied, never run. Steps an agent built keep theirs in pieces, which have no Run button. */
 export function recheck(g) { const whole = wrote(g.source || ''); for (const s of g.steps) if (s.commands?.length) { const L = s.commands.map(bare), rest = L.filter(c => !whole(c)); s.commands = L.filter(whole); if (rest.length) s.suggested = [...new Set([...(s.suggested || []), ...rest])]; } }

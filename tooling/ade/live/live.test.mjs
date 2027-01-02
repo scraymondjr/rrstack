@@ -67,6 +67,15 @@ test('no line of a command spread over several lines counts, and an unfinished c
   for (const c of ['cd build &&', 'cat list |', 'cat > ~/.npmrc <<EOF', 'echo "one', 'for f in *; do', 'clean() {', 'npm ci \\']) assert.deepEqual([...keeps(fenced(c), c), ...keeps('! ' + c, c), ...keeps(`Run \`\`${c} \`\`.`, c)], [], c);
   const fine = ['npm ci', 'echo "it\'s (done) {"', 'echo $(date) ${HOME} done', "awk '{print $1}' x", '(cd build && ls)', 'do-release-upgrade', 'npm start &']; assert.deepEqual(keeps(fenced('# Don\'t stop (here', ...fine, 'npm test # it\'s quick'), ...fine, 'npm test # it\'s quick'), [...fine, 'npm test # it\'s quick']);
 });
+test('no line counts when one of the lines around it changes the shell for the rest, such as the folder', () => {
+  const R = 'rm -rf *'; for (const c of ['cd build', 'cd', 'pushd build', 'popd', 'export A=1', 'unset A', 'source .env', '. .env', 'alias rm=ls', 'set -e', 'umask 077', 'exec zsh', 'trap ls EXIT', 'A=1', 'A="x y" B=2', 'A=$(date +%s)', 'A=`date +%s`', 'A=(1 2)', 'mkdir -p build && cd build', 'ls; A=1']) {
+    for (const t of [fenced(c, R), fenced(R, c), fenced('$ ' + c, '$ ' + R), fenced('# Go', c, '', R), `! ${c}\n! ${R}`, `$ ${c}\n\n$ ${R}`, `1. ! ${c}\n2. ! ${R}`, `> ! ${c}\n> ! ${R}`]) assert.deepEqual(keeps(t, c, R), [], t);
+    for (const t of [fenced(c), fenced('# Go', c), '! ' + c, `Run \`\`${c} \`\`.`]) assert.deepEqual(keeps(t, c), [c], t);
+  }
+  assert.deepEqual(keeps(`!cd build\n! ${R}`, R), []);
+  const fine = ['cd build && npm test', 'npm ci']; assert.deepEqual(keeps(fenced(fine[0]), fine[0]), [fine[0]]); assert.deepEqual(keeps(`! ${fine[0]}\n\nThen:\n\n! npm ci`, ...fine), fine);
+  const L = ['(cd build && ls)', 'A=1 npm test', './run.sh', 'cdk deploy', 'npm run set', 'fly secrets set A=1', 'echo "; cd x"']; assert.deepEqual(keeps(fenced(...L), ...L), L); assert.deepEqual(keeps(L.map(c => '! ' + c).join('\n'), ...L), L);
+});
 test('a plain line of a message is not a command, unless it is in a code block or has a prompt', () => {
   const c = 'rm -rf node_modules will wipe the deps, so do not do that yet'; assert.deepEqual(keeps(`Careful.\n${c}\n\n    ${c}`, c), []);
   assert.deepEqual(keeps('! npm ci\n$ npm test\n1. ! fly auth login\n\n! fly secrets set \\\n  A=1', 'npm ci', 'npm test', 'fly auth login', 'fly secrets set A=1'), ['npm ci', 'npm test', 'fly auth login', 'fly secrets set A=1']);
