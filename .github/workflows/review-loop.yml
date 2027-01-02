@@ -6,7 +6,8 @@ name: review-loop
 # workflow again with workflow_dispatch, because the Claude action does not accept a push event,
 # and because GITHUB_TOKEN may start a run only that way.
 #
-# Both events run main's copy of this file. Never add pull_request or pull_request_target.
+# A push runs main's copy of this file. workflow_dispatch runs the copy on the branch that was
+# chosen, so judge refuses any branch but the default one. Never add pull_request or pull_request_target.
 on:
   push:
     branches: [main]
@@ -25,6 +26,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      issues: read # the last report
       actions: write # start this workflow
     steps:
       - uses: actions/checkout@v7
@@ -41,17 +43,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/review-loop.yml/dispatches" -f ref=main
 
-  # Read-only token: this job cannot push, comment, or open a pull request.
+  # Read-only token: this job cannot push, comment, or open an issue.
   judge:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
       contents: read
       pull-requests: read
+      issues: read # the last report
     outputs:
-      name: ${{ steps.report.outputs.name }}
+      ready: ${{ steps.report.outputs.ready }}
     steps:
+      - name: Refuse any branch but the default one
+        if: github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
+        run: |
+          echo "::error title=Wrong branch::Run this workflow from the default branch."
+          exit 1
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -71,7 +79,10 @@ jobs:
         if: steps.due.outputs.due == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 bin/review-stats --since-report --code > "$RUNNER_TEMP/review-stats.json" 2>> "$GITHUB_STEP_SUMMARY"
+        # Claude grades without the earlier numbers, so the baseline is out of its sight until it is done.
+        run: |
+          python3 bin/review-stats --since-report --code > "$RUNNER_TEMP/review-stats.json" 2>> "$GITHUB_STEP_SUMMARY"
+          rm -r docs/review-loop
       - name: Judge the findings
         id: claude
         if: steps.due.outputs.due == 'true'
@@ -95,12 +106,10 @@ jobs:
             - `same_as`: the id of an earlier finding in the same pull request that describes the same problem, or null.
             - `why`: one short sentence. Never quote secrets or personal data.
 
-            Then name the ONE most common miss across the real findings, in one or two sentences with the ids of three examples. Name the ONE smallest change that would have caught it: an edit to one existing file that holds a brief, a rubric, or a check, such as core/skills/multi-agent-build/references/worker.md, core/skills/multi-agent-build/templates/brief.md, core/skills/review-lenses/SKILL.md, or REVIEW.md. Give the exact words to add, change, or remove. Do not repeat a change in `earlier_changes`. Pick the one number it should move: cloud_open_at_merge_pct, cloud_wrong_pct, late_final_review_pct, defects_per_pr, or local_round_1_pct. Do not pick the last two when fewer than half of the pull requests have `local_rounds`, because then they are unknown.
-
-            For each entry in `earlier_changes`, by its position from 0, say which of its `commits` made that change. Give that commit's full sha, or null when none of them did.
+            Then name the ONE most common miss across the real findings, in one or two sentences with the ids of three examples. Name the ONE smallest change that would have caught it: an edit to one existing file that holds a brief, a rubric, or a check, such as core/skills/multi-agent-build/references/worker.md, core/skills/multi-agent-build/templates/brief.md, core/skills/review-lenses/SKILL.md, or REVIEW.md. Give the exact words to add, change, or remove. Pick the one number it should move: unanswered_at_merge, late_final_review, never_reviewed, cloud_open_at_merge, cloud_wrong, defects_per_pr, or local_round_1. Do not pick the last two when fewer than half of the pull requests have `local_rounds`, because then they are unknown.
 
             Your final message is read by a script. Make it one JSON object and nothing else:
-            {"findings": {"<id>": {"verdict": "real", "fixed": "no", "same_as": null, "why": "..."}}, "miss": "...", "change": {"target": "<path>", "text": "...", "metric": "..."}, "applied": {"0": "<sha>"}}
+            {"findings": {"<id>": {"verdict": "real", "fixed": "no", "same_as": null, "why": "..."}}, "miss": "...", "change": {"target": "<path>", "text": "...", "metric": "..."}}
           claude_args: |
             --permission-mode default
             --max-turns 150
@@ -111,10 +120,12 @@ jobs:
         if: steps.due.outputs.due == 'true'
         env:
           EXECUTION_FILE: ${{ steps.claude.outputs.execution_file }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          git restore docs/review-loop
           jq -er '[.[] | select(.type == "result")] | last | .result' "$EXECUTION_FILE" > "$RUNNER_TEMP/judgment.txt"
           python3 bin/review-stats report --stats "$RUNNER_TEMP/review-stats.json" --judgment "$RUNNER_TEMP/judgment.txt"
-      # The report becomes public when it is saved, so scan it here first.
+      # The report becomes public when it is posted, so scan it here first.
       - name: Check the report for secrets and private data
         if: steps.due.outputs.due == 'true'
         env:
@@ -126,57 +137,37 @@ jobs:
         if: steps.due.outputs.due == 'true'
         with:
           name: review-loop-report
-          path: docs/review-loop/${{ steps.report.outputs.name }}
+          path: docs/review-loop/report.md
 
   # Runs no code from the repository and nothing that Claude wrote.
   save:
     needs: judge
-    if: needs.judge.outputs.name != ''
+    if: needs.judge.outputs.ready == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      contents: write # the report's branch
-      pull-requests: write
-    outputs:
-      branch: ${{ steps.save.outputs.branch }}
+      issues: write
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: review-loop-report
-      - name: Open a pull request with the report
-        id: save
+      - name: Post the report as an issue
         env:
           GH_TOKEN: ${{ github.token }}
-          NAME: ${{ needs.judge.outputs.name }}
         run: |
-          repo="repos/$GITHUB_REPOSITORY"
-          branch="review-loop/${NAME%.md}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          title="Review loop report, ${NAME%.md}"
-          gh api "$repo/git/refs" -f ref="refs/heads/$branch" -f sha="$GITHUB_SHA" --silent
-          jq -n --rawfile text "$NAME" --arg title "$title" --arg branch "$branch" '{message: $title, branch: $branch, content: ($text | @base64)}' |
-            gh api -X PUT "$repo/contents/docs/review-loop/$NAME" --input - --silent
-          body="Adds one report: \`docs/review-loop/$NAME\`. It names one change to make and says whether the last one helped. It changes nothing else. The owner merges it. The next report waits until this is merged or closed."
-          if ! number=$(gh api "$repo/pulls" -f title="$title" -f head="$branch" -f base=main -f body="$body" --jq .number); then
-            # A leftover branch could become a pull request that merges by itself.
-            gh api -X DELETE "$repo/git/refs/heads/$branch" --silent
-            echo "::error title=Report not saved::Turn on 'Allow GitHub Actions to create and approve pull requests' in Settings, Actions, General. Then re-run this job."
+          issues="repos/$GITHUB_REPOSITORY/issues"
+          title=$(head -n 1 report.md | sed 's/^# //')
+          # Each report starts where the last one ended, so two with the same start cover the same range.
+          old=$(gh api --paginate "$issues?creator=github-actions%5Bbot%5D&state=all&per_page=100" --jq '.[] | [.html_url, .title] | @tsv')
+          if grep -F "$(printf '\t')${title% to *} to " <<< "$old"; then
+            echo "::notice title=Already posted::A report for these pull requests exists. No second one was made."
+            exit 0
+          fi
+          jq -n --rawfile text report.md --arg title "$title" \
+            '{title: $title, body: ($text | sub("^[^\n]*\n+"; "")), labels: ["review-loop"]}' |
+            gh api "$issues" --input - > issue.json
+          jq -r .html_url issue.json >> "$GITHUB_STEP_SUMMARY"
+          if ! jq -e 'any(.labels[]; .name == "review-loop")' issue.json > /dev/null; then
+            echo "::error title=Label missing::Add the review-loop label to the new issue, or the next run will not find it."
             exit 1
           fi
-          echo "branch=$branch" >> "$GITHUB_OUTPUT"
-          # bin/merge-gate already refuses this author. The label says so to people too.
-          gh api "$repo/issues/$number/labels" -f 'labels[]=no-automerge' --silent
-
-  # GitHub starts no ci for a pull request opened with GITHUB_TOKEN. workflow_dispatch is the
-  # exception, and merge-gate.yml uses it the same way.
-  ci:
-    needs: save
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - name: Start ci on the report's branch
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ needs.save.outputs.branch }}
-        run: gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/dispatches" -f ref="$BRANCH"

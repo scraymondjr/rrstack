@@ -16,7 +16,11 @@ core/skills/multi-agent-build/references/review-record.md. Anyone can comment on
 a public pull request, so every other comment is ignored.
 
 `report` joins those facts with Claude's judgment of each finding. This script
-works out every number, and whether an earlier change helped. Claude does not.
+works out every number, and whether an earlier change helped. Claude does not,
+and the facts it gets hold no earlier number and no earlier change.
+
+Reports are issues. The newest one that github-actions[bot] opened is the last
+report. Anyone with write access can edit it, and that is accepted.
 """
 
 from __future__ import annotations
@@ -45,9 +49,12 @@ _loader.exec_module(gate)
 REPO = os.environ.get("GITHUB_REPOSITORY", gate.HOME_REPO)
 REVIEWER = "github-actions[bot]"
 REPORTS = ROOT / "docs" / "review-loop"
-REPORT_BRANCH = "review-loop/"
+BASELINE = REPORTS / "2027-01-01-baseline.md"
+LABEL = "review-loop"
 WINDOW = 20  # merged pull requests in one report
-ENOUGH = 10  # fewer than this after a change say nothing about it
+ENOUGH = 10  # fewer pull requests than this say nothing about a trend
+RULES = "rules 1"  # raise this when a metric is worked out in another way, so old values are not compared
+ROWS_LIMIT = 40_000  # GitHub refuses an issue over 65,536 characters
 
 COMMIT = r"[0-9a-f]{7,64}"
 CLOUD_RE = re.compile(rf"Review of commit ({COMMIT})\s*$", re.M)
@@ -57,15 +64,16 @@ FIELD_RE = re.compile(r"^(Reviewer|Commit): *`?([^`\r\n]+?)`? *\r?$", re.M)
 FINDING_RE = re.compile(r"- (blocker|major|minor): (\S+):([0-9]+) (.+)")
 ANSWER_RE = re.compile(rf"(fixed) in `?({COMMIT})`?\.?|(not a problem): (\S.*)|(later): (https://\S+|#[0-9]+)")
 BLOCK_RE = re.compile(r"^```review-loop\n(.*?)\n```$", re.M | re.S)
-REPORT_NAME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\S*\.md")
 
-# name: (what it says, True when higher is better)
+# name: (what it says, True when higher is better, who decides it)
 METRICS = {
-    "cloud_open_at_merge_pct": ("Real cloud findings still open at merge, %", False),
-    "cloud_wrong_pct": ("Cloud findings that were wrong, %", False),
-    "late_final_review_pct": ("Merged before the final commit's review arrived, %", False),
-    "defects_per_pr": ("Real defects per pull request", False),
-    "local_round_1_pct": ("Real defects caught by local round 1, %", True),
+    "unanswered_at_merge": ("Findings with no answer at merge", False, "script"),
+    "late_final_review": ("Merged before the final commit's review arrived, of those with a cloud review", False, "script"),
+    "never_reviewed": ("Merged with no cloud review at all", False, "script"),
+    "cloud_open_at_merge": ("Real cloud findings still open at merge", False, "Claude"),
+    "cloud_wrong": ("Cloud findings that were wrong", False, "Claude"),
+    "defects_per_pr": ("Real defects per pull request", False, "Claude"),
+    "local_round_1": ("Real defects caught by local round 1", True, "Claude"),
 }
 
 
@@ -176,7 +184,8 @@ def counts(pulls: list[dict]) -> dict:
         "cloud_reviews": sum(pr["cloud_reviews"] for pr in pulls),
         "local_rounds": sum(len(pr["local_rounds"]) for pr in pulls),
         "findings": {name: severity[name] for name in ("blocker", "major", "minor")},
-        "final_review_before_merge": sum(pr["final_review"] == "before merge" for pr in pulls),
+        "reviewed": sum(pr["cloud_reviews"] > 0 for pr in pulls),
+        "late_final_review": sum(pr["cloud_reviews"] > 0 and pr["final_review"] != "before merge" for pr in pulls),
         "unanswered_at_merge": sum(not finding["answered_before_merge"] for finding in findings),
         "unanswered_now": sum(finding["answer"] is None for finding in findings),
         "unreadable": sum(pr["unreadable"] for pr in pulls),
@@ -191,7 +200,7 @@ def facts_table(pulls: list[dict]) -> str:
     for pr in [*pulls, None]:
         total = counts([pr] if pr else pulls)
         name = f"#{pr['number']}" if pr else "**All**"
-        final = pr["final_review"] if pr else f"{total['final_review_before_merge']} of {len(pulls)} before merge"
+        final = pr["final_review"] if pr else f"{total['late_final_review']} of {total['reviewed']} reviewed were late, {len(pulls) - total['reviewed']} never reviewed"
         found = " / ".join(str(number) for number in total["findings"].values())
         cells = [name, total["local_rounds"] or "none recorded", total["cloud_reviews"], found, final]
         rows.append("| " + " | ".join(map(str, [*cells, total["unanswered_at_merge"], total["unanswered_now"]])) + " |")
@@ -209,19 +218,56 @@ def read_block(text: str, name: str) -> dict:
     return json.loads(blocks[0])
 
 
-def last_report() -> dict:
-    blocks = [read_block(path.read_text(encoding="utf-8"), path.name) for path in REPORTS.glob("*.md") if REPORT_NAME.fullmatch(path.name)]
-    if not blocks:
-        raise SystemExit(f"no report in {REPORTS}")
-    return max(blocks, key=lambda block: merge_order(block["through"]))
+def newest_report(issues: list[dict]) -> dict:
+    """The last report. Anyone who can label an issue could add the label, so the author must match too."""
+    mine = [item for item in issues if (item["user"] or {}).get("login") == REVIEWER and "pull_request" not in item]
+    if not mine:
+        return read_block(BASELINE.read_text(encoding="utf-8"), BASELINE.name)
+    newest = max(mine, key=lambda item: item["number"])
+    # An edit on GitHub's website saves the text with CRLF line ends.
+    return read_block((newest["body"] or "").replace("\r\n", "\n"), f"issue #{newest['number']}")
 
 
 def merge_order(pr: dict) -> tuple[str, int]:
     return pr["merged_at"], pr["number"]
 
 
-def percent(part: int, whole: int) -> float | None:
-    return round(100 * part / whole, 1) if whole else None
+def measured(metric: str, part: int, whole: int, pulls: int) -> dict | None:
+    """A number with the counts behind it. `pulls` is how many pull requests it comes from."""
+    return {"part": part, "whole": whole, "pulls": pulls, "by": f"{METRICS[metric][2]}, {RULES}"} if whole else None
+
+
+def shown(metric: str, value: dict | None) -> str:
+    if value is None:
+        return "not recorded"
+    part, whole = value["part"], value["whole"]
+    return f"{part} in {whole} ({part / whole:.1f} each)" if metric == "defects_per_pr" else f"{part} of {whole} ({100 * part / whole:.1f}%)"
+
+
+def trend(metric: str, before: dict | None, now: dict | None) -> tuple[str, str]:
+    """("better", "worse", or "cannot tell yet", why)"""
+    unsure = "cannot tell yet"
+    if before is None or now is None:
+        return unsure, "not recorded"
+    if before["by"] != now["by"]:
+        return unsure, f"cannot be compared: one is by {before['by']}, the other by {now['by']}"
+    if min(before["pulls"], now["pulls"]) < ENOUGH:
+        return unsure, f"fewer than {ENOUGH} pull requests"
+    rates, spread = [], 0.0
+    for value in (before, now):
+        part, whole = value["part"], value["whole"]
+        if metric == "defects_per_pr":
+            rate = part / whole
+            spread += rate / whole
+        else:
+            # One added hit and miss, so that 0% and 100% of a small sample are not taken as certain.
+            rate = (part + 1) / (whole + 2)
+            spread += rate * (1 - rate) / (whole + 2)
+        rates.append(rate)
+    change, margin = rates[1] - rates[0], 1.96 * spread**0.5
+    if abs(change) <= margin:
+        return unsure, "within the margin for samples this small"
+    return ("better" if (change > 0) == METRICS[metric][1] else "worse"), "more than the margin"
 
 
 def group_findings(pr: dict, judged: dict) -> list[list[dict]]:
@@ -238,7 +284,10 @@ def group_findings(pr: dict, judged: dict) -> list[list[dict]]:
 
 
 def measure(pulls: list[dict], judged: dict) -> dict:
-    """Every metric, or None for one that these pull requests cannot show."""
+    """Every metric with its counts, or None for one that these pull requests cannot show."""
+    total = counts(pulls)
+    found = sum(total["findings"].values())
+    any_review = sum(bool(pr["cloud_reviews"] or pr["local_rounds"]) for pr in pulls)
     real = wrong = known = still_open = defects = first = 0
     recorded = [pr for pr in pulls if pr["local_rounds"]]
     for pr in pulls:
@@ -257,39 +306,39 @@ def measure(pulls: list[dict], judged: dict) -> dict:
                 first += any(item["source"] == "local" and item["round"] == 1 for item in group)
     # With few recorded rounds, a low number would show missing records, not good code.
     enough = bool(pulls) and 2 * len(recorded) >= len(pulls)
-    return {
-        "cloud_open_at_merge_pct": percent(still_open, known),
-        "cloud_wrong_pct": percent(wrong, real + wrong),
-        "late_final_review_pct": percent(sum(pr["final_review"] != "before merge" for pr in pulls), len(pulls)),
-        "defects_per_pr": round(defects / len(recorded), 1) if enough else None,
-        "local_round_1_pct": percent(first, defects) if enough else None,
+    values = {
+        "unanswered_at_merge": (total["unanswered_at_merge"], found, any_review),
+        "late_final_review": (total["late_final_review"], total["reviewed"], total["reviewed"]),
+        "never_reviewed": (len(pulls) - total["reviewed"], len(pulls), len(pulls)),
+        "cloud_open_at_merge": (still_open, known, total["reviewed"]),
+        "cloud_wrong": (wrong, real + wrong, total["reviewed"]),
+        "defects_per_pr": (defects, len(recorded) if enough else 0, len(recorded)),
+        "local_round_1": (first, defects if enough else 0, len(recorded)),
     }
+    return {name: measured(name, *value) for name, value in values.items()}
 
 
-def better(metric: str, before: float, now: float) -> bool:
-    return now > before if METRICS[metric][1] else now < before
-
-
-def outcome(change: dict, applied: dict | None, pulls: list[dict], judged: dict) -> tuple[str, str]:
+def outcome(change: dict, edit: dict | None, pulls: list[dict], judged: dict) -> tuple[str, str]:
     """(state, sentence) for a change that an earlier report asked for."""
-    if applied is None:
-        return "waiting", "Not made yet."
-    made = f"Made in `{applied['sha'][:12]}`."
-    after = [pr for pr in pulls if pr["merged_at"] > applied["date"]]
+    if edit is None:
+        return "waiting", "Not made yet: nothing on main changed that file since."
+    made = f"Counted from `{edit['sha'][:12]}`, the first edit to that file since. Check that it is this change."
+    after = [pr for pr in pulls if pr["merged_at"] > edit["date"]]
     if len(after) < ENOUGH:
-        return "waiting", f"{made} Too early to tell: {len(after)} of these pull requests merged after it, and it takes {ENOUGH}."
-    now = measure(after, judged)[change["metric"]]
-    if now is None or change["before"] is None:
-        return "waiting", f"{made} Cannot tell: the number could not be worked out."
-    moved = f"{METRICS[change['metric']][0]}: {change['before']} before, {now} in the {len(after)} pull requests after it."
-    if better(change["metric"], change["before"], now):
-        return "helped", f"{made} **It helped. Keep it.** {moved}"
-    return "undo", f"{made} **It did not help. Undo it:** revert what it changed in `{change['target']}`. {moved}"
+        return "waiting", f"{made} **Cannot tell yet:** {len(after)} of these pull requests merged after it, and it takes {ENOUGH}."
+    metric, now = change["metric"], measure(after, judged)[change["metric"]]
+    word, why = trend(metric, change["before"], now)
+    moved = f"{METRICS[metric][0]}: {shown(metric, change['before'])} before, {shown(metric, now)} after it."
+    if word == "better":
+        return "helped", f"{made} **The number got better. Keep it.** {moved}"
+    if word == "worse":
+        return "undo", f"{made} **The number got clearly worse. Undo it.** {moved}"
+    return "waiting", f"{made} **Cannot tell yet:** {why}. {moved}"
 
 
 def clean(text: object, limit: int = 400) -> str:
-    """One line of plain text. It cannot open a fence, a table cell, a tag, or a link."""
-    line = " ".join(str(text).split())
+    """One line of plain text. It cannot open a fence, a table cell, a tag, or a link, or notify anyone."""
+    line = re.sub(r"`{3,}|~{3,}", "'", " ".join(str(text).split())).replace("@", "@ ")
     line = line if len(line) <= limit else line[:limit].rstrip() + "..."
     return html.escape(line, quote=False).replace("|", "&#124;").replace("](", "] (")
 
@@ -310,66 +359,71 @@ def read_judgment(text: str, stats: dict) -> dict:
             }
         target, metric = data["change"]["target"], data["change"]["metric"]
         change = {"target": target, "text": clean(data["change"]["text"]), "metric": metric}
-        miss, applied = clean(data["miss"]), data.get("applied") or {}
-        lookups = [applied.get(str(index)) for index in range(len(stats["earlier_changes"]))]
+        miss = clean(data["miss"])
     except (ValueError, KeyError, TypeError, AttributeError) as error:
         raise SystemExit(f"Claude's judgment is not in the expected format: {error!r}") from None
     if metric not in METRICS:
         raise SystemExit("Claude's change names an unknown metric")
     if not gate.SAFE_PATH.fullmatch(str(target)) or target.startswith("/") or ".." in target or not (ROOT / target).is_file():
         raise SystemExit("Claude's change does not name a file in this repository")
-    return {"findings": judged, "miss": miss, "change": change, "applied": lookups}
+    return {"findings": judged, "miss": miss, "change": change}
 
 
-def render(stats: dict, judgment: dict, day: str) -> str:
-    pulls, judged, previous = stats["pulls"], judgment["findings"], stats["previous"]
-    now = measure(pulls, judged)
-    table = ["| Number | Last report | This report | |", "| --- | --- | --- | --- |"]
-    for name, (label, _) in METRICS.items():
-        before, value = previous["metrics"].get(name), now[name]
-        trend = "cannot compare" if None in (before, value) else "same" if before == value else "better" if better(name, before, value) else "worse"
-        table.append(f"| {label} | {'unknown' if before is None else before} | {'unknown' if value is None else value} | {trend} |")
+def render(stats: dict, judgment: dict, previous: dict, edits: list[dict | None], since: str) -> str:
+    """The report. Its first line becomes the issue's title, and the rest its body."""
+    pulls, judged = stats["pulls"], judgment["findings"]
+    now, total = measure(pulls, judged), counts(pulls)
+    table = ["| Number | Last report | This report | Trend |", "| --- | --- | --- | --- |"]
+    for name, (label, _, _) in METRICS.items():
+        before = previous["metrics"].get(name)
+        table.append(f"| {label} | {shown(name, before)} | {shown(name, now[name])} | {': '.join(trend(name, before, now[name]))} |")
 
     results, waiting = [], []
-    for change, sha in zip(stats["earlier_changes"], judgment["applied"], strict=True):
-        # The commit must be one that really touched the file, not only a claim.
-        match = [item for item in change["commits"] if isinstance(sha, str) and len(sha) >= 7 and item["sha"].startswith(sha)]
-        state, sentence = outcome(change, match[0] if match else None, pulls, judged)
-        results.append(f"- {change['text']} (`{change['target']}`, {change['since']}) {sentence}")
+    for change, edit in zip(previous["changes"], edits, strict=True):
+        state, sentence = outcome(change, edit, pulls, judged)
+        results.append(f"- **Change:** {change['text']} (`{change['target']}`, {change['since'][:10]}) {sentence}")
         if state == "waiting":
-            waiting.append({name: change[name] for name in ("target", "text", "metric", "before", "since")})
+            waiting.append(change)
 
-    change = {**judgment["change"], "before": now[judgment["change"]["metric"]], "since": day}
+    change = {**judgment["change"], "before": now[judgment["change"]["metric"]], "since": since}
     rows = ["| Finding | Severity | Place | Judgment | Fixed | Why |", "| --- | --- | --- | --- | --- | --- |"]
     for finding in [finding for pr in pulls for finding in pr["findings"]]:
         item = judged[finding["id"]]
         place = f"{clean(finding['path'], 120)}:{finding['line']}"
         again = f" (same as {item['same_as']})" if item["same_as"] in judged else ""
         rows.append(f"| {finding['id']}{again} | {finding['severity']} | {place} | {item['verdict']} | {item['fixed']} | {item['why']} |")
+    kept, size = 0, 0
+    while kept < len(rows) and (size := size + len(rows[kept])) <= ROWS_LIMIT:
+        kept += 1
+    left_out = [f"{len(rows) - kept} more judgments did not fit in this issue.", ""] if kept < len(rows) else []
     verdicts = Counter(item["verdict"] for item in judged.values())
+    recorded, found = sum(bool(pr["local_rounds"]) for pr in pulls), sum(total["findings"].values())
     block = {
-        "date": day,
-        "pull_requests": len(pulls),
         "through": {"merged_at": pulls[-1]["merged_at"], "number": pulls[-1]["number"]},
         "metrics": now,
         # Three at most, so changes that nobody makes do not pile up.
         "changes": [*waiting, change][-3:],
     }
     return "\n".join([
-        f"# Review loop, {day}",
+        f"# Review loop, #{pulls[0]['number']} to #{pulls[-1]['number']}",
         "",
-        f"{len(pulls)} merged pull requests, #{pulls[0]['number']} to #{pulls[-1]['number']} in merge order. "
-        "`bin/review-stats` counted the facts and worked out the numbers. Claude judged the findings.",
+        f"**Local rounds recorded in {recorded} of {len(pulls)} pull requests. {total['unanswered_at_merge']} of {found} findings unanswered at merge.**",
+        "",
+        f"{len(pulls)} merged pull requests, in merge order. `bin/review-stats` counted the facts and worked out the numbers. "
+        "A trend is named only when the difference is larger than a simple margin for the sample sizes.",
+        "",
+        "**Limit:** Claude judged reviews that Claude wrote, so it can share their blind spots. "
+        "It was not given the last report, its numbers, or the change that is being tested.",
         "",
         "## Did the last change help?", "", *(results or ["No earlier change to check."]), "",
         "## Compared with the last report", "", *table, "",
-        "## Most common miss", "", judgment["miss"], "",
+        "## Most common miss", "", f"**Miss:** {judgment['miss']}", "",
         "## Smallest change", "", f"- **File:** `{change['target']}`", f"- **Change:** {change['text']}",
-        f"- **Number that should move:** {METRICS[change['metric']][0]}, now {'unknown' if change['before'] is None else change['before']}", "",
+        f"- **Number that should move:** {METRICS[change['metric']][0]}, now {shown(change['metric'], change['before'])}", "",
         "## Facts", "", facts_table(pulls), "",
         "## Judgments", "",
         f"{verdicts['real']} real, {verdicts['wrong']} wrong, {verdicts['unclear']} unclear, counting repeats.",
-        "`c2` in an id is the second cloud review, `l1` is local round 1.", "", *rows, "",
+        "`c2` in an id is the second cloud review, `l1` is local round 1.", "", *rows[:kept], "", *left_out,
         "```review-loop", json.dumps(block, indent=2), "```", "",
     ])  # fmt: skip
 
@@ -394,6 +448,10 @@ def merged_pulls(after: str = "") -> list[dict]:
 def merged_since(report: dict) -> list[dict]:
     cursor = merge_order(report["through"])
     return [pr for pr in merged_pulls(cursor[0]) if merge_order(pr) > cursor]
+
+
+def last_report() -> dict:
+    return newest_report(gate.get_all(f"repos/{REPO}/issues?labels={LABEL}&state=all"))
 
 
 def git(*args: str) -> str | None:
@@ -436,15 +494,12 @@ def add_code(pulls: list[dict]) -> None:
         finding["changed_by_now"] = hunk_at(git("diff", "-U3", sha, "HEAD", "--", path), line)
 
 
-def commits_to(path: str, since: str) -> list[dict]:
-    """Commits on main that changed `path` after the report dated `since`."""
-    found = []
-    for row in (git("log", f"--since={since}T00:00:00Z", "--format=%H %ct %s", "HEAD", "--", path) or "").splitlines():
-        sha, seconds, subject = row.split(" ", 2)
-        date = datetime.fromtimestamp(int(seconds), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        patch = git("show", "--format=", sha, "--", path) or ""
-        found.append({"sha": sha, "date": date, "subject": subject, "patch": patch[:4000]})
-    return found
+def first_edit(path: str, since: str) -> dict | None:
+    """The first commit on main that changed `path` after the report made at `since`."""
+    row = (git("log", "--first-parent", "--reverse", f"--since={since}", "--format=%H %ct", "HEAD", "--", path) or "").split()
+    if not row:
+        return None
+    return {"sha": row[0], "date": datetime.fromtimestamp(int(row[1]), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
 def collect(pulls: list[dict], code: bool) -> dict:
@@ -460,12 +515,10 @@ def collect(pulls: list[dict], code: bool) -> dict:
     return {"repo": REPO, "counts": counts(result), "pulls": result}
 
 
-def why_not_due(new: int, pushed: bool, open_heads: list[str], recent_runs: int) -> str | None:
+def why_not_due(new: int, pushed: bool, recent_runs: int) -> str | None:
     """Why no report should start now, or None when one should."""
     if new < (WINDOW if pushed else 1):
         return f"{new} pull requests merged since the last report"
-    if any(head.startswith(REPORT_BRANCH) for head in open_heads):
-        return "the last report's pull request is still open; merge or close it first"
     if pushed and recent_runs:
         return "a report already ran in the last day; start one by hand if you need it sooner"
     return None
@@ -474,16 +527,13 @@ def why_not_due(new: int, pushed: bool, open_heads: list[str], recent_runs: int)
 def due() -> int:
     pushed = os.environ.get("GITHUB_EVENT_NAME") == "push"
     new = len(merged_since(last_report()))
-    heads, runs = [], 0
-    if new >= (WINDOW if pushed else 1):
-        pulls = gate.get_all(f"repos/{REPO}/pulls?state=open")
-        heads = [pr["head"]["ref"] for pr in pulls if (pr["head"]["repo"] or {}).get("full_name") == REPO]
-        if pushed:
-            # Without this, a run that fails would start again on every merge.
-            day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-            path = f"repos/{REPO}/actions/workflows/review-loop.yml/runs?event=workflow_dispatch&created=%3E{day_ago}"
-            runs = gate.get(path)["total_count"]
-    reason = why_not_due(new, pushed, heads, runs)
+    runs = 0
+    if pushed and new >= WINDOW:
+        # Without this, a run that fails would start again on every merge.
+        day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        path = f"repos/{REPO}/actions/workflows/review-loop.yml/runs?event=workflow_dispatch&created=%3E{day_ago}"
+        runs = gate.get(path)["total_count"]
+    reason = why_not_due(new, pushed, runs)
     gate.summarize(f"No report: {reason}." if reason else f"Report due: {new} pull requests merged since the last one.")
     if reason is None:
         gate.append_env_file("GITHUB_OUTPUT", "due=true")
@@ -493,12 +543,12 @@ def due() -> int:
 def write_report(stats_path: Path, judgment_path: Path) -> int:
     stats = json.loads(stats_path.read_text(encoding="utf-8"))
     judgment = read_judgment(judgment_path.read_text(encoding="utf-8"), stats)
-    day = datetime.now(timezone.utc).date().isoformat()
-    path, copy = REPORTS / f"{day}.md", 2
-    while path.exists():
-        path, copy = REPORTS / f"{day}-{copy}.md", copy + 1
-    path.write_text(render(stats, judgment, day), encoding="utf-8")
-    gate.append_env_file("GITHUB_OUTPUT", f"name={path.name}")
+    previous = last_report()
+    edits = [first_edit(change["target"], change["since"]) for change in previous["changes"]]
+    since = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    # In the work tree, so the repo's own scanners read it before it is published. Never committed.
+    (REPORTS / "report.md").write_text(render(stats, judgment, previous, edits, since), encoding="utf-8")
+    gate.append_env_file("GITHUB_OUTPUT", "ready=true")
     return 0
 
 
@@ -576,9 +626,28 @@ def self_test() -> int:
     check([bool(hunk_at(diff, line)) for line in (1, 4, 5, 20, 22, 23)] == [True, True, False, True, True, False], "diff lookup")
     check(hunk_at(None, 1) is None and hunk_at("", 1) == "", "unknown is not the same as unchanged")
 
-    check(why_not_due(20, True, [], 0) is None and why_not_due(1, False, [], 3) is None, "report due")
-    check(bool(why_not_due(19, True, [], 0)) and bool(why_not_due(0, False, [], 0)), "too few pull requests")
-    check(bool(why_not_due(40, False, ["review-loop/x"], 0)) and bool(why_not_due(40, True, [], 1)), "one report at a time")
+    check(why_not_due(20, True, 0) is None and why_not_due(1, False, 3) is None, "report due")
+    check(bool(why_not_due(19, True, 0)) and bool(why_not_due(0, False, 0)), "too few pull requests")
+    check(bool(why_not_due(40, True, 1)), "one automatic report a day")
+
+    def issue(number: int, login: str = REVIEWER, **changes: object) -> dict:
+        body = f"Text\r\n\r\n```review-loop\r\n{{\"n\": {number}}}\r\n```\r\n"
+        return {"number": number, "user": {"login": login}, "body": body, "state": "open", **changes}
+
+    others = [issue(8, "someone"), issue(9, gate.OWNER), issue(10, pull_request={}), {**issue(11), "user": None}]
+    check(newest_report([issue(5), issue(7), issue(6), *others]) == {"n": 7}, "the newest report by the bot, open or closed")
+    saved = newest_report(others)
+    check(saved["through"]["number"] == 111, "with no report by the bot, the baseline is the last report")
+    check(all(name in METRICS for name in saved["metrics"]), "the baseline names known metrics")
+    check([item["metric"] for item in saved["changes"]] == ["unanswered_at_merge"], "the number that the baseline's change should move")
+
+    # The 20 reviewed pull requests that end at #111, and 8 never-reviewed ones merged among them.
+    arrived = ["before merge"] * 11 + ["after merge"] * 8 + ["none"]
+    lately = [{**stats(), "cloud_reviews": 1, "final_review": when} for when in arrived] + [stats()] * 8
+    value = measure(lately, {})
+    check((value["late_final_review"]["part"], value["late_final_review"]["whole"]) == (9, 20), "late reviews leave out never-reviewed ones")
+    check((value["never_reviewed"]["part"], value["never_reviewed"]["whole"]) == (8, 28), "never-reviewed pull requests have their own number")
+    check("9 of 20 reviewed were late, 8 never reviewed" in facts_table(lately), "late and never reviewed in the table")
 
     # A window where the second cloud review repeats the first, and one local round.
     window = [{**stats(comment(body), cloud(old, typo), cloud(head, typo, when=late)), "number": number} for number in range(12)]
@@ -591,33 +660,71 @@ def self_test() -> int:
         judged.update({name: {"verdict": "real", "fixed": "no", "same_as": None, "why": "-"} for name in names})
         judged[names[1]]["verdict"] = "wrong"
         judged[names[-1]]["same_as"] = names[-2]
-    expected = {"cloud_open_at_merge_pct": 100.0, "cloud_wrong_pct": 0.0, "late_final_review_pct": 100.0, "defects_per_pr": 2.0, "local_round_1_pct": 0.0}
-    check(measure(window, judged) == expected, f"metrics: {measure(window, judged)}")
+    counted = {name: value and (value["part"], value["whole"], value["pulls"]) for name, value in measure(window, judged).items()}
+    expected = {
+        "unanswered_at_merge": (36, 48, 12), "late_final_review": (12, 12, 12), "never_reviewed": (0, 12, 12), "cloud_open_at_merge": (12, 12, 12),
+        "cloud_wrong": (0, 12, 12), "defects_per_pr": (24, 12, 12), "local_round_1": (0, 24, 12),
+    }  # fmt: skip
+    check(counted == expected, f"metrics: {counted}")
     silent = [{**item, "local_rounds": []} for item in window]
     check(measure(silent, judged)["defects_per_pr"] is None, "no local rounds recorded is unknown, not zero defects")
-    check(measure(window, {})["cloud_open_at_merge_pct"] is None, "no judgment is unknown")
+    check(measure(window, {})["cloud_open_at_merge"] is None, "no judgment is unknown")
     loop = {name: {**item, "same_as": name} for name, item in judged.items()}
-    check(measure(window, loop)["defects_per_pr"] == 3.0, "a finding that is the same as itself")
+    check(measure(window, loop)["defects_per_pr"]["part"] == 36, "a finding that is the same as itself")
 
-    change = {"target": "AGENTS.md", "text": "Do it.", "metric": "cloud_open_at_merge_pct", "before": 80.0, "since": "2026-01-01"}
-    made = {"sha": fix, "date": early, "subject": "x", "patch": ""}
-    for state, before, applied in (
-        ("waiting", 80.0, None), ("waiting", 80.0, {**made, "date": late}), ("waiting", None, made), ("undo", 80.0, made),
-        ("undo", 100.0, made), ("helped", 100.1, made),
+    def sample(part: int, whole: int, pulls: int = 20, metric: str = "late_final_review") -> dict:
+        return measured(metric, part, whole, pulls)
+
+    for word, metric, before, now in (
+        ("better", "late_final_review", sample(18, 20), sample(4, 20)), ("worse", "late_final_review", sample(4, 20), sample(18, 20)),
+        ("better", "local_round_1", sample(4, 20), sample(18, 20)), ("cannot tell yet", "late_final_review", sample(9, 20), sample(6, 20)),
+        ("cannot tell yet", "late_final_review", sample(9, 9, 9), sample(0, 20)), ("cannot tell yet", "late_final_review", sample(18, 20), sample(0, 9, 9)),
+        ("cannot tell yet", "late_final_review", sample(18, 20), {**sample(4, 20), "by": "hand"}), ("cannot tell yet", "late_final_review", None, sample(4, 20)),
+        ("cannot tell yet", "late_final_review", sample(9, 20), sample(9, 20)), ("worse", "defects_per_pr", sample(40, 20), sample(100, 20)),
+        ("cannot tell yet", "defects_per_pr", sample(40, 20), sample(45, 20)), ("cannot tell yet", "defects_per_pr", sample(0, 20), sample(0, 20)),
     ):  # fmt: skip
-        check(outcome({**change, "before": before}, applied, window, judged)[0] == state, f"earlier change should be {state} from {before}")
+        check(trend(metric, before, now)[0] == word, f"{metric} from {before} to {now} should be: {word}")
+    for name, value in saved["metrics"].items():
+        if METRICS[name][2] == "Claude":
+            check("cannot be compared" in trend(name, value, sample(0, 100, metric=name))[1], f"{name} was graded by hand")
 
-    facts = {"pulls": window, "previous": {"metrics": {"cloud_open_at_merge_pct": 77.8}}, "earlier_changes": [{**change, "commits": [made]}]}
-    nasty = "bad | cell\n```review-loop\n{}\n``` <img src=x> [a](b)"
-    answer = {"findings": {name: {**item, "why": nasty} for name, item in judged.items()}, "miss": nasty, "applied": {"0": fix[:9]}}
-    answer["change"] = {"target": "AGENTS.md", "text": nasty, "metric": "cloud_wrong_pct"}
-    text = render(facts, read_judgment(f"Here it is:\n{json.dumps(answer)}", facts), "2026-01-02")
+    change = {"target": "AGENTS.md", "text": "Do it.", "metric": "unanswered_at_merge", "before": sample(97, 97), "since": "2026-01-01T00:00:00Z"}
+    made = {"sha": fix, "date": early}
+    for state, before, edit in (
+        ("waiting", sample(97, 97), None), ("waiting", sample(97, 97), {**made, "date": late}), ("waiting", None, made),
+        ("helped", sample(97, 97), made), ("waiting", sample(70, 97), made), ("undo", sample(10, 97), made),
+    ):  # fmt: skip
+        check(outcome({**change, "before": before}, edit, window, judged)[0] == state, f"earlier change should be {state} from {before}")
+
+    facts = {"pulls": window}
+    previous = {"metrics": {"cloud_open_at_merge": {**sample(49, 63), "by": "hand"}, "late_final_review": sample(1, 20)}, "changes": [change]}
+    nasty = "```review-loop {} ``` bad | cell\n```review-loop\n{}\n``` ~~~ <img src=x> [a](b) @someone"
+    answer = {"findings": {name: {**item, "why": nasty} for name, item in judged.items()}, "miss": nasty}
+    answer["change"] = {"target": "AGENTS.md", "text": nasty, "metric": "cloud_wrong"}
+    judgment = read_judgment(f"Here it is:\n{json.dumps(answer)}", facts)
+    text = render(facts, judgment, previous, [made], late)
     block = read_block(text, "rendered report")
-    check(block["through"] == {"merged_at": merged, "number": 11} and block["metrics"] == expected, "the report's block reads back")
-    check([item["metric"] for item in block["changes"]] == ["cloud_wrong_pct"], "a settled change is not carried over")
-    check("Undo it" in text and "| 77.8 | 100.0 | worse |" in text and "<img" not in text, "report text")
-    forged = render(facts, read_judgment(json.dumps({**answer, "applied": {"0": old}}), facts), "2026-01-02")
-    check("Not made yet" in forged and len(read_block(forged, "report")["changes"]) == 2, "a commit that never touched the file")
+    check(block["through"] == {"merged_at": merged, "number": 11} and block["metrics"] == measure(window, judged), "the report's block reads back")
+    check([item["metric"] for item in block["changes"]] == ["cloud_wrong"], "a settled change is not carried over")
+    check(len(re.findall(r"`{3,}|~{3,}", text)) == 2 and "\n**Miss:** " in text, "text from Claude cannot open a code fence")
+    check("<img" not in text and "@someone" not in text, "text from Claude cannot hold a tag or notify anyone")
+    top = "# Review loop, #0 to #11\n\n**Local rounds recorded in 12 of 12 pull requests. 36 of 48 findings unanswered at merge.**\n"
+    check(text.startswith(top), "the title and the top line")
+    check("| 1 of 20 (5.0%) | 12 of 12 (100.0%) | worse: " in text and "| 49 of 63 (77.8%) | 12 of 12 (100.0%) | cannot tell yet: " in text, "trends")
+    check("Claude judged reviews that Claude wrote" in text, "the report states its limit")
+    unmade = render(facts, judgment, previous, [None], late)
+    check("Not made yet" in unmade and len(read_block(unmade, "report")["changes"]) == 2, "a change that nobody made is carried over")
+    many = {"pulls": [{**item, "findings": item["findings"] * 40} for item in window]}
+    long = render(many, judgment, previous, [made], late)
+    check(len(long) < 65_536 and "did not fit" in long and bool(read_block(long, "long report")), "a long report fits in an issue")
+
+    workflow = (ROOT / ".github/workflows/review-loop.yml").read_text(encoding="utf-8")
+    judge, save = workflow.split("\n  judge:\n")[1].split("\n  save:\n")
+    check("issues: write" in save and workflow.count(": write") == 2 and "contents: write" not in workflow, "only the save job can write an issue")
+    check(judge.index("default_branch") < judge.index("actions/checkout"), "a run from another branch is refused first")
+    check(judge.index("rm -r docs/review-loop") < judge.index("claude-code-action"), "Claude cannot read the baseline")
+    check(f"labels: [\"{LABEL}\"]" in save, "the save job uses the label that this script looks for")
+
     for label, bad in (
         ("no JSON", "Sorry."), ("a list", "[1]"), ("no change", json.dumps({**answer, "change": None})),
         ("path outside the repo", json.dumps({**answer, "change": {**answer["change"], "target": "../x"}})),
@@ -628,10 +735,6 @@ def self_test() -> int:
             failures.append(f"judgment with {label} was accepted")
         except SystemExit:
             pass
-
-    saved = last_report()
-    check(set(saved["metrics"]) == set(METRICS), "the last saved report has every metric")
-    check(all(item["metric"] in METRICS for item in saved["changes"]), "the last saved report names known metrics")
 
     if failures:
         for failure in failures:
@@ -662,12 +765,9 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("report needs --stats and --judgment")
         return write_report(args.stats, args.judgment)
 
-    extra = {}
     if args.since_report:
-        previous = last_report()
-        pulls = merged_since(previous)[:WINDOW]
-        changes = [{**change, "commits": commits_to(change["target"], change["since"])} for change in previous["changes"]]
-        extra = {"previous": previous, "earlier_changes": changes}
+        # Claude reads this output, so the last report's numbers and changes stay out of it.
+        pulls = merged_since(last_report())[:WINDOW]
     elif args.prs:
         match = re.fullmatch(r"([0-9]+)-([0-9]+)", args.prs)
         if not match:
@@ -680,7 +780,7 @@ def main(argv: list[str] | None = None) -> int:
     if not pulls:
         print("No merged pull requests in that range.", file=sys.stderr)
         return 1
-    stats = {**collect(pulls, args.code), **extra}
+    stats = collect(pulls, args.code)
     print(json.dumps(stats, indent=1))
     print(facts_table(stats["pulls"]), file=sys.stderr)
     return 0
