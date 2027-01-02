@@ -19,6 +19,7 @@ import { makeInventory } from './inventory.mjs';
 import { makeWhy } from './why.mjs';
 import { makePast, safe } from './past.mjs';
 import { connect, productOf } from './map.mjs';
+import { makeReview } from './review.mjs';
 import { makeInbox } from './inbox.mjs';
 import { checkPin, version as versionOf } from './pins.mjs';
 import { makeEdits } from './edits.mjs';
@@ -37,7 +38,7 @@ const BUILD = crypto.createHash('sha256').update(Object.values(STATIC).map(([f])
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
 
 export function makeServer(cfg = loadConfig(), parts = {}) {
-  const launch = makeLaunch(cfg, { opened: (...x) => terms.add(...x), ...parts.launch }), traces = makeTraces(cfg), agents = makeAgents(cfg), live = makeLive(), edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits, () => past.ties()), inventory = makeInventory(cfg, { edits }), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), why = makeWhy(cfg, sources, digest.ask), past = makePast(cfg, sources), chief = makeChief(cfg, sources, drive, digest, edits, () => guides, traces, live, inventory, launch, past), terms = makeTerminals(cfg, parts.terminals), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, launch, reads: chief.reads }), guides = makeGuides(cfg, sources, chief, edits, traces), inbox = makeInbox(cfg, { ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel), sendTo: chief.sendTo }), pageId = crypto.randomBytes(24).toString('hex');
+  const launch = makeLaunch(cfg, { opened: (...x) => terms.add(...x), ...parts.launch }), traces = makeTraces(cfg), agents = makeAgents(cfg), live = makeLive(), edits = makeEdits(cfg, { guides: () => guides, sources: () => sources }), sources = makeSources(cfg, edits, () => past.ties()), inventory = makeInventory(cfg, { edits }), drive = makeDrive(cfg, sources), digest = makeDigest(cfg), why = makeWhy(cfg, sources, digest.ask), past = makePast(cfg, sources), chief = makeChief(cfg, sources, drive, digest, edits, () => guides, traces, live, inventory, launch, past), terms = makeTerminals(cfg, parts.terminals), outside = makeOutside(cfg, { sources, drive, guides: () => guides, edits, launch, reads: chief.reads }), guides = makeGuides(cfg, sources, chief, edits, traces), inbox = makeInbox(cfg, { ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel), sendTo: chief.sendTo }), review = makeReview(cfg, { sources, drive, ask: (schema, text, rules) => digest.ask(schema, text, rules, cfg.chiefModel) }), pageId = crypto.randomBytes(24).toString('hex');
   const atWork = async () => { const s = await sources.state(); try { return agents.view(s, drive.view(s.products).runs); } catch (e) { console.error(`Could not read what agents are doing: ${e.message}`); return { minute: 0, window: 180, chats: [], runs: [], talks: [], working: 0, failed: true }; } };
   const same = (a, b) => { const x = Buffer.from(String(a || '')), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
   const body = (req, most = 100_000) => new Promise((ok, no) => { let s = ''; req.setEncoding('utf8'); req.on('data', c => { s += c; if (s.length > most) { no(new Error('That is too long.')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s)); } catch { no(new Error('Unexpected request.')); } }); req.on('error', no); });
@@ -104,6 +105,7 @@ export function makeServer(cfg = loadConfig(), parts = {}) {
   if (cfg.keepGoing !== false) setInterval(async () => guides.tick(await sources.state()).catch(e => console.error(e)), 5000).unref();
   if (cfg.keepGoing !== false) setInterval(async () => { try { const s = await sources.state(); await inbox.tick(s, guides.view(), drive.view(s.products).runs); } catch (e) { console.error(e); } }, 5000).unref();
   if (cfg.keepGoing !== false) setInterval(() => drive.watch().catch(e => console.error(e)), 5000).unref();
+  if (cfg.keepGoing !== false) setInterval(() => review.tick().catch(e => console.error(e)), 60_000).unref();
   if (cfg.keepGoing !== false) setInterval(() => drive.tick().catch(e => console.error(e)), 60_000).unref();
   setInterval(() => launch.watch().catch(e => console.error(e)), 3000).unref();
   return http.createServer(async (req, res) => {

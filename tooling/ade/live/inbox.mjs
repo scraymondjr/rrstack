@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { told } from './review.mjs';
 
 const S = { type: 'string' }, arr = items => ({ type: 'array', items }), obj = properties => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
 const PUT = ['decide', 'agent', 'outdated', 'same'];
@@ -31,7 +32,7 @@ export function waits({ products, chats }, guides, runs) {
   const prOf = r => products.find(p => p.id === r.p)?.prs.find(x => x.n === r.pr);
   return [
     ...guides.filter(g => !g.sent).map(g => ({ id: 'guide:' + g.id, p: g.p, sign: sign([g.title, g.steps.map(s => [s.title, s.done])]), text: `STEPS the person must do by hand, asked by "${g.name}": ${g.title}. ${g.why}\n${g.steps.map(s => `- ${s.done ? 'done' : 'open'}: ${s.title}. ${(s.actions || []).join('; ')}`.slice(0, 400)).join('\n') || '- no steps are left in it'}` })),
-    ...runs.filter(r => WAITS.includes(r.state)).map(r => { const x = r.state === 'review' && prOf(r); return { id: r.state === 'review' ? `pr:${r.p}|${r.pr}` : 'run:' + r.id, p: r.p, sign: sign([r.state, r.note, x?.head, x?.checks]), text: `AGENT WORK, state "${r.state}": ${r.title}. ${r.note || ''}${x ? `\nIt can be merged now if the person wants. ${x.checks}. What it says about itself: ${x.body.slice(0, 2500)}` : ''}` }; }),
+    ...runs.filter(r => WAITS.includes(r.state)).map(r => { const x = r.state === 'review' && prOf(r), now = x && r.review; return { id: r.state === 'review' ? `pr:${r.p}|${r.pr}` : 'run:' + r.id, p: r.p, sign: sign([r.state, r.note, x?.head, x?.checks, ...(now ? [now.at] : [])]), text: `AGENT WORK, state "${r.state}": ${r.title}. ${r.note || ''}${x ? `\nIt can be merged now if the person wants. ${x.checks}.${now ? ' ' + told(now) : ''} What it says about itself: ${x.body.slice(0, 2500)}` : ''}` }; }),
     ...chats.filter(c => c.state === 'Asks you').map(c => ({ id: 'chat:' + c.id, p: c.p, sign: sign([c.at, c.question]), text: `CHAT "${c.name}", asked ${new Date(c.at).toDateString()}. The person had said: ${cut(c.asked, 500)}\nIt answered: ${c.said.slice(-3500)}\nIts question: ${c.question}` })),
   ];
 }

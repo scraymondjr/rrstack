@@ -154,11 +154,11 @@ async function pictures(p, files) {
 }
 
 async function pulls(repo) {
-  const L = JSON.parse(await out('gh', ['pr', 'list', '-R', repo, '--state', 'all', '-L', '40', '--json', 'number,title,body,state,isDraft,createdAt,url,headRefName,headRefOid,isCrossRepository,files,statusCheckRollup'], { must: true }));
+  const L = JSON.parse(await out('gh', ['pr', 'list', '-R', repo, '--state', 'all', '-L', '40', '--json', 'number,title,body,state,isDraft,createdAt,url,baseRefName,headRefName,headRefOid,isCrossRepository,files,statusCheckRollup'], { must: true }));
   return L.map(x => {
     const c = x.statusCheckRollup || [], bad = c.filter(k => ['FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED'].includes(k.conclusion || k.state));
     const busy = c.some(k => k.status && k.status !== 'COMPLETED' || k.state === 'PENDING');
-    return { n: x.number, title: x.title, body: (x.body || '').slice(0, 12_000), state: x.state, draft: x.isDraft, at: Date.parse(x.createdAt), url: x.url, branch: x.headRefName, head: x.headRefOid, fork: x.isCrossRepository, files: (x.files || []).map(f => f.path), run: (x.body?.match(/ADE-run:\s*([0-9a-f]{10})\b/) || [])[1] || '', built: c.filter(k => k.name && k.status).map(k => ({ name: k.name, state: resultOf(k), at: Date.parse(k.completedAt || k.startedAt) || 0 })), checks: !c.length ? 'No checks' : bad.length ? 'Checks failed' : busy ? 'Checks running' : 'Checks passed' };
+    return { n: x.number, title: x.title, body: (x.body || '').slice(0, 12_000), state: x.state, draft: x.isDraft, at: Date.parse(x.createdAt), url: x.url, base: x.baseRefName, branch: x.headRefName, head: x.headRefOid, fork: x.isCrossRepository, files: (x.files || []).map(f => f.path), run: (x.body?.match(/ADE-run:\s*([0-9a-f]{10})\b/) || [])[1] || '', built: c.filter(k => k.name && k.status).map(k => ({ name: k.name, state: resultOf(k), at: Date.parse(k.completedAt || k.startedAt) || 0 })), checks: !c.length ? 'No checks' : bad.length ? 'Checks failed' : busy ? 'Checks running' : 'Checks passed' };
   });
 }
 export async function readRepo(p, asked = {}) {
@@ -168,12 +168,12 @@ export async function readRepo(p, asked = {}) {
     git('worktree', 'list', '--porcelain'), git('remote', 'get-url', 'origin')]);
   const files = ls.split('\n').filter(Boolean);
   const repo = (remote.match(/github\.com[:/](.+?)(?:\.git)?\s*$/) || [])[1] || '';
-  const asking = !repo ? [] : asked[repo] ||= attempt(`Pull requests for ${repo}`, () => pulls(repo), null), work = workHere(p, repo, !!remote.trim(), trees, asking), all = await asking || [];
+  const asking = !repo ? [] : asked[repo] ||= attempt(`Pull requests for ${repo}`, () => pulls(repo), null), work = workHere(p, repo, !!remote.trim(), trees, asking), all = await asking || [], main = repo ? await (asked['main ' + repo] ||= out('gh', ['api', `repos/${repo}/commits/HEAD`, '--jq', '.sha'])) : '';
   const mine = p.sub ? all.filter(x => x.files.some(f => f.startsWith(p.sub + '/'))) : all;
   const own = written(p.dir), prs = mine.filter(x => x.state === 'OPEN').map(({ built, ...x }) => { const b = own.live.builds && built.find(k => k.name === own.live.builds); return b ? { ...x, build: { state: b.state, at: b.at } } : x; }), runPrs = Object.fromEntries(all.filter(x => x.run).map(x => [x.run, { n: x.n, state: x.state }]));
   const model = productModel(p.dir);
   return {
-    ...p, repo, about: own.about || about(p.dir), direction: own.direction, choices: link(p.id, await firstIn(p.dir, own.choices), model.useCases), unread: own.unread || 0, missing: own.missing, live: own.live,
+    ...p, repo, main: main.trim(), about: own.about || about(p.dir), direction: own.direction, choices: link(p.id, await firstIn(p.dir, own.choices), model.useCases), unread: own.unread || 0, missing: own.missing, live: own.live,
     commits: log.split('\n').filter(Boolean).map(l => { const [h, t, who, ...s] = l.split('\t'); return { h, at: t * 1000, who, text: s.join(' ') }; }),
     prs, runPrs, prStates: Object.fromEntries(all.map(x => [x.n, x.state])), ...model, pictures: await pictures(p, files), drawings: await drawings(p.dir, files), work: await work,
     hosts: HOSTS.flatMap(([name, re]) => files.filter(f => re.test(f) && !NOTPROD.test(f)).map(f => ({ name, file: f }))),
