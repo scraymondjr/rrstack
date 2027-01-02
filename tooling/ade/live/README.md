@@ -106,7 +106,7 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 - **Switching:** choose another thread or pin and the panel changes to it. Words you have not sent are kept with each thread until the page is reloaded.
 - **Closing:** Esc and the browser's Back close the panel first, then the thing. Links and reloads keep both.
 - **More room:** **Fill the page** gives the thread the whole page, and **Back to the side** returns it.
-- **On a phone:** the panel covers the lower part, and the marked place stays in sight above it. The keyboard opens by itself only for a new thread, and not when you tap a picture, so you can adjust the mark first.
+- **On a phone or in a narrow window:** the panel covers the lower part, and the marked place stays in sight above it. On a phone the keyboard opens by itself only for a new thread, and not when you tap a picture, so you can adjust the mark first.
 - **Opened from a list or ⌘K:** the thing opens with its thread beside it. A thread about nothing, or about something that is gone, opens on its own page.
 
 **Ask about one place on a picture** by clicking it, or dragging around a group, on the picture's page or maximized. Write in the box that opens and press Enter. On a phone, tap, then drag the mark's corners to make it a box. With the keyboard, press Enter on the picture, move with the arrows (Shift makes a box), and press Enter again.

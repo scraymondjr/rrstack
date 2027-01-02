@@ -40,7 +40,8 @@ const still = item => { const n = item.indexOf(':'), k = item.slice(0, n), id = 
 const openNow = () => V.item ? /^(chief|map|thread):/.test(V.item) ? '' : V.item : (V.sec === 'needs' && nowCard()?.item) || viewItem();
 /** Open a thread beside its thing, which stays as it is when it is already on screen. */
 function openBeside(id, of, b) {
-  if (V.th === id) return focusTh(); if (of !== openNow() && paneNow()?.dataset.pane !== of) return openItem(of, b, id);
+  if (V.th === id) return focusTh(); const page = x => /^view:/.test(x) && !/\|(system|product)\|/.test(x) ? x.split('|', 2).join('|') : x;
+  if (page(of) !== page(openNow()) && paneNow()?.dataset.pane !== of) return openItem(of, b, id); // another timeline or filter of the same page is the same page, another diagram is not
   go({ th: id }, V.th ? history.state : { ...history.state, beside: (history.state?.beside || 0) + 1 }, !!V.th);
 }
 let closing = false; // the browser goes back a moment later, and a second Esc must not go back twice
@@ -54,7 +55,9 @@ function backTo(n) {
 const leave = () => isFocus() ? backTo(way().trail.length - 1) : go({ item: '' });
 /** What the arrows go through: the list it was opened from, or all of the product's pictures, so a link to one works too. */
 const neighbours = () => { const L = way().list, [pid, file] = V.item.startsWith('picture:') ? V.item.slice(8).split('|') : [], p = file && D.products.find(x => x.id === pid), x = p?.pictures.find(y => y.file === file); return !x ? L : p.pictures.filter(y => (y.kind === 1) === (x.kind === 1)).map(y => `picture:${pid}|${y.file}`); };
-function step(by) { const L = neighbours(), i = L.indexOf(V.item); if (i >= 0 && L[i + by]) go({ item: L[i + by], big: true }, history.state, true); }
+function step(by) {
+  if (V.th && way().beside) { closeTh(); return addEventListener('popstate', () => step(by), { once: true }); } // the panel's own entry goes first, so Back is not left with one too many
+  const L = neighbours(), i = L.indexOf(V.item); if (i >= 0 && L[i + by]) go({ item: L[i + by], big: true }, history.state, true); }
 const rowOf = (item, from) => { const L = [...document.querySelectorAll(`${isFocus() ? '#side' : '#body'} [data-item="${CSS.escape(item)}"]`)].filter(x => x.offsetParent); return L.find(x => from && x.closest('.panel')?.querySelector('h2')?.textContent.startsWith(from)) || L.find(x => x.matches('.pin')) || L[0]; };
 const nameLevel = (e, n) => { if (e) e.style.viewTransitionName = n < 0 ? '' : 'level' + n; };
 /** The page is level 0 and each item one more, so the browser can turn a row into a sheet and a sheet into an edge. */
@@ -467,7 +470,7 @@ const plainUrl = f => { try { return decodeURIComponent(f); } catch { return f; 
 const viewItem = () => { const x = V.sec === 'system' && !V.f && shown('system'); return V.sec === 'today' && !V.p ? '' : `view:${V.p}|${V.sec}|${x ? encodeURIComponent(x.p + '|' + x.file) : V.f}`; };
 const pageThreads = item => { const at = item.split('|').slice(0, 2).join('|'); return threads().filter(t => t.id.startsWith('c:') && (item.startsWith('view:') ? t.item?.split('|').slice(0, 2).join('|') === at : t.item === item)); };
 const threadBar = id => { const t = id.startsWith('c:') && id.slice(2), done = t && D.chief.closed[t]; return `<button class="btn" ${open('map', mapOf(threadAt(id)?.p, 30, 't:' + id))}>See what it connects to</button>${t ? `<button class="btn" data-closethread="${esc(t)}" data-done="${done ? '' : 1}">${done ? 'Reopen' : 'Mark done'}</button>` : ''}`; };
-const askBar = item => { const L = pageThreads(item); return `${L.length ? `<button class="btn" ${open('thread', L[0].id)}>${many(L.length, 'thread')}</button>` : ''}<button class="btn" ${open('thread', 'new:c:' + item)}>Ask about this <kbd>A</kbd></button>`; };
+const askBar = item => { const all = pageThreads(item), L = [...all.filter(t => t.item === item), ...all]; return `${L.length ? `<button class="btn" ${open('thread', L[0].id)}>${many(all.length, 'thread')}</button>` : ''}<button class="btn" ${open('thread', 'new:c:' + item)}>Ask about this <kbd>A</kbd></button>`; };
 // ---------- the map: which sessions and threads there are, what each covered, looked at and changed
 const maps = {}, mapOf = (p = '', days = 3, node = '') => [p || 'all', days, node].join('|'), mapAt = id => { const [p, days, ...n] = id.split('|'); return { p: p === 'all' ? '' : p, days: +days || 3, node: n.join('|') }; };
 async function readMap(p, days) {
@@ -629,7 +632,7 @@ async function shoot(item, m) {
 }
 async function sendPin(item) {
   const m = placed[item], text = (drafts[draftOf(item)] || '').trim(); if (!m || m.busy) return; if (!text) { m.note = 'Write something first.'; return drawPins(); }
-  const t = m.t ||= crypto.randomUUID().slice(0, 8), here = () => paneNow()?.dataset.pane === item, arrived = async () => { const stay = !here(); delete placed[item]; delete drafts[draftOf(item)]; if (stay) { version = ''; await refresh(); return toast('Your question about the picture was sent.'); } await inThread('c:' + t); }; // someone who went elsewhere meanwhile is left there
+  const t = m.t ||= crypto.randomUUID().slice(0, 8), here = () => paneNow()?.dataset.pane === item, before = V.th, arrived = async () => { const stay = !here() || V.th && V.th !== before || document.activeElement === sayBox; delete placed[item]; delete drafts[draftOf(item)]; if (stay) { version = ''; await refresh(); return toast('Your question about the picture was sent.'); } await inThread('c:' + t); }; // someone who went elsewhere meanwhile is left there
   m.busy = true; m.note = 'Sending...'; drawPins();
   try { const { x, y, w, h, v } = m; await post('/api/ask', { text, about: thingName(item), item, t, pin: { x, y, w, h, v, ...await shoot(item, m) } }); await arrived(); } catch (e) {
     m.busy = false; m.note = /app restarted/.test(e.message) ? 'The app restarted. Press Send again.' : e.message; if (here()) document.activeElement?.blur(); version = ''; await refresh();
@@ -722,7 +725,7 @@ async function mount() {
   stage = await Diagram.show(s, drawUrl(of, file), box, id => openItem(`box:${key}|${id}`), whys[whyKey(of, file)]?.parts); readWhy(of, file);
 }
 document.addEventListener('change', e => { const k = e.target.dataset.pick; if (k) { const all = [...document.querySelectorAll(`[data-pick="${CSS.escape(k)}"]`)], v = e.target.dataset.part === '0' ? e.target.value : all.map(x => x.value).filter(Boolean).join('|'); picking[k] = v; if (k.startsWith('agent:')) act('/api/set', { p: k.slice(6), agent: v }, e.target).then(() => delete picking[k]); else draw(); } });
-addEventListener('resize', () => { mount(); if (D && V.sec === 'agents' && V.f === 'graph') draw(); });
+addEventListener('resize', () => { mount(); if (D && V.sec === 'agents' && V.f === 'graph') { const x = $('.gwrap')?.scrollLeft; draw(); if (x) $('.gwrap').scrollLeft = x; } });
 
 // ---------- every section of a page is listed beside it, so nothing is only found by scrolling
 let marks = [];
@@ -809,16 +812,16 @@ function showPin() { const p = paneNow()?.querySelector('.pin[aria-current]') ||
 function turn(old) {
   const s = V.item ? $('#side') : $('#page'), y = s.scrollTop, top = s.getBoundingClientRect().top + (V.item ? 60 : 0), leaf = y && [...s.querySelectorAll('#inside *, #body *')].find(e => { const r = e.getBoundingClientRect(); return !e.children.length && r.height && r.bottom > top; }), e = leaf && leaf.closest('svg')?.parentElement || leaf /* a diagram is drawn again */, a = e && e.getBoundingClientRect(), key = bareUrl(urlOf(V));
   drawTh(); if (e?.isConnected && !old !== !V.th) { const b = e.getBoundingClientRect(); s.scrollTop = !V.th && held?.key === key && held.now === y ? held.y : y + b.top - (a.top > top ? a.top : top - (top - a.top) / a.height * b.height); held = V.th ? { key, y, now: s.scrollTop } : null; showPin(); }
-  const from = [...document.querySelectorAll(`[data-item="${CSS.escape('thread:' + (V.th || old))}"]`)].filter(x => x.offsetParent && !x.closest('#th')).at(-1); if (!V.th) from?.focus({ preventScroll: true }); else if (hand() && !old && !paneNow()?.querySelector('.pin[aria-current]')) from?.scrollIntoView({ block: 'nearest' });
+  const L = [...document.querySelectorAll(`[data-item="${CSS.escape('thread:' + (V.th || old))}"]`)].filter(x => x.offsetParent && !x.closest('#th')), from = L.at(-1); if (!V.th) from?.focus({ preventScroll: true }); else if (hand() && !old && L.every(x => x.getBoundingClientRect().bottom > $('#th').getBoundingClientRect().top)) from?.scrollIntoView({ block: 'nearest' }); // the panel came up over what was pressed
 }
-async function sendTh(say = '') {
+async function sendTh(say = '', typed = false) {
   const id = V.th, x = threadAt(id), text = say || sayBox.value.trim(); if (!x || sending.has(id)) return; note = ''; inTh = true;
-  const stop = !x.step && busyHere({ th: x }), t = x.fresh ? names[id] ||= crypto.randomUUID().slice(0, 8) : x.t, real = x.step ? `s:${x.g.id}|${x.step.id}|${t}` : 'c:' + t, k = 'th:' + id; if (!stop && !text) return drawAsk();
-  sending.add(id); note = stop ? '' : 'Sending...'; drawAsk(); drawTh(); let bad = '';
+  const stop = !x.step && busyHere({ th: x }), t = x.fresh ? names[id] ||= crypto.randomUUID().slice(0, 8) : x.t, real = x.step ? `s:${x.g.id}|${x.step.id}|${t}` : 'c:' + t, k = 'th:' + id; if (stop && typed) note = 'Still answering. Send this when it is done.'; if (stop ? typed : !text) return drawAsk();
+  const raw = sayBox.value; sending.add(id); note = stop ? '' : 'Sending...'; drawAsk(); drawTh(); let bad = '';
   try { await (stop ? post('/api/stop', { t }) : x.step ? post('/api/step/ask', { id: x.g.id, n: x.step.id, t, text }) : post('/api/ask', { text, about: x.about, item: x.item, t })); } catch (e) { bad = e.message; }
-  version = ''; if (!getSelection().isCollapsed) getSelection().removeAllRanges(); if (document.activeElement?.dataset.draft) document.activeElement.blur(); await refresh(); sending.delete(id);
-  if (bad && !(x.fresh && threadAt(real))) { note = bad; drawAsk(); return V.th === id && drawTh(); } // for a new thread, only the reply may have been lost
-  note = ''; if (!stop) { const left = (drafts[k] || '').trim() === text ? '' : drafts[k]; delete drafts[k]; delete names[id]; if (left) drafts['th:' + real] = left; if (V.th === id) { sayBox.value = left || ''; sizeTh(); } }
+  version = ''; await refresh(true); sending.delete(id);
+  if (bad && !(x.fresh && threadAt(real))) { if (V.th !== id) return toast(`Your message about "${x.about || 'this'}" was not sent, and is kept in its thread. ${bad}`); note = bad; drawAsk(); return drawTh(); } // for a new thread, only the reply may have been lost
+  if (V.th === id) note = ''; if (!stop) { const has = drafts[k] || '', left = !say && has.startsWith(raw) ? has.slice(raw.length).trimStart() : has; /* what was typed meanwhile */ delete drafts[k]; delete names[id]; if (left) drafts['th:' + real] = left; if (V.th === id) { sayBox.value = left || ''; sizeTh(); } }
   drawAsk(); if (V.th === id) real === id ? drawTh() : go({ th: real }, history.state, true);
 }
 for (const on of ['resize', 'scroll']) visualViewport?.addEventListener(on, () => { const v = visualViewport, kb = (v.scale === 1 ? Math.max(0, innerHeight - v.height - v.offsetTop) : 0) + 'px'; if (document.body.style.getPropertyValue('--kb') !== kb) { document.body.style.setProperty('--kb', kb); if (V.th) showPin(); } }); // the phone's keyboard pushes the panel up
@@ -834,7 +837,7 @@ let place = '', beside = '';
 function draw() {
   if (!D) return;
   if (V.p && !pn(V.p)) { V.p = ''; V.sec = secIn(V.sec, ''); }
-  const writing = document.activeElement?.matches('#side .pinbox textarea') && document.activeElement.selectionStart, focused = document.activeElement?.matches('#side .pane'); pin(); const pg = $('#page'), sd = $('#side'), at = V.sec + V.p + V.f, y = at === place ? pg.scrollTop : 0, was = beside, sy = was === V.item ? sd.scrollTop : spot[V.item] || 0;
+  const now = document.activeElement, writing = now?.dataset.draft && [now.dataset.draft, now.selectionStart, now.selectionEnd], focused = document.activeElement?.matches('#side .pane'); pin(); const pg = $('#page'), sd = $('#side'), at = V.sec + V.p + V.f, y = at === place ? pg.scrollTop : 0, was = beside, sy = was === V.item ? sd.scrollTop : spot[V.item] || 0;
   const title = s => s[0] === 'today' && V.p ? s[2] : s[1], s = SECTIONS.find(x => x[0] === V.sec);
   $('#tabs').innerHTML = tabsFor(V.p).map(x => `<button data-go="${x[0]}" ${x === s ? 'aria-current="page"' : ''}>${title(x)}${x[0] === 'needs' && waiting().length ? `<i>${waiting().length}</i>` : x[0] === 'agents' && D.atWork ? `<i class="go2">${D.atWork}</i>` : ''}</button>`).join('');
   $('#menu').innerHTML = `<button data-p="" ${V.p ? '' : 'aria-current="true"'}>Chief of staff</button><hr>` + menu();
@@ -853,7 +856,7 @@ function draw() {
   if (V.sec === 'needs') { $('#toc').hidden = false; $('#toc').setAttribute('aria-label', 'What needs you'); $('#toc').innerHTML = queue(); } else toc($('#toc'), $('#body')); if (it && (V.big || V.item !== 'chief:')) { const nav = sd.querySelector('nav'); if (V.item.startsWith('thread:')) { nav.hidden = false; nav.setAttribute('aria-label', 'Threads'); nav.innerHTML = threadNav(V.item.slice(7)); } else toc(nav, sd); } here();
   drawAsk(); mount(); drawMax(); drawPins(); screens(); openPapers(); term.list(D.terms);
   document.querySelectorAll('[data-w]').forEach(e => { e.style.width = e.dataset.w + '%'; });
-  pg.scrollTop = y; sd.scrollTop = sy; if (beside === V.item) { if (focused) $('#side .pane')?.focus({ preventScroll: true }); else if (writing !== false && writing !== undefined) { const i = $('#side .pinbox textarea'); i?.focus({ preventScroll: true }); i?.setSelectionRange(writing, writing); } } place = at; beside = V.item; if (seek) drawPins(); if (was !== V.item && V.item.startsWith('thread:new:')) $('#ask textarea').focus(); drawTh(); redraft();
+  pg.scrollTop = y; sd.scrollTop = sy; if (beside === V.item && focused) $('#side .pane')?.focus({ preventScroll: true }); place = at; beside = V.item; if (seek) drawPins(); if (was !== V.item && V.item.startsWith('thread:new:')) $('#ask textarea').focus(); drawTh(); redraft(); if (writing && !now.isConnected) { const i = $(`[data-draft="${CSS.escape(writing[0])}"]`); i?.focus({ preventScroll: true }); i?.setSelectionRange?.(writing[1], writing[2]); }
   const T = sd.querySelectorAll('.turn'), lk = V.big && T.length ? V.item + (tk ? talks[tk.id].L.length : T.length) : ''; if (lk && lk !== landed) T[T.length - 1].scrollIntoView({ block: 'start' }); landed = lk; grow();
   if (jump) { marks.find(([h]) => h.firstChild.textContent === jump)?.[1].click(); jump = ''; }
 }
@@ -956,13 +959,13 @@ document.addEventListener('click', async e => {
   else if ('max' in d) { max = d.max; maxed = ''; drawMax(); $('#max button[data-max]')?.focus(); }
   else if ('source' in d) { b.disabled = true; try { toast(`Opened ${await post('/api/source', { p: d.of, f: d.source })}`); } catch (x) { toast(x.message); } b.disabled = false; }
   else if ('edit' in d) { editing = d.edit; draw(); $('#side .edit textarea')?.focus(); }
-  else if ('save' in d) { const t = $('#side .edit textarea').value; await act('/api/set', { p: SID(), [d.save]: t }, b); editing = ''; for (const k in drafts) delete drafts[k]; draw(); }
+  else if ('save' in d) { const t = $('#side .edit textarea').value; await act('/api/set', { p: SID(), [d.save]: t }, b); editing = ''; for (const k in drafts) if (!/^(th|pin):/.test(k)) delete drafts[k]; draw(); }
   else if ('on' in d) await act('/api/set', { p: SID(), on: !!d.on }, b);
   else if ('next' in d && !d.edittool) await act('/api/next', { p: SID() }, b, 'Starting an agent. This takes up to a minute...');
   else if ('run' in d) await act('/api/' + d.run, { id: d.id }, b, d.run === 'drop' ? '' : 'Working on it. This takes up to a minute...');
   else if ('key' in d) { try { await post('/api/key', { id: d.id, key: d.key }); } catch (x) { note = x.message; drawAsk(); } setTimeout(screens, 400); }
   else if ('add' in d) { adding = !!d.add; for (const k in drafts) if (k.startsWith('new:')) delete drafts[k]; draw(); $('#newproject input')?.focus(); }
-  else if ('create' in d) { b.disabled = true; try { const id = await post('/api/project', { p: V.p, name: $('#newproject input').value, goal: $('#newproject textarea').value, milestone: $('#newms')?.value || '' }); adding = false; for (const k in drafts) delete drafts[k]; version = ''; document.activeElement?.blur(); await refresh(); go({ item: 'session:' + id }); } catch (x) { note = x.message; b.disabled = false; drawAsk(); } }
+  else if ('create' in d) { b.disabled = true; try { const id = await post('/api/project', { p: V.p, name: $('#newproject input').value, goal: $('#newproject textarea').value, milestone: $('#newms')?.value || '' }); adding = false; for (const k in drafts) if (!/^(th|pin):/.test(k)) delete drafts[k]; version = ''; document.activeElement?.blur(); await refresh(); go({ item: 'session:' + id }); } catch (x) { note = x.message; b.disabled = false; drawAsk(); } }
   else if ('endproject' in d) { if (d.sure) { await act('/api/project/end', { p: SID() }, b); leave(); } else { d.sure = 1; b.textContent = 'Press again to end it'; } }
   else if ('makelead' in d) await act('/api/lead', { p: SID(), chat: d.makelead }, b);
   else if ('newlead' in d) await act('/api/lead', { p: SID(), agent: picking['lead:' + SID()] || 'claude|opus' }, b, 'Starting the lead...');
@@ -1006,7 +1009,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Escape' && !up && max) { max = ''; drawMax(); }
   else if (e.key === 'Escape') up ? shut() : V.item && (isFocus() ? leave() : go(V.big ? { big: false } : { item: '' }));
   else if (up && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); pick = Math.max(0, Math.min(hits.length - 1, pick + (e.key === 'ArrowDown' ? 1 : -1))); list(); }
-  else if (!up && V.sec === 'needs' && !V.item && !max && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.repeat && !e.target.closest?.('input, textarea, select, button, a, [contenteditable]') && /^(Enter|[1-9]|Arrow(Left|Right))$/.test(e.key)) {
+  else if (!up && V.sec === 'needs' && !V.item && !max && !roomy && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.repeat && !e.target.closest?.('input, textarea, select, button, a, [contenteditable]') && /^(Enter|[1-9]|Arrow(Left|Right))$/.test(e.key)) {
     const x = nowCard(), A = x?.c?.put === 'decide' && x.item.startsWith('chat:') ? x.c.asks : [], L = waiting(), to = L[L.findIndex(y => y.item === x?.item) + (e.key === 'ArrowLeft' ? -1 : 1)];
     if (e.key.startsWith('Arrow')) to && go({ f: encodeURIComponent(to.item) }, null, true); else if (e.key === 'Enter') A.length === 1 ? A[0].best >= 0 && reply(A[0].best) : A.length && reply(-1); else if (A.length === 1) reply(+e.key - 1);
   }
@@ -1018,9 +1021,9 @@ document.addEventListener('keydown', e => {
 const drafts = {}, redraft = () => document.querySelectorAll('[data-draft]').forEach(t => { if (drafts[t.dataset.draft] !== undefined) t.value = drafts[t.dataset.draft]; });
 document.addEventListener('change', e => { const t = e.target; if (t.dataset.value) { const [n, k] = t.dataset.value.split(':'); post('/api/step/value', { id: t.dataset.id, n, k: +k, v: t.value }).catch(() => {}); } });
 document.addEventListener('input', e => { if (e.target.dataset.draft) drafts[e.target.dataset.draft] = e.target.value; });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.pinbox textarea')) { e.preventDefault(); return sendPin(e.target.closest('.pane').dataset.pane); } if (e.key === 'Enter' && !e.shiftKey && e.target.matches('#ask textarea, .askstep textarea, #th footer textarea') && !e.isComposing) { e.preventDefault(); if (e.target.closest('#th')) return sendTh(); e.target.closest('.askstep') ? e.target.nextElementSibling.click() : submit(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.matches('.pinbox textarea')) { e.preventDefault(); return sendPin(e.target.closest('.pane').dataset.pane); } if (e.key === 'Enter' && !e.shiftKey && e.target.matches('#ask textarea, .askstep textarea, #th footer textarea') && !e.isComposing) { e.preventDefault(); if (e.target.closest('#th')) return sendTh('', true); e.target.closest('.askstep') ? e.target.nextElementSibling.click() : submit(); } });
 let timer = 0;
-async function refresh() {
+async function refresh(now = false) { // now: even while something is selected or written, because draw() puts the cursor back
   clearTimeout(timer);
   try {
     const r = await fetch('/api/state?v=' + version);
@@ -1028,7 +1031,7 @@ async function refresh() {
       const next = await r.json(), first = !D, sel = getSelection();
       const typing = floating || $('#ask textarea').value || Object.values(drafts).some(Boolean) || document.activeElement?.closest('#term');
       if (D && D.build !== next.build && !typing) return location.reload(); // the app was updated, and old page code may not fit what it sends
-      if (first || D.build === next.build && ((!sel || sel.isCollapsed) && !document.activeElement?.dataset.draft && !drag)) {
+      if (first || D.build === next.build && ((now || (!sel || sel.isCollapsed) && !document.activeElement?.dataset.draft) && !drag)) {
         if (D && D.topics[0]?.id + D.topics.length + D.decisions.length !== next.topics[0]?.id + next.topics.length + next.decisions.length) past = null;
         const lost = D && Object.entries(next.inbox.going).find(([id, g]) => g.error && !D.inbox.going[id]?.error);
         D = next; version = D.version; if (lost) toast(`Your answer to ${D.chats.find(c => 'chat:' + c.id === lost[0])?.name || 'a chat'} was not sent. ${lost[1].error}`); if (first && !location.hash) { V.item = 'chief:'; history.replaceState(null, '', urlOf(V)); }
@@ -1039,6 +1042,6 @@ async function refresh() {
   } catch (e) { if (!$('#gone')) $('#page').insertAdjacentHTML('afterbegin', '<p class="warn" id="gone">The app is not answering, so this page may be out of date.</p>'); }
   if (V.sec === 'agents' && !document.hidden) await readCrew(); if (V.sec === 'system' && !document.hidden && one()) running(scope()[0]);
   if (V.item.startsWith('map:') && !document.hidden) { const m = mapAt(V.item.slice(4)); readMap(m.p, m.days); }
-  drawFloat(); timer = setTimeout(refresh, V.sec === 'agents' ? 4000 : Object.values(D?.inbox.going || {}).some(g => g.state === 'soon' || g.state === 'sending') || D?.chief.messages.some(m => m.busy) || D?.guides.some(g => g.steps.some(s => s.asks.some(q => q.busy))) ? 1200 : 10_000);
+  drawFloat(); timer = setTimeout(() => refresh(), V.sec === 'agents' ? 4000 : Object.values(D?.inbox.going || {}).some(g => g.state === 'soon' || g.state === 'sending') || D?.chief.messages.some(m => m.busy) || D?.guides.some(g => g.steps.some(s => s.asks.some(q => q.busy))) ? 1200 : 10_000);
 }
 readUrl(); refresh();
