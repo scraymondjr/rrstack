@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { looksSecret, SECRET } from './inventory.mjs';
+import { statusIn } from './decisions.mjs';
 import { out } from './sources.mjs';
 
 const LEFT = '[left out: looks like a secret]', NEAR = 120_000, IMAGE = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp' };
@@ -105,8 +106,25 @@ export function makePast(cfg, sources) {
   /** A chat the app already lists, by its ID. Nothing else can be read, and the page never gives a path. */
   async function chatAt(id) {
     const s = await sources.state(), c = s.chats.find(x => x.id === id) || [...s.topics, ...s.decisions, ...s.outcomes].find(x => x.chat === id); if (!c || !/^[\w-]+$/.test(id)) return null;
-    let dirs = []; try { dirs = fs.readdirSync(cfg.chats); } catch { /* none kept */ } const file = dirs.map(d => path.join(cfg.chats, d, id + '.jsonl')).find(f => fs.existsSync(f));
-    return { name: c.name && !c.chatName ? c.name : c.chatName, p: c.p, at: c.at, file };
+    return { name: c.name && !c.chatName ? c.name : c.chatName, p: c.p, at: c.at, file: fileOf(id) };
+  }
+  function fileOf(id) { let dirs = []; try { dirs = fs.readdirSync(cfg.chats); } catch { /* none kept */ } return dirs.map(d => path.join(cfg.chats, d, id + '.jsonl')).find(f => fs.existsSync(f)); }
+  /** The commits each exchange with a decision made, by the exchange's turn, for commits that added a written decision. Read behind the page, and only chats that were open when one was made. */
+  const known = new Map(); let tied = new Map(), busy = false, last = 0;
+  function ties() { if (!busy && Date.now() > last + 60_000) { busy = true; tie().catch(e => console.error(e)).finally(() => { busy = false; last = Date.now(); }); } return tied; }
+  async function tie() {
+    const s = await sources.state(), now = new Map();
+    for (const p of s.products) {
+      const E = [...new Map((p.choices || []).filter(c => c.added).map(c => [c.added.h, c.added])).values()], C = new Map(); if (!E.length) continue;
+      for (const d of s.decisions) if (d.p === p.id && d.chat && d.q && /^[\w-]+$/.test(d.chat)) C.set(d.chat, new Map(C.get(d.chat)).set(d.id.slice(0, d.id.lastIndexOf('-')), d));
+      for (const [chat, turns] of C) {
+        const from = Math.min(...[...turns.values()].map(d => d.at)) - NEAR, after = E.filter(e => e.at >= from), file = after.length && fileOf(chat); if (!file) continue;
+        const end = fs.statSync(file).mtimeMs + NEAR, fit = after.filter(e => e.at <= end), v = JSON.stringify([fit.map(e => e.h), [...turns.keys()]]); if (!fit.length) continue;
+        if (known.get(chat)?.v !== v) { const L = await scan(file); known.set(chat, { v, L: [...turns].map(([id, d]) => [id, (match(L, d)?.commits || []).flatMap(k => fit.filter(e => k.h ? e.h.startsWith(k.h) : e.text === k.quiet && e.at >= k.from - 1000 && e.at <= k.at + 5000).map(e => e.h))]) }); }
+        for (const [id, L] of known.get(chat).L) if (L.length) now.set(id, [...new Set(L)]);
+      }
+    }
+    tied = now;
   }
   function read(file) {
     const { size, mtimeMs } = fs.statSync(file), v = `${size} ${mtimeMs}`; let k = kept.get(file);
@@ -161,7 +179,7 @@ export function makePast(cfg, sources) {
     const sub = p?.sub ? p.sub + '/' : '', alone = f => p.choices.filter(c => c.file === f).length === 1, names = (text, f) => new RegExp(`(^|[^\\w./-])${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w/-])`).test(text);
     // Last names count only when no other file in the repo has the same one
     const all1 = F.some(f => f.made) ? (await git('ls-tree', '-r', '--name-only', 'HEAD')).split('\n') : [], lone = f => !all1.some(x => x !== f && path.basename(x) === path.basename(f)), called = F.filter(f => f.made).flatMap(f => [f.file, f.file.replace(sub, ''), lone(f.file) ? path.basename(f.file) : '/'].filter((x, n) => x !== '/' && (n === 2 || x.includes('/'))));
-    const ties = text => (text.match(/\b[0-9a-f]{7,64}\b/g) || []).find(h => ours.some(k => !k.lost && k.h.startsWith(h))) || called.find(x => names(text, x)) || [...prs.values()].find(x => x.held && text.split(x.url).slice(1).some(t => !/^\d/.test(t)))?.url.replace(/.*\/pull\//, 'pull request '), status = text => (/(?:^|\n)[\s#>*_-]*status[\s:*_]*(accepted|superseded|deprecated|rejected|reversed|replaced)\b/i.exec(text) || [])[1]?.toLowerCase() || '';
+    const ties = text => (text.match(/\b[0-9a-f]{7,64}\b/g) || []).find(h => ours.some(k => !k.lost && k.h.startsWith(h))) || called.find(x => names(text, x)) || [...prs.values()].find(x => x.held && text.split(x.url).slice(1).some(t => !/^\d/.test(t)))?.url.replace(/.*\/pull\//, 'pull request ');
     // Naming one of these is not enough to come from it: the entry itself was added or changed in one of these commits
     const at1 = new Map(), was = (h, f) => { const k = `${h}:${f}`; if (!at1.has(k)) at1.set(k, h ? git('show', k) : ''); return at1.get(k); };
     const changed = async (file, entry) => { for (const k of ours) if (k.files.some(f => f.file === file)) { const now = entry(await was(k.h, file)); if (now && now !== entry(await was(k.on.split(' ')[0], file))) return true; } return false; };
@@ -169,17 +187,17 @@ export function makePast(cfg, sources) {
     const decisions = (await Promise.all((p?.choices || []).map(async (c, i) => {
       const own = wrote.some(w => w.file === sub + c.file && tied.has(w) && (alone(c.file) || w.heads.includes(flat(c.title))));
       const by = ties(c.text), came = (own || by) && await changed(sub + c.file, t => alone(c.file) ? t : t.split(/^(?=## )/m).find(x => /^## /.test(x) && code(x.split('\n')[0].slice(3)) === code(c.title)));
-      return came || by ? [{ i, title: c.title, status: status(c.text), names: named(by), related: !came }] : [];
+      return came || by ? [{ i, title: c.title, status: statusIn(c.text), names: named(by), related: !came }] : [];
     }))).flat();
     // Decisions kept in any other tracked Markdown file: the entry that names one of these files or commits
     const terms = [...new Set([...called, ...ours.filter(k => !k.lost).map(k => k.h.slice(0, 7))])].slice(0, 60), docs = terms.length ? (await git('grep', '-lzIF', ...terms.flatMap(x => ['-e', x]), 'HEAD')).split('\0').map(f => f.slice(5)).filter(f => /\.md$/i.test(f) && !p?.choices?.some(c => sub + c.file === f)) : [];
-    for (const file of docs.slice(0, 20)) for (const e of entries(file, await git('show', `HEAD:${file}`))) { const by = ties(`${e.title}\n${e.text}`); if (by) decisions.push({ title: hide(e.title), status: status(e.text), file, names: named(by), related: !await changed(file, t => entries(file, t).find(x => code(x.title) === code(e.title))?.text), text: hide(e.text).slice(0, 6000) }); }
+    for (const file of docs.slice(0, 20)) for (const e of entries(file, await git('show', `HEAD:${file}`))) { const by = ties(`${e.title}\n${e.text}`); if (by) decisions.push({ title: hide(e.title), status: statusIn(e.text), file, names: named(by), related: !await changed(file, t => entries(file, t).find(x => code(x.title) === code(e.title))?.text), text: hide(e.text).slice(0, 6000) }); }
     const shown = k => ({ h: k.h, at: k.at || k.made, text: k.text, url: k.url || '', onlyHere: k.url === '' && !!repo && !k.lost }), P = [...prs.values()].map(x => ({ ...x, here: !!p?.prs?.some(y => y.url === x.url) }));
     return { said, decisions, prs: P.filter(x => x.held), commits: ours.map(shown), files: F, later: { prs: P.filter(x => !x.held), commits: others.map(shown) } };
   }
 
   return {
-    exchange, about,
+    exchange, about, ties,
     /** A picture a page lists, by its place in the list, as it was in the commit that holds it. */
     async picture(id, n) {
       const s = await sources.state(), t = [...s.topics, ...s.decisions].find(x => x.id === id), f = t && (await about(id))?.files?.[n], p = s.products.find(x => x.id === t?.p); if (!f?.picture) return null;
