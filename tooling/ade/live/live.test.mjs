@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import net from 'node:net';
 import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { makeEdits } from './edits.mjs';
 import { NOT_KNOWN, madeBy, makeOutside } from './outside.mjs';
@@ -12,7 +13,7 @@ import { forPhone, honest, looksLikeSteps, makeGuides } from './guides.mjs';
 import { makeChief } from './chief.mjs';
 import { makeInbox, checked, waits } from './inbox.mjs';
 import { bars, doing, makeAgents } from './agents.mjs';
-import { answers, makeLive, newest, publicUrl } from './live.mjs';
+import { answers, isPublic, makeLive, newest, publicUrl } from './live.mjs';
 import { looksSecret, makeInventory, whoami } from './inventory.mjs';
 import { checked as backed, holds, makeWhy, records } from './why.mjs';
 import { connect, productOf } from './map.mjs';
@@ -534,6 +535,11 @@ test('each thread has its own memory, with the step helper and with the chief of
   C.close('p1', true); assert.ok(C.view().closed.p1); await tell('Back to it', '', 1, '', 'p1'); assert.equal(C.view().closed.p1, undefined); assert.equal(C.knows('nonsense'), false); // a new message reopens a thread
 });
 
+test('a thread cannot take a name that every object already has', () => {
+  const C = makeChief({ ...cfg, data: path.join(box, 'odd-names'), claude: 'false' }, {}, {}, {}, { tools: () => ({}) }, () => null, { keep: id => id });
+  for (const t of ['__proto__', 'constructor', 'toString']) assert.throws(() => C.ask('Hi', '', 1, '', t, { place: { item: 'x' }, whole: Buffer.alloc(1), near: Buffer.alloc(1) }), /not a thread/, t);
+  assert.deepEqual(C.view().messages, []); assert.ok(!fs.existsSync(path.join(box, 'odd-names/pins')));
+});
 test('a question about a marked place reaches Claude with both images and the position, and keeps them', async t => {
   const root = path.join(box, 'marked'), repo = path.join(root, 'demo'), data = path.join(root, 'data'), fake = path.join(root, 'fake-claude'), log = path.join(root, 'said.jsonl'), pic = path.join(repo, 'map.png'); fs.mkdirSync(repo, { recursive: true });
   fs.writeFileSync(pic, Buffer.alloc(20_000)); fs.writeFileSync(path.join(repo, 'secret.txt'), 'private'); execFileSync('git', ['init', '-q', repo]); execFileSync('git', ['-C', repo, 'add', '.']); execFileSync('git', ['-C', repo, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-qm', 'Start']);
@@ -570,6 +576,14 @@ test('what is running is looked up, and a failed check is unknown, never off', a
   const d = path.join(box, 'lively'); fs.mkdirSync(path.join(d, 'product'), { recursive: true }); fs.writeFileSync(path.join(d, 'product/product.yaml'), 'name: A\nlive: https://a.com/h, http://no.com\nstays_off: https://old.a.com\nbuilds: "Workers Builds: a"\n'); assert.deepEqual(written(d).live, { on: ['https://a.com/h'], off: ['https://old.a.com/'], builds: 'Workers Builds: a' });
 });
 
+test('a name that leads to a private address is never asked', async () => {
+  const join = (...x) => x.join('.'); // put together here so that they do not look like real private addresses
+  for (const a of ['127.0.0.1', '0.0.0.0', join(10, 0, 0, 1), join(172, 16, 0, 1), join(192, 168, 1, 1), join(169, 254, 169, 254), '100.64.0.1', '224.0.0.1', '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '2002:7f00:1::', 'ff02::1']) assert.equal(isPublic(a), false, a);
+  for (const a of ['1.1.1.1', '172.32.0.1', '2606:4700::1111', '::ffff:1.1.1.1', '64:ff9b::101:101']) assert.equal(isPublic(a), true, a); assert.equal(isPublic('64:ff9b::7f00:1'), false);
+  let asked = 0; const s = net.createServer(c => { asked++; c.destroy(); }); await new Promise(r => s.listen(0, '127.0.0.1', r));
+  const r = await answers(`https://localhost:${s.address().port}/`, false); s.close(); assert.deepEqual([asked, r.state, r.why], [0, 'Unknown', 'This name leads to a private address, so it was not asked']);
+});
+
 // Made-up accounts. The real output also has an email and the token's permissions, which must never come through.
 const ID1 = '0123456789abcdef0123456789abcdef', ID2 = 'fedcba9876543210fedcba9876543210';
 const table = (...L) => ` ⛅️ wrangler 4.0.0\n-------------------\nGetting User settings...\n👋 You are logged in with an OAuth Token, associated with the email someone@example.com.\n┌──────────────┬──────────────────────────────────┐\n│ Account Name │ Account ID                       │\n├──────────────┼──────────────────────────────────┤\n${L.map(([n, i]) => `│ ${n} │ ${i} │`).join('\n')}\n└──────────────┴──────────────────────────────────┘\n🔓 Token Permissions: If scopes are missing, you may need to logout and re-login.\nScope (Access)\n- account (read)\n- workers (write)\n`;
@@ -593,6 +607,23 @@ test('the inventory shows the Cloudflare account a product runs under, and says 
   const out = await look(cloudProduct('out', { said: 'You are not authenticated. Please run `wrangler login`.\n' })); assert.deepEqual([out.account.text, out.account.from], ['Not known', 'This computer is not signed in to Cloudflare']);
   const broke = await look(cloudProduct('broke', { code: `console.error('api_token=${'Zq7'.repeat(10)}'); process.exit(1);` })); assert.deepEqual([broke.account.text, broke.account.from], ['Not known', 'The lookup did not finish']); assert.doesNotMatch(JSON.stringify(broke), /Zq7/);
   const t0 = Date.now(), slow = await look(cloudProduct('slow', { code: 'setTimeout(() => {}, 60_000);' })); assert.ok(Date.now() - t0 < 5000); assert.equal(slow.account.from, "Wrangler did not answer in 0.4 seconds");
+});
+test('a product\'s own wrangler gets only the environment it needs, and never a key', async t => {
+  const was = { ...process.env }, seen = path.join(box, 'wrangler-env.json'), code = `require('fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify(process.env)); process.stdout.write(${JSON.stringify(table(['Example Studio', ID1]))});`; t.after(() => { for (const k of ['EXAMPLE_KEY', 'NODE_OPTIONS', 'CLOUDFLARE_API_TOKEN', 'PATH']) if (k in was) process.env[k] = was[k]; else delete process.env[k]; });
+  const look = async (name, more) => (await makeInventory({ ...cfg, data: path.join(box, 'inv-env') }, { edits: { services: () => [] } }).look(cloudProduct(name, more))).rows[0];
+  process.env.EXAMPLE_KEY = 'private'; process.env.NODE_OPTIONS = '--no-warnings'; assert.equal((await look('env', { code })).account.text, `Example Studio (${ID1})`);
+  const env = JSON.parse(fs.readFileSync(seen)); assert.deepEqual([env.HOME, env.PATH, env.EXAMPLE_KEY, env.NODE_OPTIONS], [process.env.HOME, process.env.PATH, undefined, undefined]);
+  // Signed in by a key in the environment: only the wrangler installed on this computer may have it
+  const bin = path.join(box, 'inv-bin'); fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, 'wrangler'), `#!/bin/sh\n[ -n "$CLOUDFLARE_API_TOKEN" ] && cat <<'E'\n${table(['Sample Labs', ID2])}\nE\n`, { mode: 0o755 }); fs.rmSync(seen);
+  process.env.PATH = bin + path.delimiter + process.env.PATH; process.env.CLOUDFLARE_API_TOKEN = 'private'; assert.equal((await look('env2', { code })).account.text, `Sample Labs (${ID2})`); assert.ok(!fs.existsSync(seen));
+});
+test('with a Cloudflare key set and no wrangler on this computer, the reason says why the product\'s own was not asked', async t => {
+  const was = { ...process.env }, bin = path.join(box, 'inv-only-git'), git = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim(); t.after(() => { for (const k of ['CLOUDFLARE_API_TOKEN', 'PATH']) if (k in was) process.env[k] = was[k]; else delete process.env[k]; });
+  fs.mkdirSync(bin); fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\nexec '${git}' "$@"\n`, { mode: 0o755 }); process.env.PATH = bin; process.env.CLOUDFLARE_API_TOKEN = 'private';
+  const I = makeInventory({ ...cfg, data: path.join(box, 'inv-only-git-data') }, { edits: { services: () => [] } }), why = async p => (await I.look(p)).rows[0].account.from, said = table(['Example Studio', ID1]);
+  const none = cloudProduct('key-none'); fs.rmSync(path.join(none.dir, 'node_modules'), { recursive: true }); assert.equal(await why(none), 'Wrangler is not installed on this computer');
+  assert.equal(await why(cloudProduct('key-own', { said })), 'A Cloudflare API key is set, so this product\'s own wrangler was not asked. No other wrangler is installed on this computer');
+  const kept = cloudProduct('key-committed', { said }); execFileSync('git', ['-C', kept.dir, 'add', '-f', 'node_modules']); assert.equal(await why(kept), 'Wrangler is not installed on this computer'); // never asked, with or without a key
 });
 test('a service can be written down and undone, and a value that looks like a secret is refused', async () => {
   const box4 = { ...cfg, data: path.join(box, 'inv-edits') }, E = makeEdits(box4, { guides: () => ({ all: () => [], get() {}, save() {} }), sources: () => ({ state: async () => ({ chats: [], products: [{ id: 'demo' }], decisions: [] }) }) });
@@ -779,6 +810,15 @@ test('a part of a diagram gets a reason only when a record really says it', asyn
   assert.equal(await W.look('c/a', 'nope'), null); assert.equal((await W.look('c/a', 'd')).looking, true); await new Promise(r => setTimeout(r, 20)); const w = await W.look('c/a', 'd'); assert.deepEqual([n, w.looking, w.parts.b1.why], [1, false, 'It is free.']);
 });
 
+test('a saved file of reasons that is broken, or cannot be written, never stops the app', async () => {
+  const s = { products: [{ id: 'a', name: 'A', choices: [{ title: 'Use D1', text: 'It costs nothing at this size.' }] }], companies: {}, topics: [], decisions: [] }, B = [{ id: 'b', type: 'rectangle', x: 0, y: 0, width: 100, height: 50 }, { id: 'w', type: 'text', containerId: 'b', text: 'Database', x: 10, y: 10, width: 50, height: 20 }], out = { parts: [{ part: 1, why: 'It is free.', sources: [{ record: 'R1', quote: 'It costs nothing at this size' }] }] };
+  for (const bad of ['{"a', 'null', '[]', '']) {
+    const data = fs.mkdtempSync(path.join(box, 'why-bad-')); fs.writeFileSync(path.join(data, 'why.json'), bad); const W = makeWhy({ data }, { drawing: async () => B, state: async () => s }, async () => out);
+    await W.look('a', 'd'); await new Promise(r => setTimeout(r, 20)); assert.equal((await W.look('a', 'd')).parts.b.why, 'It is free.', bad); assert.ok(JSON.parse(fs.readFileSync(path.join(data, 'why.json')))['a|d'], bad);
+  }
+  const data = path.join(box, 'why-gone'), W = makeWhy({ data }, { drawing: async () => B, state: async () => s }, async () => out); // the folder is not there, so saving fails
+  await W.look('a', 'd'); await new Promise(r => setTimeout(r, 20)); const w = await W.look('a', 'd'); assert.deepEqual([w.looking, w.parts.b.why], [false, 'It is free.']);
+});
 test('the map joins sessions, threads and topics only where a record does', () => {
   const now = 10 * 864e5, s = { now, products: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], companies: {}, chats: [{ id: 'c1', p: 'a', name: 'Chat one', at: now, state: 'Idle' }, { id: 'c2', p: 'b', name: 'Chat two', at: now, state: 'Working' }], decisions: [], topics: [{ id: 't1', chat: 'c1', p: 'a', name: 'Login', outcome: '', at: now }, { id: 't2', chat: 'gone', chatName: 'Past', p: 'a', name: 'Codes', outcome: '', at: now }, { id: 't3', chat: 'mem', p: '', name: 'From a thread', outcome: '', at: now }, { id: 't4', chat: 'old', p: 'a', name: 'Old', outcome: '', at: 1 }] };
   const threads = [{ id: 'c:x', by: 'Chief of staff', p: 'a', item: 'pr:a|1', title: 'Why', memory: 'mem', turns: [{ at: now, ask: 'Why', trace: 'T', actions: [{ kind: 'reply', chat: 'c2', title: 'Chat two', state: 'waiting' }] }] }], trace = () => ({ ms: 5, steps: [{ tool: 'read_chat', asked: '{"chat":"c1"}' }, { tool: 'find', asked: '{"words":"login"}' }, { tool: 'read_product', asked: 'not json' }, { tool: 'find', asked: 'null' }] });
@@ -1016,6 +1056,11 @@ test('only what the person typed is shown as their words, even when a program wr
   assert.deepEqual(L.map(x => [x.asked, !!x.other]), [...no.map(() => ['', true]), ...yes.map(x => [x[1], false])]); assert.equal(match(L, { q: look + 'why is this here', at: L[0].at })?.asked, 'why is this here');
 });
 
+test('a pull request address counts only with a real owner, repo and number, since its parts go to GitHub\'s API', async () => {
+  const f = path.join(box, 'opened.jsonl'), G = 'https://github.com/', prs = async said => { fs.writeFileSync(f, [line('user', 'open it'), line('assistant', [{ type: 'tool_use', id: 't', name: 'Bash', input: { command: 'gh pr create' } }]), line('user', [{ type: 'tool_result', tool_use_id: 't', content: said }])].join('\n')); return (await scan(f))[0].prs.map(x => x.url); };
+  for (const x of ['../user/pull/1', 'o/../pull/1', 'o/./pull/1', './r/pull/1', '-o/r/pull/1', 'a.b/r/pull/1', `${'o'.repeat(40)}/r/pull/1`, `o/${'r'.repeat(101)}/pull/1`, 'o/r/pull/0', 'o/r/pull/12345678901', 'o/r/pull/7x']) assert.deepEqual(await prs(G + x), [], x);
+  for (const x of ['example-studio/trip.split_2/pull/7', 'o/..r/pull/7', 'o/.github/pull/7']) assert.deepEqual(await prs(`Opened ${G + x}.`), [G + x]);
+});
 test('a topic of a whole company links to its repo, also when that repo names its contents with SHA-256', async t => {
   const root = path.join(fs.realpathSync(box), 'firm'), repo = path.join(root, 'studio'), chats = path.join(box, 'firm-chats'), bin = path.join(box, 'firm-bin'), file = path.join(repo, 'plan.html'), t0 = Date.now() - 60_000, at = new Date(t0).toISOString(), git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=T', '-c', 'user.email=t@example.com', ...a]);
   for (const d of [repo, path.join(chats, 'x'), bin]) fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 }); const was = process.env.PATH; process.env.PATH = bin + path.delimiter + was; t.after(() => { process.env.PATH = was; });

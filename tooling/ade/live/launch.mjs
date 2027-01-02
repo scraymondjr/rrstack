@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { herdr as realHerdr } from './harness.mjs';
 import { looksSecret } from './inventory.mjs';
-import { answers, publicUrl } from './live.mjs';
+import { answers, publicUrl, visit } from './live.mjs';
 
 const FRESH = 60_000, NONE = 600_000, WEEK = 7 * 864e5, ACTIVE = ['starting', 'running', 'checking'];
 const QUERY = `query($o:String!,$r:String!,$f:String!){repository(owner:$o,name:$r){object(expression:$f){... on Blob{text}} defaultBranchRef{name target{oid ... on Commit{messageHeadline committedDate statusCheckRollup{state}}}}}}`;
@@ -51,7 +51,7 @@ const shell = () => /\/(?:zsh|bash)$/.test(process.env.SHELL || '') ? process.en
 const GIT = ['-c', 'core.hooksPath=/dev/null', '-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential'];
 const BLANK = { repo: '', commit: '', text: '', checks: '', how: '', command: '', dir: '', address: '', state: 'Unknown', why: '', online: '', since: '', changes: [], count: 0, refuse: '' };
 
-export function makeLaunch(cfg, { herdr = realHerdr, get = fetch, newest = newestOn, from = repo => `https://github.com/${repo}.git`, opened = () => {}, quiet = 6000, giveUp = 15 * 60_000, again = 10_000 } = {}) {
+export function makeLaunch(cfg, { herdr = realHerdr, get = visit, newest = newestOn, from = repo => `https://github.com/${repo}.git`, opened = () => {}, quiet = 6000, giveUp = 15 * 60_000, again = 10_000 } = {}) {
   const file = path.join(cfg.data, 'launches.json'), ends = path.join(cfg.data, 'launches'), clones = path.join(cfg.data, 'launch-repos'), copies = path.join(cfg.data, 'launch-copies'); for (const d of [ends, clones, copies]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
   const S = { runs: [], asks: [], ...(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {}) }, kept = new Map(), turns = new Map(), busy = new Set(), still = new Map(), asked = new Map(), came = new Map(); // came: when each product's newest commit was first seen
   const save = () => { S.runs = S.runs.slice(-200); fs.writeFileSync(file + '.new', JSON.stringify(S), { mode: 0o600 }); fs.renameSync(file + '.new', file); };
