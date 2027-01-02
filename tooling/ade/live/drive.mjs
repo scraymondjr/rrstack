@@ -6,20 +6,22 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { HARNESS, herdr as realHerdr, installed } from './harness.mjs';
+import { NOT_KNOWN, madeBy } from './outside.mjs';
 
 const HOUR = 36e5, OPEN = ['starting', 'working', 'review', 'asks', 'ready'], DONE = 'ADE-DONE.md';
 const PRIVATE = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12)|credentials.*\.json|id_rsa.*)$/i;
 export const LIMITS = ['Ends at a pull request. Never merges or deploys', 'Never spends money, uses live keys, or contacts real people', 'Never deletes data'];
 
-/** The next thing to do on a product: what is being built, then planned, then built but not checked. */
+const unlisted = p => p.useCases.filter(c => !p.milestones.some(m => m.cases.some(x => x.id === c.id)));
+/** The next thing to do on a product: what is being built, then planned, then built but not checked. Only what a milestone lists. */
 export function nextStep(p, goal, runs = [], milestone = '') {
   const tried = new Set(runs.filter(r => r.p === p.id && r.state !== 'failed').map(r => r.step));
   const m = p.milestones.find(x => (!milestone || x.id === milestone) && x.cases.some(c => c.status !== 'verified'));
   if (m) for (const want of [s => s === 'building', s => !['building', 'done', 'verified'].includes(s), s => s === 'done']) {
     const c = m.cases.find(x => want(x.status) && !tried.has(`${x.id}:${x.status}`));
-    if (c) return { step: `${c.id}:${c.status}`, title: c.status === 'done' ? `Check: ${c.title}` : c.title, text: `${c.status === 'done' ? 'This feature is built but not checked. Test it against its spec, fix what is missing, and update its status by the repo\'s own rules' : 'Build this feature to its spec. If it has no spec, write a short one first'}.\n${c.id}: ${c.title}\n${c.statement}\nMilestone: ${m.name}` };
+    if (c) return { step: `${c.id}:${c.status}`, title: c.status === 'done' ? `Check: ${c.title}` : c.title, text: `${c.status === 'done' ? 'This feature is built but not checked. Test it against its spec, fix what is missing, and update its status by the repo\'s own rules' : 'Build this feature to its spec. If it has no spec, write a short one first'}.\n${c.id}: ${c.title}\n${c.statement}\nMilestone: ${m.name}${c.clash ? `\nIts milestone is unclear, so say so in the pull request. ${c.clash}` : ''}` };
   }
-  if (goal) return { step: '', title: 'The next useful step toward the goal', text: 'Read the repo and its open pull requests. Pick the smallest step that gets clearly closer to the goal and can be checked, then do it. Say in the pull request why you picked it.' };
+  if (goal) return { step: '', title: 'The next useful step toward the goal', text: 'Read the repo and its open pull requests. Pick the smallest step that gets clearly closer to the goal and can be checked, then do it. Say in the pull request why you picked it.' + (L => L.length ? ` Do not build these, whatever the goal says. No milestone lists them yet: ${L.map(c => c.id).join(', ')}.` : '')(unlisted(p).filter(c => c.status !== 'verified')) };
   return null;
 }
 
@@ -44,8 +46,8 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
   const main = p => scopes(p)[1];
   // A feature can wait for the owner, and only the owner lifts that. What comes after it in its milestone waits too,
   // and so does a free choice of step, or listing the feature as started would be a way around it.
-  const held = p => p.milestones.flatMap(m => m.cases.map((c, at) => ({ m, c, at, h: S.holds?.[`${p.id}|${c.id}`] }))).filter(x => x.h && x.c.status !== 'verified');
-  const holdOf = (p, step) => { if (!step) return null; const cid = step.step.split(':')[0]; return held(p).find(x => !cid || x.m.cases.findIndex(c => c.id === cid) >= x.at)?.h || null; };
+  const held = p => p.milestones.flatMap(m => m.cases.map((c, at) => ({ m, c, at, h: S.holds?.[`${p.id}|${c.id}`] }))).concat(unlisted(p).map(c => ({ c, h: S.holds?.[`${p.id}|${c.id}`] }))).filter(x => x.h && x.c.status !== 'verified');
+  const holdOf = (p, step) => { if (!step) return null; const cid = step.step.split(':')[0]; return held(p).find(x => !cid || x.m?.cases.findIndex(c => c.id === cid) >= x.at)?.h || null; };
   const canLink = (p, n) => { if (!p.prs.some(x => x.n === n)) throw new Error('That is not an open pull request here. If it is new, try again in two minutes.'); if (S.runs.some(r => r.p === p.id && (r.pr === n || r.linked === n))) throw new Error('That pull request already belongs to other work.'); };
   const nextOf = (p, sid) => isStrategy(sid) ? null : nextStep(p, own(sid).goal, S.runs, own(sid).milestone);
   const agentOf = sid => own(sid).agent || cfg.worker;
@@ -184,7 +186,7 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
     async command(key, { cmd, a, b, c }) {
       const id = Object.keys(S.own).find(k => S.own[k].key && S.own[k].key.length === String(key).length && crypto.timingSafeEqual(Buffer.from(S.own[k].key), Buffer.from(String(key)))); if (!id) return null;
       const p = await find(productOf(id)), mine = S.runs.filter(r => r.sid === id), one = mine.find(r => r.id === a);
-      if (cmd === 'status') return `${p.name}: ${own(id).name}\nGoal${own(id).goalBy ? ` (written by ${own(id).goalBy}, not the owner)` : ''}: ${own(id).goal || 'not set'}\nLimits: ${own(id).limits || 'the standard ones'}\nKeep going: ${own(id).on ? 'on, so you can start work' : 'off, so work you ask for waits for the owner'}\nAgents: ${tools.map(t => `${t.id} (${t.models.slice(0, 6).map(m => `${t.id}|${m}`).join(', ')})`).join('; ')}\n\nWork:\n${mine.slice(-15).map(r => `${r.id} ${r.linked === undefined ? r.title : `${JSON.stringify(r.title)} (listed by ${r.by})`}: ${r.state}${r.pr ? `, pull request ${r.pr}` : ''} ${r.note || ''}`).join('\n') || 'none yet'}\n\nWaits for the owner, do not start: ${Object.entries(S.holds || {}).filter(([h]) => h.startsWith(p.id + '|')).map(([h, x]) => `${h.split('|')[1]} (${x.by === 'You' ? '' : 'written by ' + x.by + ': '}${JSON.stringify(x.why)})`).join('; ') || 'nothing'}\n\nOpen pull requests:\n${p.prs.map(x => `${x.n} ${x.title} (${x.checks})`).join('\n') || 'none'}`;
+      if (cmd === 'status') return `${p.name}: ${own(id).name}\nGoal${own(id).goalBy ? ` (written by ${own(id).goalBy}, not the owner)` : ''}: ${own(id).goal || 'not set'}\nLimits: ${own(id).limits || 'the standard ones'}\nKeep going: ${own(id).on ? 'on, so you can start work' : 'off, so work you ask for waits for the owner'}\nAgents: ${tools.map(t => `${t.id} (${t.models.slice(0, 6).map(m => `${t.id}|${m}`).join(', ')})`).join('; ')}\n\nWork:\n${mine.slice(-15).map(r => `${r.id} ${r.linked === undefined ? r.title : `${JSON.stringify(r.title)} (listed by ${r.by})`}: ${r.state}${r.pr ? `, pull request ${r.pr}` : ''} ${r.note || ''}`).join('\n') || 'none yet'}\n\nWaits for the owner, do not start: ${Object.entries(S.holds || {}).filter(([h]) => h.startsWith(p.id + '|')).map(([h, x]) => `${h.split('|')[1]} (${x.by === 'You' ? '' : 'written by ' + x.by + ': '}${JSON.stringify(x.why)})`).join('; ') || 'nothing'}\n\nIn no milestone yet, do not start unless the owner asks: ${unlisted(p).filter(c => c.status !== 'verified').map(c => `${c.id} ${c.title}`).join('; ') || 'nothing'}\n\nOpen pull requests:\n${p.prs.map(x => `${x.n} ${x.title} (${x.checks})`).join('\n') || 'none'}`;
       if (cmd === 'work') {
         if (!a?.trim() || !b?.trim()) throw new Error('Give a title and a full task.');
         const agent = c || agentOf(id); if (!HARNESS[agent.split('|')[0]]) throw new Error('No such agent. Run status to see them.');
@@ -210,13 +212,13 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
       const h = holdOf(p, s); if (h) throw new Error(`"${s.title}" waits for the owner: ${h.why}`);
       if (by !== 'You') {
         // Counted across the product, so an agent cannot get more by adding projects
-        const here = r => r.sid === id || r.p === p.id && r.by.startsWith('The session '), mine = S.runs.filter(r => here(r) && r.by !== 'You' && r.by !== 'The lead' && r.linked === undefined);
+        const here = r => r.sid === id || r.p === p.id && (r.by.startsWith('The session ') || r.by === NOT_KNOWN), mine = S.runs.filter(r => here(r) && r.by !== 'You' && r.by !== 'The lead' && r.linked === undefined);
         if (own(id).lead) throw new Error('This project has a lead that hands out its work. Ask the owner to tell it.');
         if (mine.filter(r => Date.now() - r.at < 24 * HOUR).length >= cfg.stepsADay) throw new Error(`The daily limit of ${cfg.stepsADay} is reached for this project.`);
         if (S.runs.filter(r => here(r) && [...OPEN, 'late', 'blocked'].includes(r.state)).length >= cfg.atOnce) throw new Error(`${cfg.atOnce} pieces of work are already open in this project.`);
       }
       const r = await start(p, s, { fromGitHub, sid: id, by }); if (r.state === 'failed') throw new Error(r.note); return r; },
-    async hold(pid, feature, why, by = 'You') { const p = await find(pid); if (!p.milestones.some(m => m.cases.some(c => c.id === feature))) throw new Error('No such feature.'); if (by !== 'You' && S.holds?.[`${pid}|${feature}`]) throw new Error('It already waits for the owner.'); (S.holds ||= {})[`${pid}|${feature}`] = { why: String(why || 'You want to check something first').trim().slice(0, 300), by, at: Date.now() }; save(); },
+    async hold(pid, feature, why, by = 'You') { const p = await find(pid); if (!p.useCases.some(c => c.id === feature)) throw new Error('No such feature.'); if (by !== 'You' && S.holds?.[`${pid}|${feature}`]) throw new Error('It already waits for the owner.'); (S.holds ||= {})[`${pid}|${feature}`] = { why: String(why || 'You want to check something first').trim().slice(0, 300), by, at: Date.now() }; save(); },
     lift(pid, feature) { delete S.holds?.[`${pid}|${feature}`]; save(); },
     /** Work started somewhere else: listed, so that it is not started twice. */
     adopt(p, sid, { title, url, step, pr, by }) {
@@ -239,6 +241,6 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
       if (now.isDraft) throw new Error('It is still a draft.');
       await run('gh', ['pr', 'merge', String(n), '-R', p.repo, '--squash', '--match-head-commit', pr.head]); sources.forget(); return 'Merged.';
     },
-    view: products => { sync(products); return { limits: LIMITS, stepsADay: cfg.stepsADay, agents: [...tools, ...(cfg.cloudOwners.length ? [{ id: 'cloud', name: 'Claude in the cloud', models: [] }] : [])], worker: cfg.worker, holds: Object.entries(S.holds || {}).map(([k, h]) => ({ p: k.split('|')[0], feature: k.split('|')[1], ...h })), runs: S.runs.slice(-80).map(({ text, told, moved, ...r }) => ({ ...r, who: agentName(r.agent || 'cloud') })), ...(show => ({ sessions: products.flatMap(p => scopes(p).map(sid => show(p, sid))), products: Object.fromEntries(products.map(p => [p.id, show(p, main(p))])) }))((p, sid) => ({ ...own(sid), key: undefined, id: sid, p: p.id, strategy: isStrategy(sid), agent: agentOf(sid), cannot: cannot(p, agentOf(sid)), next: nextOf(p, sid)?.title || '', held: holdOf(p, nextOf(p, sid)), heldBy: held(p).find(x => x.h === holdOf(p, nextOf(p, sid)))?.c.id || '' })) }; },
+    view: products => { sync(products); return { limits: LIMITS, stepsADay: cfg.stepsADay, agents: [...tools, ...(cfg.cloudOwners.length ? [{ id: 'cloud', name: 'Claude in the cloud', models: [] }] : [])], worker: cfg.worker, holds: Object.entries(S.holds || {}).map(([k, h]) => ({ p: k.split('|')[0], feature: k.split('|')[1], ...h, by: madeBy(h.by) })), runs: S.runs.slice(-80).map(({ text, told, moved, ...r }) => ({ ...r, by: madeBy(r.by), who: agentName(r.agent || 'cloud') })), ...(show => ({ sessions: products.flatMap(p => scopes(p).map(sid => show(p, sid))), products: Object.fromEntries(products.map(p => [p.id, show(p, main(p))])) }))((p, sid) => ({ ...own(sid), goalBy: madeBy(own(sid).goalBy), key: undefined, id: sid, p: p.id, strategy: isStrategy(sid), agent: agentOf(sid), cannot: cannot(p, agentOf(sid)), next: nextOf(p, sid)?.title || '', held: holdOf(p, nextOf(p, sid)), heldBy: held(p).find(x => x.h === holdOf(p, nextOf(p, sid)))?.c.id || '' })) }; },
   };
 }

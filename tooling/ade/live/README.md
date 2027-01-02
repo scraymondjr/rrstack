@@ -49,9 +49,10 @@ When an agent's pull request has passed every check, a Claude that did not write
 | Open chats, and what they ask you | `claude agents --json`, and the end of each chat's file |
 | Topics and decisions | An optional SQLite file of past chats (`topicsDb`) |
 | Name, one line, direction and written decisions | `product/product.yaml` and `product/direction.md` in each repo. See [the product-model format](../../../core/skills/product-model/reference/format.md) |
-| Milestones and features | `product/` in each repo, as the product-model skill writes it |
+| Milestones and use cases (features) | `product/` in each repo, as the product-model skill writes it. Every use case is read, with or without a milestone or a milestones file |
 | Knowledge subjects and map areas | Worked out by a small Claude model from the records above. A map made without a feature list says it is a draft. |
 | Pull requests | `gh` |
+| Work on this Mac | Git in the repo's folder and each of its worktrees, and `gh` for pull requests |
 | Diagrams | `.excalidraw` files, drawn in the page |
 | Inventory: services | Hosting set up in the repo (`wrangler`, `vercel.json`, `fly.toml` and others), and services you or an agent wrote down |
 | Inventory: Cloudflare account | `account_id` in the product's wrangler file, else who `wrangler whoami` says is signed in on this computer. Only account names and IDs are kept |
@@ -105,7 +106,15 @@ A step shows the pictures and documents it depends on, such as a QR code the age
 - **Graph:** you in the middle, chats around you, helpers and cloud agents further out. A purple line joins two chats that wrote to each other through Herdr.
 - **Cloud agents** show when they started. The ADE cannot see their steps.
 
+**Product map**, on a product's Product page, shows every use case, including those with no milestone. Search and agents (`read_product`) find them all too.
+
+- **Its milestone:** a link that says "Planned for", or "Delivered in" once the use case is checked. The milestone's page lists its use cases.
+- **When the records disagree:** if a use case's own file and the milestones file name different milestones, or two milestones list it, it says "Milestone unclear" and names both. Neither is chosen.
+- **Automatic work** starts only use cases that a milestone lists. When it works toward a goal instead, the agent is told not to build the others, and a lead is told not to start them unless you ask. An unclear one that a milestone lists can start, and its agent is told it is unclear. **Wait for me** works on all of them.
+
 **Running now**, on a product's System page, shows its latest build and whether its addresses answer (`live.mjs`). It checks when you open the page and needs no hosting key. A product lists what to check as `live`, `stays_off` and `builds` in `product/product.yaml`. A check that fails says "Unknown", never "off". Agents get the same from `read_product`.
+
+**Work on this Mac**, on a product's System page, says what is in its folder and its other copies, and whether any of it could be lost (`workHere` in `sources.mjs`). Unsaved work comes first, then commits that are only here, then what waits to merge. Finished copies are one line. What could not be read says so. It only reads, never cleans up, and goes by what git last fetched. It does not look at stashes, ignored files, or branches that no copy has open.
 
 **Inventory**, across all products and on each product's System page, lists every outside service a product uses: its account, its plan, what it is for, where each fact came from and when it was checked (`inventory.mjs`). It looks up only when the page is open, waits at most 10 seconds, and keeps the answer for 2 minutes.
 
@@ -152,7 +161,7 @@ codex mcp add ade --url http://127.0.0.1:4750/mcp
 
 - **They can:** look across every product, open chats and past decisions; add projects and set goals; start the next step; list work started elsewhere; build steps for you; and change steps and decisions, with Undo.
 - **Still buttons in the app:** merging, approving, publishing, Keep going, terminals, and letting a waiting feature start.
-- **Who did what:** the app sees which open chat a call comes from, so changes carry its name and your answers go back to it. This is shown under System. For other programs it knows only the program's name.
+- **Who did what:** the app sees which open chat a call comes from, also when the chat calls through a script, so changes carry its name and your answers go back to it. This is shown under System, with a link to the chat while it is open. Without a chat it shows the app's name, or "An agent, chat not known" when the caller is only a tool such as Python.
 - **Limits:** the daily limit and the at-once limit apply to work they start. A goal an agent writes reaches other agents marked as not written by you.
 - **Waiting for the owner:** a feature marked this way, and what comes after it in its milestone, is not started by a session or by Keep going until you press **I checked it, allow**. A project's lead is told about it, but runs its own work, so for a lead this is an instruction and not a lock.
 - **Web pages cannot use it:** a request that comes from a website is refused. Any program running on this Mac can use it, so do not make the port public.
