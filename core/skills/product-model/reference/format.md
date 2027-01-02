@@ -47,7 +47,7 @@ People rated almost everything four, because whole stars could not show a small 
 - `Replaces` names decisions that no longer hold. Leave the old entry where it is.
 - `Changes` names decisions that still hold, except for a part.
 
-Start each heading with an ID that is used once, such as `D-39`. Without these lines, a tool can still read IDs in the text, and sentences that start with "Supersedes D-7", "Replaced by D-39" or "Changes D-29". "Replaced by" on one bullet means only that part was replaced.
+Start each heading with an ID that is used once, such as `D-39`. Without these lines, a tool can still read IDs in the text, and sentences that say "Supersedes D-7", "Replaced by D-39" or "Changes D-29". "UC-40 to UC-42" means every one between. IDs in inline code, file paths or quoted text are not read. "Replaced by" on one bullet means only that part was replaced.
 
 `product/direction.md` says where the product is going, under these headings: The problem, Who it is for, What it becomes, Principles, What it is not. Rename a heading if the product needs it. Keep it to what has been decided. Untested beliefs go in `product/discovery/assumptions.md`, and the order of work goes in `milestones.md`.
 

@@ -109,12 +109,13 @@ export function written(dir) {
   const text = (f, most = Infinity) => wrapped(read(at(f)).slice(0, most)), title = t => plain((t.match(/^#+ +(.*)$/m) || [])[1] || '');
   const parts = t => t.split(/^(?=## )/m).map(s => ({ title: /^## /.test(s) ? title(s) : '', text: s.replace(/^\s*#{1,2} .*\n?/, '').trim() })).filter(s => s.text);
   const file = find('direction', ['product/direction.md', 'product/discovery/brief.md']), d = find('decisions', ['product/decisions', 'product/discovery/decisions.md']);
+  const lost = d ? [] : [top(y, 'decisions')].filter(Boolean), open = f => { try { fs.accessSync(at(f), fs.constants.R_OK); return true; } catch { lost.push(f); return false; } }; // a file that is there but cannot be read is said to be so
   const urls = k => top(y, k).split(/[\s,]+/).map(publicUrl).filter(Boolean).slice(0, 5);
-  const L = !d ? [] : fs.statSync(at(d)).isDirectory() ? fs.readdirSync(at(d)).filter(f => /^[^_].*\.md$/.test(f) && f !== 'README.md').sort().reverse().map(f => path.join(d, f)).filter(at).map(f => { const t = text(f); return { file: f, title: title(t) || NAME(f), text: t.replace(/^\s*# .*\n?/, '').trim() }; })
+  const L = !d || !open(d) ? [] : fs.statSync(at(d)).isDirectory() ? fs.readdirSync(at(d)).filter(f => /^[^_].*\.md$/.test(f) && f !== 'README.md').sort().reverse().map(f => path.join(d, f)).filter(at).filter(open).map(f => { const t = text(f); return { file: f, title: title(t) || NAME(f), text: t.replace(/^\s*# .*\n?/, '').trim() }; })
     : parts(text(d)).filter(s => s.title).map(s => ({ file: path.normalize(d), ...s }));
   // A log grows at one end. Its dates, or else its numbers, say which. Past the limit, the newest are kept
   const E = L.map(entry), age = E.length > MOST && ['at', 'id'].map(k => [E[0], E.at(-1)].map(c => k === 'at' ? c.at : +/\d+/.exec(c.id)?.[0] || 0)).find(([a, b]) => a && b && a !== b), first = age ? age[0] > age[1] : !!d && fs.statSync(at(d)).isDirectory();
-  return { about: top(y, 'about'), direction: file ? { file, parts: parts(text(file, 60_000)) } : null, choices: first ? E.slice(0, MOST) : E.slice(-MOST), ...(E.length > MOST && { unread: E.length - MOST }), missing, live: { on: urls('live'), off: urls('stays_off'), builds: top(y, 'builds').slice(0, 100) } };
+  return { about: top(y, 'about'), direction: file ? { file, parts: parts(text(file, 60_000)) } : null, choices: first ? E.slice(0, MOST) : E.slice(-MOST), ...(E.length > MOST && { unread: E.length - MOST }), ...(lost.length && { lost }), missing, live: { on: urls('live'), off: urls('stays_off'), builds: top(y, 'builds').slice(0, 100) } };
 }
 
 /** When each written decision first went in, and the commit that added it: the oldest one to hold its heading, or its file. */
@@ -173,7 +174,7 @@ export async function readRepo(p, asked = {}) {
   const own = written(p.dir), prs = mine.filter(x => x.state === 'OPEN').map(({ built, ...x }) => { const b = own.live.builds && built.find(k => k.name === own.live.builds); return b ? { ...x, build: { state: b.state, at: b.at } } : x; }), runPrs = Object.fromEntries(all.filter(x => x.run).map(x => [x.run, { n: x.n, state: x.state }]));
   const model = productModel(p.dir);
   return {
-    ...p, repo, main: main.trim(), about: own.about || about(p.dir), direction: own.direction, choices: link(p.id, await firstIn(p.dir, own.choices), model.useCases), unread: own.unread || 0, missing: own.missing, live: own.live,
+    ...p, repo, main: main.trim(), about: own.about || about(p.dir), direction: own.direction, choices: link(p.id, await firstIn(p.dir, own.choices), model.useCases), unread: own.unread || 0, lost: own.lost, missing: own.missing, live: own.live,
     commits: log.split('\n').filter(Boolean).map(l => { const [h, t, who, ...s] = l.split('\t'); return { h, at: t * 1000, who, text: s.join(' ') }; }),
     prs, runPrs, prStates: Object.fromEntries(all.map(x => [x.n, x.state])), ...model, pictures: await pictures(p, files), drawings: await drawings(p.dir, files), work: await work,
     hosts: HOSTS.flatMap(([name, re]) => files.filter(f => re.test(f) && !NOTPROD.test(f)).map(f => ({ name, file: f }))),

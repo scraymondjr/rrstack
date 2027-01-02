@@ -1,5 +1,5 @@
 import { Diagram } from './diagram.js';
-import { byNeed, forCase, groupsOf, listOf, stillHolds } from './decisions.mjs';
+import { byNeed, forCase, groupsOf, listOf, stillHolds, yours } from './decisions.mjs';
 import { makePanel } from './terminal.js';
 const $ = q => document.querySelector(q);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -149,11 +149,11 @@ function inText(q) { if (q.length > 2 && !found[q]) { found[q] = new Set(); fetc
 function decList() {
   const [view, q] = decView(), w = q.toLowerCase().split(/\s+/).filter(Boolean), all = mine(decided().L), T = q.trim() && inText(q.trim()), cases = new Map(D.products.flatMap(p => p.useCases.map(c => [p.id + c.id, c])));
   const words = x => [x.id, x.say, x.by, pn(x.p), ...x.chats.map(c => c.name), ...x.uses.flatMap(u => { const c = cases.get(x.p + u.id); return [u.id, c.title, ...c.needs.filter(n => u.needs.includes(n.id)).flatMap(n => [n.id, n.title])]; })].join(' ').toLowerCase(), L = !w.length ? all : all.filter(x => T.has(x.item) || (s => w.every(y => s.includes(y)))(words(x)));
-  if (!L.length) return none(all.length ? 'No decision matches.' : 'No decisions found. Write them in the repo, or connect past chats with topicsDb in the settings file.');
-  const most = 300 * more, rest = n => n > 0 ? `<p><button class="btn" data-more>Show more, ${n} left</button></p>` : '';
-  if (view === 'all') { const M = L.slice(0, most); return [['Still holds', stillHolds], ['No longer holds', x => !stillHolds(x)]].map(([t, f]) => { const n = L.filter(f).length; return n ? panel(t, M.filter(f).map(decRow).join(''), { note: many(n, 'decision') }) : ''; }).join('') + rest(L.length - M.length); }
+  if (!L.length) return all.length ? none('No decision matches.') : scope().some(p => p.lost) ? '' : none('No decisions found. Write them in the repo, or connect past chats with topicsDb in the settings file.');
+  const most = 300 * more, rest = (n, what) => n > 0 ? `<p><button class="btn" data-more>Show more, ${many(n, what)} left</button></p>` : '';
+  if (view === 'all') { let left = 0; return [['Still holds', stillHolds], ['No longer holds', x => !stillHolds(x)]].map(([t, f]) => { const M = L.filter(f), n = M.length; left += Math.max(0, n - most); return n ? panel(t, M.slice(0, most).map(decRow).join(''), { note: many(n, 'decision') }) : ''; }).join('') + rest(left, 'decision'); } // each part has its own room, so a long first part never empties the second
   const G = groupsOf(L, view, D); let room = most; const shown = G.filter(g => { const fits = room > 0; room -= g.L.length; return fits; });
-  return shown.map(g => `<section class="panel"><header><h2>${esc(g.title)}<small>${g.id ? esc(g.id) + ', ' : ''}${!one() && g.p ? esc(pn(g.p)) + ', ' : ''}${g.at ? low(day(g.at)) + ', ' : ''}${howMany(g.L)}</small></h2>${g.item ? `<button class="a" data-item="${esc(g.item)}" aria-label="Open ${esc(g.title)}">Open</button>` : ''}</header>${decParts(g.parts)}</section>`).join('') + rest(G.length - shown.length);
+  return shown.map(g => `<section class="panel"><header><h2>${esc(g.title)}<small>${g.id ? esc(g.id) + ', ' : ''}${!one() && g.p ? esc(pn(g.p)) + ', ' : ''}${g.at ? low(day(g.at)) + ', ' : ''}${howMany(g.L)}</small></h2>${g.item ? `<button class="a" data-item="${esc(g.item)}" aria-label="Open ${esc(g.title)}">Open</button>` : ''}</header>${decParts(g.parts)}</section>`).join('') + rest(G.length - shown.length, 'group');
 }
 /** Only the list, so what is being typed is left alone. */
 function drawDecs() { if (V.sec !== 'decisions' || !$('#decs')) return; $('#decs').innerHTML = decList(); toc($('#toc'), $('#body')); here(); }
@@ -161,7 +161,7 @@ const toDec = i => { const x = decided().at.get(i); return x ? `<button class="a
 /** Whether a decision holds, and everything it links to. */
 function aboutDec(x) {
   const p = D.products.find(y => y.id === x.p), fact = (k, v) => v ? `<div class="fact"><span class="m">${k}</span><span>${v}</span></div>` : '', list = I => I.map(toDec).join('<br>'), C = x.uses.map(u => [u, p.useCases.find(c => c.id === u.id)]);
-  return `<p class="${stillHolds(x) ? 'm' : 'warn'}">${stillHolds(x) ? `Still holds${x.changedBy.length ? ', but partly changed' : ''}` : 'No longer holds'}. Decided by ${x.by === 'You' ? 'you' : x.by ? esc(low(x.by.replace(/^An /, 'an '))) : 'someone the record does not name'}, ${low(day(x.at))}.</p><div class="ties">${fact('Replaced by', list(x.replacedBy))}${fact('Partly changed by', list(x.changedBy))}${fact('Replaces', list(x.replaces))}${fact('Changes', list(x.changes))}${fact('Use case', C.map(([u, c]) => `<button class="a" ${open('case', x.p + '|' + c.id)}>${esc(c.title)}</button>${u.needs.map(n => `<br>${esc(n)}: ${esc(c.needs.find(y => y.id === n).title)}`).join('')}`).join('<br>'))}${fact('Session', x.chats.map(c => `<button class="a" ${open('chat', c.id)}>${esc(c.name || 'A chat without a name')}</button>`).join('<br>'))}${fact('Written in', esc(x.file || '').replaceAll('/', '/<wbr>'))}</div>`;
+  return `<p class="${stillHolds(x) ? 'm' : 'warn'}">${stillHolds(x) ? `Still holds${x.changedBy.length ? ', but partly changed' : ''}` : 'No longer holds'}. Decided by ${yours(x) ? x.by.replace('You, an', 'you, with an').replace('You', 'you') : x.by ? esc(low(x.by.replace(/^An /, 'an '))) : 'someone the record does not name'}, ${low(day(x.at))}.</p><div class="ties">${fact('Replaced by', list(x.replacedBy))}${fact('Partly changed by', list(x.changedBy))}${fact('Replaces', list(x.replaces))}${fact('Changes', list(x.changes))}${fact('Use case', C.map(([u, c]) => `<button class="a" ${open('case', x.p + '|' + c.id)}>${esc(c.title)}</button>${u.needs.map(n => `<br>${esc(n)}: ${esc(c.needs.find(y => y.id === n).title)}`).join('')}`).join('<br>'))}${fact('Session', x.chats.map(c => `<button class="a" ${open('chat', c.id)}>${esc(c.name || 'A chat without a name')}</button>`).join('<br>'))}${fact('Written in', esc(x.file || '').replaceAll('/', '/<wbr>'))}</div>`;
 }
 const decsIn = L => L.length ? `<h2>Decisions <small>${howMany(L)}</small></h2>` : '';
 const prRow = (p, x) => row(open('pr', p.id + '|' + x.n), esc(x.title), `${one() ? '' : esc(p.name) + ', '}pull request ${x.n}${x.draft ? ', draft' : ''}, opened ${low(day(x.at))}`, x.checks, x.checks === 'Checks failed' ? 'w' : '');
@@ -407,7 +407,7 @@ const PAGE = {
       const P = scope(), live = P.filter(p => !quiet(p)), rest = P.filter(quiet), T = mine(D.topics);
       return `${needs()}${threadPanel()}${moving(live)}<h2 class="over">Active products</h2><div class="cards">${live.map(card).join('')}</div>${panel('Recently talked about', D.hasPast ? T.slice(0, 5).map(t => line1(open('topic', t.id), esc(t.name), esc(pn(t.p)))).join('') : none('Past chats are not connected. Set topicsDb in the settings file.'), { to: 'knowledge', all: `All ${T.length}` })}${rest.length ? panel('Quiet for a week or more', rest.map(p => line1(`data-go="today" data-p="${esc(p.id)}"`, esc(p.name), day(p.last))).join('')) : ''}`;
     }
-    const p = scope()[0], m = current(p), x = cover(p), dec = mine(decided().L).filter(x => x.by === 'You' && stillHolds(x)), chats = D.chats.filter(c => inside(c.p) || inside(D.inbox.about[c.id] || c.p)).filter(c => c.state !== 'Asks you'), T = mine(D.topics), left = m ? m.cases.filter(c => !done(c)) : [];
+    const p = scope()[0], m = current(p), x = cover(p), dec = mine(decided().L).filter(x => yours(x) && stillHolds(x)), chats = D.chats.filter(c => inside(c.p) || inside(D.inbox.about[c.id] || c.p)).filter(c => c.state !== 'Asks you'), T = mine(D.topics), left = m ? m.cases.filter(c => !done(c)) : [];
     const now = [...chats.sort((a, b) => ORDER[a.state] - ORDER[b.state]).map(c => line1(open('chat', c.id), `<b>${esc(c.name)}</b><small>${esc(gist(c))}</small>`, c.state === 'Working' ? 'Working' : 'Open chat', TONE[c.state])), ...p.prs.map(y => line1(open('pr', p.id + '|' + y.n), esc(y.title), y.checks === 'Checks failed' ? 'Checks failed' : 'Pull request', y.checks === 'Checks failed' ? 'w' : ''))];
     return `<div class="hero ${x ? '' : 'bare'}">${x ? shot(p, x, 'data-go="product" aria-label="See its pictures"') : ''}<div><h1>${esc(p.name)}</h1><p>${esc(p.about) || 'This repo has no short description yet.'}</p></div></div>
 ${launchBox(p.id, 'line')}
@@ -428,7 +428,7 @@ ${T.length ? panel('Recently talked about', T.slice(0, 3).map(t => line1(open('t
   },
   decisions() {
     const [view, q] = decView(), U = scope().filter(p => p.unread);
-    return `<div class="decbar">${chips([['all', 'All'], ['use', 'By use case'], ['session', 'By session']].map(([k, t]) => [esc(k + (q ? '|' + encodeURIComponent(q) : '')), t]), esc(view + (q ? '|' + encodeURIComponent(q) : '')))}<input id="decq" type="search" aria-label="Filter decisions" placeholder="Type to filter" value="${esc(q)}"></div>${U.map(p => `<p class="warn">${many(p.unread, 'older decision')} of ${esc(p.name)} ${p.unread === 1 ? 'is' : 'are'} not shown.</p>`).join('')}<div id="decs">${decList()}</div>`;
+    return `<div class="decbar">${chips([['all', 'All'], ['use', 'By use case'], ['session', 'By session']].map(([k, t]) => [esc(k + (q ? '|' + encodeURIComponent(q) : '')), t]), esc(view + (q ? '|' + encodeURIComponent(q) : '')))}<input id="decq" type="search" aria-label="Filter decisions" placeholder="Type to filter" value="${esc(q)}"></div>${scope().flatMap(p => (p.lost || []).map(f => `<p class="warn">The decisions of ${esc(p.name)} should be in ${esc(f)}, which is not there or cannot be read.</p>`)).join('')}${U.map(p => `<p class="warn">${many(p.unread, 'older decision')} of ${esc(p.name)} ${p.unread === 1 ? 'is' : 'are'} not shown.</p>`).join('')}<div id="decs">${decList()}</div>`;
   },
   work() {
     const P = scope(), prs = P.flatMap(p => p.prs.map(x => [p, x])), C = mine(D.chats).filter(c => c.state !== 'Asks you'), all = !V.p;
@@ -454,7 +454,7 @@ ${T.length ? panel('Recently talked about', T.slice(0, 3).map(t => line1(open('t
   knowledge() {
     const sorted = id => D.digest['know:' + id]?.subjects;
     if (!one()) {
-      const dec = V.p ? [] : decided().L.filter(x => x.by === 'You' && stillHolds(x));
+      const dec = V.p ? [] : decided().L.filter(x => yours(x) && stillHolds(x));
       const L = [...scope().map(p => [p.id, p.name]), ...Object.entries(D.companies).filter(([id]) => !V.p || V.p === id).map(([id, n]) => [id, n + ' as a company']), ...(V.p ? [] : [['', 'Not about one product']])].filter(([id]) => sorted(id) || D.topics.some(t => t.p === id));
       const taught = !V.p && D.inbox.notes.length ? panel('What it learned about your priorities', D.inbox.notes.toReversed().map(n => `<div class="line"><span>${esc(n.text)}<small>${day(n.at)}</small></span><button class="a" data-forget="${n.id}">Remove</button></div>`).join('')) : '';
       return taught + (dec.length ? panel('What you decided', dec.slice(0, 6).map(x => line1(`data-item="${esc(x.item)}"`, `${inline(x.say)}<small>${esc(pn(x.p) || 'No product')}</small>`, day(x.at))).join(''), { to: 'decisions', all: 'All decisions' }) : '') + (L.map(([id, n]) => panel(esc(n), sorted(id)?.map(s => `<button class="line" ${id && pn(id) && D.products.some(p => p.id === id) ? `data-go="knowledge" data-p="${esc(id)}" data-to="${esc(s.name)}"` : open('subject', id + '|' + s.name)}><span><b>${esc(s.name)}</b><small>${esc(s.know)}</small></span><i>${s.topics.length}</i></button>`).join('') || none('Being sorted into subjects.'))).join('') || none('No past chats found.'));
