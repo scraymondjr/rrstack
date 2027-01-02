@@ -27,7 +27,7 @@ To add another agent, add a line to `HARNESS` in `harness.mjs`.
 
 The ADE is meant to merge low-risk agent work by itself and ask you about the rest. For now it only shows what it would do: nothing is merged, split or sent back. See it on the Work page, and on each pull request.
 
-When an agent's pull request has passed every check, a Claude that did not write it, and has no tools, compares it with the task (`review.mjs`). This happens only where Keep going is on, and only for pull requests the ADE's own agents opened. New commits mean a new review.
+When an agent's pull request has passed every check, a Claude that did not write it, and has no tools, compares it with the task (`review.mjs`). This happens only where Keep going is on, and only for pull requests the ADE's own agents opened. A review stops counting when the commits, title, description or target branch change, or when the main branch gets other rules or workflows. One that fails is tried once more.
 
 | Risk | What it would do |
 | --- | --- |
@@ -36,10 +36,20 @@ When an agent's pull request has passed every check, a Claude that did not write
 | High | Ask you |
 
 - **Problems** would go back to the agent, at most 3 rounds, then to you. An open question goes to you.
-- **Always high** is decided by code, before the reviewer is asked (`risk.mjs`): the database or the format of stored data, deleting data, what puts things online, sign-in, permissions, encryption, secrets and private data, money and paid services, the repo's checks and rules, and this app. The reviewer can raise a risk and never lower one.
-- **The repo's own rules win.** They are read from the main branch, never from the pull request. If `AGENTS.md`, `CLAUDE.md`, `REVIEW.md` or `CONTRIBUTING.md` leaves merging to a person, or GitHub wants an approval, it would ask you. So it would where merging puts something online: `launch: on merge`, or an `online` address or `builds` without a launch command, in `product/product.yaml`, a deploy workflow, or hosting that nothing explains.
-- **Unsure counts as high.** So does a change that cannot be read in full, a review that fails, hidden characters, and text that tries to tell the reviewer what to decide.
-- **It goes by words and file names,** so it is wrong on the careful side: a test that deletes its own temporary file counts as deleting data. It can also miss a danger that is named oddly, which is why the reviewer looks too. A shared workflow kept in another repo is not read.
+- **Facts are always high,** and no model can lower them (`risk.mjs`). They are file names (the old one too, after a rename), file kinds and code that can mean only one thing, never words in prose, comments, docs or tests:
+  - database migrations and schemas, and SQL that changes structure or deletes
+  - delete calls to outside services, and commands that wipe files
+  - deploy and hosting setup
+  - workflows, every file they run, install hooks, and test and lint setup
+  - sign-in, permission, encryption and secret modules, and security rules
+  - rules for agents, and the ADE's own code that decides, merges, launches or removes
+  - links to other files or repos, hidden characters, keys, and anything that cannot be read in full
+- **Signs are questions.** Words such as "token", "delete" or "payment", a role check, saving a file, or text aimed at a reviewer do not decide alone. The reviewer says for each file and line whether the danger is real, and why. One it finds real, is not sure of, or leaves out makes the change high.
+- **The page shows both:** the facts, and each sign with its answer. When a fact decides, the reviewer is not asked, so there are no answers.
+- **The reviewer can raise a risk** without any sign. Unsure counts as high, and so does a review that fails.
+- **The repo's own rules win.** They are read from the main branch, never from the pull request. If `AGENTS.md`, `CLAUDE.md`, `REVIEW.md`, `CONTRIBUTING.md` or `GOVERNANCE.md` leaves merging to a person, or GitHub wants an approval, it would ask you.
+- **Going online on merge is high too:** `launch: on merge`, or an `online` address or `builds` without a launch command, in `product/product.yaml`; a workflow that deploys after a merge, itself or through a script; a workflow that calls one in another repo, which is not read; or hosting that nothing explains, found by its file or by the name of a check such as Vercel.
+- **What it can miss:** a danger with no fact and no sign is left to the reviewer, which reads the whole change but cannot run it.
 
 ## Where things come from
 

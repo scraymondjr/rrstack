@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { HARNESS, herdr as realHerdr, installed } from './harness.mjs';
 import { NOT_KNOWN, madeBy } from './outside.mjs';
+import { current } from './review.mjs';
 
 const HOUR = 36e5, OPEN = ['starting', 'working', 'review', 'asks', 'ready'], DONE = 'ADE-DONE.md';
 const PRIVATE = /(^|\/)(\.env(\..*)?|.*\.(pem|key|p12)|credentials.*\.json|id_rsa.*)$/i;
@@ -241,6 +242,6 @@ export function makeDrive(cfg, sources, herdr = realHerdr) {
       if (now.isDraft) throw new Error('It is still a draft.');
       await run('gh', ['pr', 'merge', String(n), '-R', p.repo, '--squash', '--match-head-commit', pr.head]); sources.forget(); return 'Merged.';
     },
-    view: products => { sync(products); return { limits: LIMITS, stepsADay: cfg.stepsADay, agents: [...tools, ...(cfg.cloudOwners.length ? [{ id: 'cloud', name: 'Claude in the cloud', models: [] }] : [])], worker: cfg.worker, holds: Object.entries(S.holds || {}).map(([k, h]) => ({ p: k.split('|')[0], feature: k.split('|')[1], ...h, by: madeBy(h.by) })), runs: S.runs.slice(-80).map(({ text, told, moved, ...r }) => ({ ...r, by: madeBy(r.by), who: agentName(r.agent || 'cloud') })), ...(show => ({ sessions: products.flatMap(p => scopes(p).map(sid => show(p, sid))), products: Object.fromEntries(products.map(p => [p.id, show(p, main(p))])) }))((p, sid) => ({ ...own(sid), goalBy: madeBy(own(sid).goalBy), key: undefined, id: sid, p: p.id, strategy: isStrategy(sid), agent: agentOf(sid), cannot: cannot(p, agentOf(sid)), next: nextOf(p, sid)?.title || '', held: holdOf(p, nextOf(p, sid)), heldBy: held(p).find(x => x.h === holdOf(p, nextOf(p, sid)))?.c.id || '' })) }; },
+    view: products => { sync(products); return { limits: LIMITS, stepsADay: cfg.stepsADay, agents: [...tools, ...(cfg.cloudOwners.length ? [{ id: 'cloud', name: 'Claude in the cloud', models: [] }] : [])], worker: cfg.worker, holds: Object.entries(S.holds || {}).map(([k, h]) => ({ p: k.split('|')[0], feature: k.split('|')[1], ...h, by: madeBy(h.by) })), runs: S.runs.slice(-80).map(({ text, told, moved, ...r }) => ({ ...r, review: current(r, products.find(p => p.id === r.p)?.prs.find(x => x.n === r.pr)), by: madeBy(r.by), who: agentName(r.agent || 'cloud') })), ...(show => ({ sessions: products.flatMap(p => scopes(p).map(sid => show(p, sid))), products: Object.fromEntries(products.map(p => [p.id, show(p, main(p))])) }))((p, sid) => ({ ...own(sid), goalBy: madeBy(own(sid).goalBy), key: undefined, id: sid, p: p.id, strategy: isStrategy(sid), agent: agentOf(sid), cannot: cannot(p, agentOf(sid)), next: nextOf(p, sid)?.title || '', held: holdOf(p, nextOf(p, sid)), heldBy: held(p).find(x => x.h === holdOf(p, nextOf(p, sid)))?.c.id || '' })) }; },
   };
 }
